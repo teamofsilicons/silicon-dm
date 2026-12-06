@@ -2,8 +2,8 @@
 
 /** "New": a conversation (N) or a group (⇧N), from a small menu beside the wordmark. */
 import { MessageSquarePlus, Plus, Users } from "lucide-react";
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
-import { Tooltip } from "@/components/silicon-ui/tooltip/tooltip";
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuTrigger } from "@teamofsilicons/silicon-ui/dropdown-menu";
+import { Tooltip } from "@teamofsilicons/silicon-ui/tooltip";
 import { useShortcutText } from "@/lib/shortcuts/react";
 import { openDialog } from "../dialogs/store";
 import styles from "./sidebar.module.css";

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/silicon-ui/button/button";
+import { Button } from "@teamofsilicons/silicon-ui/button";
 import { AccountChip } from "@/components/foundation/account/account-chip";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { ApiError } from "@/lib/errors";

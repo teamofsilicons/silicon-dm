@@ -18,9 +18,9 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useQuery } from "@tanstack/react-query";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { useReducedMotion } from "motion/react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Popover, PopoverContent } from "@/components/silicon-ui/popover/popover";
-import { SearchField } from "@/components/silicon-ui/search-field/search-field";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Popover, PopoverContent } from "@teamofsilicons/silicon-ui/popover";
+import { SearchField } from "@teamofsilicons/silicon-ui/search-field";
 import { recentGifs, searchGifs, trendingGifs } from "@/lib/chat/api";
 import { chatKeys } from "@/lib/chat/keys";
 import { reportActivity } from "@/lib/chat/presence";

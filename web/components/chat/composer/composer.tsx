@@ -68,6 +68,8 @@ import { useBrowserOnline, useTray, type TraySender } from "./tray-store";
 import { TrayView } from "./tray-view";
 import { uploadsOffReason, useUploadsConfig } from "./uploads-config";
 import { createVoiceBridge, type ComposerVoiceBridge, type ComposerVoiceControls, type VoiceBridgeHost } from "./voice-bridge";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import common from "../common/common.module.css";
 import styles from "./composer.module.css";
 
 export interface ComposerHandle {
@@ -703,10 +705,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                   }}
                 />
               </div>
-              <button
+              <Button
                 type="button"
-                className={styles.send}
-                data-sq="surface"
+                variant="soft"
+                size="sm"
+                data-size="sm"
+                className={`${common.iconAction} ${styles.send}`}
                 data-ready={ready ? "" : undefined}
                 data-pending={pending ? "" : undefined}
                 aria-label={editing ? "Save the edit" : pending ? "Sending when the upload finishes" : "Send"}
@@ -724,7 +728,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 }}
               >
                 {editing ? <Check size={16} strokeWidth={2.25} aria-hidden="true" /> : pending ? <Clock size={16} strokeWidth={2.25} aria-hidden="true" /> : <ArrowUp size={16} strokeWidth={2.25} aria-hidden="true" />}
-              </button>
+              </Button>
             </div>
           </GifAnchor>
           <ComposerActions side="end">

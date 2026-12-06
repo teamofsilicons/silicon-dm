@@ -221,16 +221,76 @@ export function useConversation(address: string, view: string | null) {
  */
 export const OLDER_PAGE_LIMIT = 100;
 
+/**
+ * How long a conversation's messages stay in memory once nothing shows them. Your own conversations are kept current
+ * by the sync loop whether or not they are open, so going back to one within the half hour draws it at once instead
+ * of asking the service again (the default five minutes made a conversation you left a while ago load from scratch).
+ */
+const MESSAGES_KEPT_MS = 30 * 60_000;
+
+/** The query of a conversation's messages, shared by the thread and by prefetchMessages. */
+function messagesQuery(address: string, view: string | null) {
+  return {
+    queryKey: chatKeys.messages(address, view),
+    queryFn: ({ pageParam, signal }: { pageParam: string | null; signal: AbortSignal }) => listMessages(address, { view, cursor: pageParam, limit: pageParam ? OLDER_PAGE_LIMIT : undefined, signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: Page<Message>) => last.next_cursor ?? undefined,
+    // Your own conversations change through the sync loop; a custodian's view polls its newest page (useMessages).
+    staleTime: view ? 5000 : Infinity,
+    gcTime: MESSAGES_KEPT_MS,
+  };
+}
+
+/**
+ * Fetches a conversation's newest page before it opens (a row under the pointer or the keyboard, the first rows of the
+ * list), so opening it draws its messages at once. Does nothing when they are already here.
+ */
+export function prefetchMessages(queryClient: QueryClient, address: string, view: string | null): Promise<void> {
+  return queryClient.prefetchInfiniteQuery(messagesQuery(address, view));
+}
+
+/** How many conversations from the top of the list are fetched ahead, and how many at a time. */
+const WARM_TOP = 8;
+const WARM_AT_ONCE = 2;
+
+/**
+ * Fetches ahead the conversations you are likely to open next: the first rows of the list, and the ones just above
+ * and below the open conversation (⌥↑ and ⌥↓). A couple at a time, once the page is idle, and only the newest page
+ * of each, so the service sees a handful of small reads instead of a burst. Your own list only: a custodian's view
+ * polls what it shows.
+ */
+export function useWarmConversations(items: ConversationSummary[], view: string | null, openAddress: string | null): void {
+  const queryClient = useQueryClient();
+  const order = items.map(item => item.id);
+  const at = openAddress ? order.indexOf(openAddress) : -1;
+  const wanted = [...(at >= 0 ? [order[at + 1], order[at - 1]] : []), ...order.slice(0, WARM_TOP)]
+    .filter((id, index, all): id is string => !!id && id !== openAddress && all.indexOf(id) === index);
+  const key = wanted.join("|");
+  useEffect(() => {
+    if (view || !key) return;
+    let stopped = false;
+    const queue = key.split("|");
+    const next = async (): Promise<void> => {
+      const address = queue.shift();
+      if (stopped || !address) return;
+      await prefetchMessages(queryClient, address, view).catch(() => undefined);
+      return next();
+    };
+    const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 200));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const handle = idle(() => { for (let i = 0; i < WARM_AT_ONCE; i++) void next(); });
+    return () => {
+      stopped = true;
+      cancel(handle);
+    };
+  }, [key, view, queryClient]);
+}
+
 /** A conversation's messages: the newest 50, then older pages of 100, newest first; `messages` is every loaded one, oldest first. */
 export function useMessages(address: string, view: string | null) {
   const queryClient = useQueryClient();
   const query = useInfiniteQuery({
-    queryKey: chatKeys.messages(address, view),
-    queryFn: ({ pageParam, signal }) => listMessages(address, { view, cursor: pageParam, limit: pageParam ? OLDER_PAGE_LIMIT : undefined, signal }),
-    initialPageParam: null as string | null,
-    getNextPageParam: last => last.next_cursor ?? undefined,
-    // Your own conversations change through the sync loop; a custodian's view polls its newest page (below).
-    staleTime: view ? 5000 : Infinity,
+    ...messagesQuery(address, view),
     refetchOnWindowFocus: false,
     // A thread that could not be loaded while the service was away keeps trying (its words say so).
     refetchInterval: retryWhileAway,

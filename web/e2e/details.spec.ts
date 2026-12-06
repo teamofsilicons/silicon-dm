@@ -294,18 +294,26 @@ test("Settings and a Silicon's details have no reach: one fewer section, an old 
     await settingsSettled(page);
     expect(await page.evaluate(() => document.getElementById("settings-scroll")!.scrollTop)).toBe(0);
     const nav = page.getByRole("navigation", { name: "Settings sections" });
-    await expect(nav.getByRole("link")).toHaveText(["Voice", "Listening", "Sending", "Keyboard", "Notifications", "Account", "Report a problem"]);
-    await expect(nav.getByRole("link", { name: "Voice" })).toHaveAttribute("aria-current", "page");
-    await expect(page.locator("#settings-scroll").getByRole("heading", { level: 2 })).toHaveText(["Voice", "Listening", "Sending", "Keyboard", "Notifications", "Account", "Report a problem"]);
+    await expect(nav.getByRole("link")).toHaveText(["Voice & listening", "Conversation list", "Sending", "Direct messages", "Keyboard", "Notifications", "Account", "Report a problem"]);
+    await expect(nav.getByRole("link", { name: "Voice & listening" })).toHaveAttribute("aria-current", "page");
+    // One section at a time: the nav picks it, and the address says which.
+    const shownTitles = page.locator("#settings-scroll").getByRole("heading", { level: 2 });
+    await expect(shownTitles).toHaveText(["Voice & listening"]);
     await expect(page.locator("#reach")).toHaveCount(0);
-    await expect(page.locator("#settings-scroll")).not.toContainText(/Silicons' reach|allow-list|may start a conversation/i);
-    await expect(page.locator("#account")).toContainText(/You look after (Scout and Quill|Quill and Scout)\. You choose their voices, and you can read their conversations/);
-    // A section still lands where it is asked for, and the spy agrees once the column has arrived.
+    for (const name of ["Conversation list", "Sending", "Direct messages", "Keyboard", "Notifications", "Account", "Report a problem"]) {
+      await nav.getByRole("link", { name }).click();
+      await expect(shownTitles).toHaveText([name]);
+      await expect(nav.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#settings-scroll")).not.toContainText(/Silicons' reach|allow-list|may start a conversation/i);
+    }
+    await expect(page).toHaveURL(/#report$/);
+    await nav.getByRole("link", { name: "Account" }).click();
+    await expect(page.locator("#account")).toContainText(/You look after (Scout and Quill|Quill and Scout)\./);
+    // Back returns to the section before; the keyboard lands on the section's title.
     await nav.getByRole("link", { name: "Keyboard" }).click();
-    await expect(page).toHaveURL(/#keyboard$/);
-    await expect(nav.getByRole("link", { name: "Keyboard" })).toHaveAttribute("aria-current", "page");
-    await page.waitForTimeout(1500);
-    await expect(nav.getByRole("link", { name: "Keyboard" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { level: 2, name: "Keyboard" })).toBeFocused();
+    await page.goBack();
+    await expect(shownTitles).toHaveText(["Account"]);
 
     // The details of Ada's own Silicon: who looks after it and its voice, then the address; no reach between them.
     await page.goto("/c/si:dmc-scout");
@@ -325,8 +333,11 @@ test("a rebound shortcut survives a reload and works, then every default comes b
   const { context, page } = await signedIn(browser, "ada");
   try {
     await page.goto("/settings#keyboard");
+    // The groups start folded, each with its count; opening one shows its shortcuts.
+    await page.getByRole("button", { name: /^General · \d+$/ }).click();
     // Every key a shortcut has shows, not only the one its recorder holds: ? and ⌘/ both open the shortcuts.
     await expect(page.locator('[data-shortcut="shortcuts.open"]').getByRole("img", { name: /^(Command|Control) Slash$/ })).toBeVisible();
+    await page.getByRole("button", { name: /^Conversations · \d+$/ }).click();
     // By keyboard, as a Carbon would: the recorder takes focus, Enter starts recording, the next keys are the new ones.
     const recorder = page.getByRole("button", { name: /^Keys for New conversation/ });
     await recorder.focus();
@@ -335,6 +346,8 @@ test("a rebound shortcut survives a reload and works, then every default comes b
     await page.keyboard.press("Shift+K");
     await expect.poll(() => page.evaluate(() => window.localStorage.getItem("dm:shortcuts:v1"))).toContain("shift+k");
     await page.reload();
+    // A search shows every match unfolded.
+    await page.getByLabel("Find a shortcut").fill("new conversation");
     await expect(page.getByRole("button", { name: /^Keys for New conversation/ })).toContainText("K");
     expect(await page.evaluate(() => JSON.parse(window.localStorage.getItem("dm:shortcuts:v1") ?? "{}"))).toEqual({ "conversation.new": ["shift+k"] });
 
@@ -350,7 +363,8 @@ test("a rebound shortcut survives a reload and works, then every default comes b
     await page.goto("/settings#keyboard");
     await settingsSettled(page);
     await page.getByRole("button", { name: "Restore every default" }).click();
-    await expect(page.getByText("Every shortcut has its default keys.")).toBeVisible();
+    // With nothing changed the footer goes away (nothing to say, nothing to restore).
+    await expect(page.getByRole("button", { name: "Restore every default" })).toHaveCount(0);
   } finally {
     await page.evaluate(() => window.localStorage.removeItem("dm:shortcuts:v1")).catch(() => undefined);
     await context.close();
@@ -520,8 +534,12 @@ for (const phone of [false, true]) {
     const context = await browser.newContext({ baseURL: BASE, viewport, bypassCSP: true, reducedMotion: "reduce", locale: "en-US", timezoneId: "Asia/Kolkata" });
     await context.addCookies([cookie as never]);
     const page = await context.newPage();
-    await page.goto("/settings");
-    await audit(page, "main", "settings");
+    // Every section, one at a time.
+    for (const section of ["voice", "list", "sending", "direct-messages", "keyboard", "notifications", "account", "report"]) {
+      await page.goto(`/settings#${section}`);
+      await expect(page.locator(`#${section}`)).toBeVisible();
+      await audit(page, "main", `settings#${section}`);
+    }
     for (const path of ["/c?new=1", "/c?new=group"]) {
       await page.goto(path);
       await expect(page.getByRole("dialog")).toBeVisible();

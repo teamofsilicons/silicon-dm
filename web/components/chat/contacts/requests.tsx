@@ -3,13 +3,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/silicon-ui/button/button";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Switch } from "@teamofsilicons/silicon-ui/switch";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { AccountChip } from "@/components/foundation/account/account-chip";
 import { ApiError } from "@/lib/errors";
 import { dm } from "@/lib/chat/api";
 import { chatKeys } from "@/lib/chat/keys";
 import { requestsKey, useBook, useRequests } from "@/lib/chat/contacts";
+import settings from "../settings/settings.module.css";
 import styles from "./people.module.css";
 
 export async function answerRequest(id: string, accept: boolean, owner: string, client: QueryClient) {
@@ -103,19 +105,23 @@ export function DirectSettings() {
     }
   }
   return (
-    <div>
-      <label className={styles.inline}>
-        <input
-          type="checkbox"
-          disabled={!query.data || busy}
+    <div className={settings.rows}>
+      {/* An on/off choice, so a Switch in the settings row (label and reason, the control at the end). */}
+      <div className={settings.row}>
+        <div className={settings.rowText}>
+          <span className={settings.rowLabel} id="direct-contacts-only">Only contacts can message me</span>
+          <span className={settings.rowDescription} id="direct-contacts-only-note">
+            Others ask first, in <Link href="/requests">Requests</Link>.
+          </span>
+        </div>
+        <Switch
           checked={!!query.data?.contacts_only}
-          onChange={(e) => void change(e.target.checked)}
+          disabled={!query.data || busy}
+          onCheckedChange={(checked) => void change(checked)}
+          aria-labelledby="direct-contacts-only"
+          aria-describedby="direct-contacts-only-note"
         />
-        Only contacts can DM me
-      </label>
-      <p>
-        People outside your contacts will need your approval in <Link href="/requests">Requests</Link>.
-      </p>
+      </div>
       {(error || query.error) && (
         <ErrorAlert error={error ?? ApiError.from(query.error)} title="Could not update message settings" />
       )}

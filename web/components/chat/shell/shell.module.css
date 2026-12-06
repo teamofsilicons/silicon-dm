@@ -3,8 +3,9 @@
  * (details in a drawer), and one pane on phones (the list or the thread; details in a bottom sheet). The frame is the
  * window's height; the list, the thread and the panel each scroll on their own, so nothing scrolls sideways.
  */
-:global(html):has(.app) { overflow: clip; scrollbar-gutter: auto; }
-:global(body):has(.app) { overflow: clip; }
+/* The frame is exactly the window's height and clips, so the document never has anything to scroll (Silicon UI's rule:
+   the frame holds still, and silicon-ui-check fails overflow on html or body). */
+:global(html):has(.app) { scrollbar-gutter: auto; }
 
 .app {
   --sidebar: 312px;
@@ -30,9 +31,6 @@
 .detailsBody { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-2) var(--space-5) var(--space-6); }
 .detailsDrawer.detailsDrawer { width: min(380px, calc(100vw - 48px)); }
 
-.iconButton { --sq-r: 12px; --sq-fill: transparent; display: inline-grid; width: 36px; height: 36px; flex: none; place-items: center; border: 0; padding: 0; background: var(--sq-fill); color: var(--text-secondary); cursor: pointer; transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard); }
-@media (hover: hover) and (pointer: fine) { .iconButton:hover { --sq-fill: var(--surface-muted); color: var(--foreground); } }
-.iconButton:focus-visible { --sq-fill: var(--surface-muted); color: var(--foreground); box-shadow: var(--focus-edge); outline: none !important; --focus-outline: transparent; }
 
 @media (max-width: 1099px) {
   .app { grid-template-columns: var(--sidebar) minmax(0, 1fr); }
@@ -49,5 +47,4 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .iconButton { transition: none; }
 }

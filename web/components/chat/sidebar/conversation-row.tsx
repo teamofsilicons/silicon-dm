@@ -4,11 +4,21 @@
  * One conversation in the list (spec §6.3): its face (with presence when known), its name, the time of its last
  * message, one line about that message ("You: ", "Voice message · 0:12", "typing…", "Draft: …"), and either the number
  * of unread messages or the state of your own last message. A link: every conversation has its own address.
+ *
+ * Opening one is meant to be instant: its messages start loading when the pointer rests on the row, the keyboard
+ * reaches it or it is pressed, and a plain click from another conversation switches in place (lib/chat/switch.ts).
+ * A click with a modifier, or a middle click, is the link's own (a new tab or window).
  */
+
+/** How long the pointer rests on a row before its messages are fetched: long enough that sweeping past rows fetches none. */
+const HOVER_INTENT_MS = 60;
 import Link from "next/link";
-import { memo, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { memo, useRef, type MouseEvent, type ReactNode } from "react";
 import { conversationHref, conversationKind, conversationKindWords, conversationTitle, otherParticipants, sameAccount } from "@/lib/chat/address";
 import { unreadOf } from "@/lib/chat/cache";
+import { prefetchMessages } from "@/lib/chat/hooks";
+import { switchInPlace } from "@/lib/chat/switch";
 import { rowTime, unreadBadge } from "@/lib/chat/format";
 import { plainPreview } from "@/lib/chat/markdown";
 import { activityWords } from "@/lib/chat/presence";
@@ -66,10 +76,31 @@ export const ConversationRow = memo(function ConversationRow({ conversation, per
     );
   }
 
+  const queryClient = useQueryClient();
+  const hover = useRef<number | null>(null);
+  const href = conversationHref(conversation.id, { view });
+  const warm = () => void prefetchMessages(queryClient, conversation.id, view).catch(() => undefined);
+  const rest = () => {
+    if (hover.current === null) hover.current = window.setTimeout(() => { hover.current = null; warm(); }, HOVER_INTENT_MS);
+  };
+  const leave = () => {
+    if (hover.current !== null) window.clearTimeout(hover.current);
+    hover.current = null;
+  };
+  const open = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (switchInPlace(href)) event.preventDefault();
+  };
+
   return (
     <li className={styles.item}>
       <Link
-        href={conversationHref(conversation.id, { view })}
+        href={href}
+        onClick={open}
+        onPointerEnter={rest}
+        onPointerLeave={leave}
+        onPointerDown={warm}
+        onFocus={warm}
         className={styles.row}
         data-sq="surface"
         data-row=""

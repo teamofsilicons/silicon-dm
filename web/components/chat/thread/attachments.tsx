@@ -17,8 +17,11 @@
  */
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type SyntheticEvent } from "react";
 import { useReducedMotion } from "motion/react";
-import { ChevronLeft, ChevronRight, Download, FileArchive, FileText, Film, ImageOff, Music, Pause, Play, RotateCw } from "lucide-react";
-import { Dialog, DialogContent } from "@/components/silicon-ui/dialog/dialog";
+import { ChevronLeft, ChevronRight, Download, ExternalLink, FileArchive, FileText, Film, ImageOff, Maximize2, Minimize2, Music, Pause, Play, RotateCw, X } from "lucide-react";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { ButtonLink } from "@teamofsilicons/silicon-ui/button-link";
+import { Dialog, DialogClose, DialogContent } from "@teamofsilicons/silicon-ui/dialog";
+import { Tooltip } from "@teamofsilicons/silicon-ui/tooltip";
 import { clockDuration, fileSize } from "@/lib/chat/format";
 import { attachmentName, safeHttpsUrl, type MediaKind } from "@/lib/chat/media";
 import { readJson, writeJson } from "@/lib/chat/storage";
@@ -103,10 +106,19 @@ function usePauseWhenOthersPlay(media: { current: HTMLMediaElement | null }) {
 
 /* Lightbox ---------------------------------------------------------------------------------------------------------- */
 
+/*
+ * Drawn like Silicon UI's file preview (the docs' code view, silicon-ui main 8f06f42): a quiet head with the file's name
+ * and what it is, the actions as soft buttons on the right (icon only with a tip, or with words where the word is the
+ * point), the picture in a frame on the page's own background, one hairline and no other line, and Full screen over
+ * everything with the same bar. Silicon UI's pill shape for those buttons is on main only (not in 0.9.0): when it
+ * ships, add `shape="pill"` to the bar's buttons and drop nothing else.
+ */
 function Lightbox({ images, index, onIndex, onClose }: { images: ShownAttachment[]; index: number | null; onIndex: (index: number) => void; onClose: () => void }) {
   const image = index === null ? null : images[index] ?? null;
   const count = images.length;
   useLayer(image !== null);
+  const [full, setFull] = useState(false);
+  const figure = useRef<HTMLElement>(null);
   // ← and → change the photo while the keyboard stays where it is: the dialog says which one it shows now (its title
   // and description are read when it opens).
   const [said, setSaid] = useState("");
@@ -120,12 +132,22 @@ function Lightbox({ images, index, onIndex, onClose }: { images: ShownAttachment
   const name = image ? attachmentName(image) : "Photo";
   const url = image ? displayUrl(image.url) : "";
   const meta = image ? [friendlyType(image.content_type, name), fileSize(image.size)].filter(Boolean).join(" · ") : "";
+  const position = count > 1 && index !== null ? `Photo ${index + 1} of ${count}` : "";
+  const description = [position, meta].filter(Boolean).join(" · ");
+  const icon = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
   return (
-    <Dialog open={image !== null} onOpenChange={open => { if (!open) { setSaid(""); onClose(); } }}>
+    <Dialog open={image !== null} onOpenChange={open => { if (!open) { setSaid(""); setFull(false); onClose(); } }}>
       <DialogContent
         title={name}
-        description={count > 1 && index !== null ? `Photo ${index + 1} of ${count}${meta ? ` · ${meta}` : ""}` : meta || undefined}
+        description={description || undefined}
+        hideHeader
         className={styles.lightbox}
+        data-fullscreen={full ? "" : undefined}
+        // Esc leaves full screen first, as the docs' preview does; a second Esc closes.
+        onEscapeKeyDown={event => { if (full) { event.preventDefault(); setFull(false); } }}
+        // The keyboard starts on the picture, not on the bar's first button: that button's tip would open with the
+        // lightbox, and the first Esc would only close the tip. Tab reaches the bar; ← and → work from here.
+        onOpenAutoFocus={event => { event.preventDefault(); figure.current?.focus(); }}
         onKeyDown={event => {
           if (event.key === "ArrowRight") { event.preventDefault(); step(1); }
           if (event.key === "ArrowLeft") { event.preventDefault(); step(-1); }
@@ -133,23 +155,42 @@ function Lightbox({ images, index, onIndex, onClose }: { images: ShownAttachment
       >
         <span className="sr-only" role="status">{said}</span>
         {image ? (
-          <figure className={styles.lightboxFigure}>
+          <figure ref={figure} tabIndex={-1} className={styles.lightboxFigure}>
+            <figcaption className={styles.lightboxBar}>
+              <span className={styles.lightboxHead} aria-hidden="true">
+                <span className={styles.lightboxName}>{name}</span>
+                {description ? <span className={styles.lightboxMeta}>{description}</span> : null}
+              </span>
+              <span className={styles.lightboxActions}>
+                {count > 1 ? (
+                  <>
+                    <Tooltip content="Previous photo (←)" side="bottom">
+                      <Button variant="soft" size="sm" muted onClick={() => step(-1)} aria-label="Previous photo" aria-keyshortcuts="ArrowLeft"><ChevronLeft {...icon} /></Button>
+                    </Tooltip>
+                    <Tooltip content="Next photo (→)" side="bottom">
+                      <Button variant="soft" size="sm" muted onClick={() => step(1)} aria-label="Next photo" aria-keyshortcuts="ArrowRight"><ChevronRight {...icon} /></Button>
+                    </Tooltip>
+                  </>
+                ) : null}
+                <Tooltip content="Open the original" side="bottom">
+                  <ButtonLink href={url} target="_blank" rel="noopener noreferrer" variant="soft" size="sm" aria-label="Open the original" data-icon-only=""><ExternalLink {...icon} /></ButtonLink>
+                </Tooltip>
+                <ButtonLink href={downloadUrl(image.url)} download={name} variant="soft" size="sm"><Download {...icon} /> Download</ButtonLink>
+                <Tooltip content={full ? "Exit full screen (Esc)" : "Full screen"} side="bottom">
+                  <Button variant="soft" size="sm" muted onClick={() => setFull(value => !value)} aria-label={full ? "Exit full screen" : "Full screen"} aria-pressed={full}>
+                    {full ? <Minimize2 {...icon} /> : <Maximize2 {...icon} />}
+                  </Button>
+                </Tooltip>
+                <Tooltip content="Close (Esc)" side="bottom">
+                  <DialogClose asChild>
+                    <Button variant="soft" size="sm" muted aria-label="Close"><X {...icon} /></Button>
+                  </DialogClose>
+                </Tooltip>
+              </span>
+            </figcaption>
             <div className={styles.lightboxStage}>
               <img key={url} src={url} alt={image.name ?? "Photo"} className={styles.lightboxImage} />
             </div>
-            <figcaption className={styles.lightboxBar}>
-              {count > 1 ? (
-                <span className={styles.lightboxSteps}>
-                  <button type="button" className={styles.lightboxButton} data-sq="surface" onClick={() => step(-1)} aria-label="Previous photo" aria-keyshortcuts="ArrowLeft"><ChevronLeft size={18} strokeWidth={1.75} aria-hidden="true" /></button>
-                  <button type="button" className={styles.lightboxButton} data-sq="surface" onClick={() => step(1)} aria-label="Next photo" aria-keyshortcuts="ArrowRight"><ChevronRight size={18} strokeWidth={1.75} aria-hidden="true" /></button>
-                  <span className={styles.lightboxHint} aria-hidden="true">← → between photos</span>
-                </span>
-              ) : <span />}
-              <span className={styles.lightboxLinks}>
-                <a href={url} target="_blank" rel="noopener noreferrer" className={styles.lightboxLink}>Open the original</a>
-                <a href={downloadUrl(image.url)} download={name} className={styles.lightboxLink}><Download size={15} strokeWidth={1.75} aria-hidden="true" /> Download</a>
-              </span>
-            </figcaption>
           </figure>
         ) : null}
       </DialogContent>

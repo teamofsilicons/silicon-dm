@@ -1,0 +1,101 @@
+/* The sidebar playground: the page box of AppShell holds the chosen layout's columns (the list, the thread, the
+   details), DM's chat frame in Silicon UI's tokens. Each column scrolls on its own; nothing between them but space
+   (DESIGN.md: no dividing lines). */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.page[data-layout="places"] { grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr); }
+.page[data-layout="places"][data-details] { grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr) 20rem; }
+.page:not([data-layout="places"])[data-details] { grid-template-columns: minmax(0, 1fr) 20rem; }
+
+.brand { display: inline-flex; align-items: center; color: var(--foreground); text-decoration: none; }
+
+.iconButton { min-width: 36px; padding-inline: 0; color: var(--text-secondary); }
+.iconButton[aria-pressed="true"] { background: var(--surface-muted); color: var(--foreground); }
+
+/* The calm sidebar ("Inbox (v5)"): a quiet search field beside the one ink button, the filters, then the inbox. */
+.searchRow { display: flex; gap: var(--space-related); }
+.find { min-width: 0; flex: 1; justify-content: flex-start; color: var(--text-muted); font-weight: var(--weight-regular, 400); }
+.compose { width: 36px; min-width: 36px; padding-inline: 0; }
+.inbox { display: grid; gap: var(--space-related); }
+.inboxRows { min-height: 0; }
+
+/* The conversation list ("Places + list"): a quiet column on the page's own colour, its rows on the inbox pattern. */
+.list {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 0;
+  gap: var(--space-group);
+  padding: var(--space-comfort) var(--space-group) var(--space-group);
+  background: var(--background);
+}
+.listHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-related); padding-inline: var(--space-related); }
+.listTitle { margin: 0; color: var(--foreground); font: var(--h2); letter-spacing: var(--h2-tracking); }
+.filter { justify-self: start; margin-inline: var(--space-related); }
+.rows { min-height: 0; overflow: auto; }
+.pin { flex: none; color: var(--text-muted); }
+
+/* The open conversation: a header of who it is with, then Silicon UI's thread in a column of about 760 px. */
+.thread { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+.scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-group);
+  padding: var(--space-inset) var(--space-inset) var(--space-related) var(--space-block);
+}
+.back { display: none; }
+.headerText { display: grid; min-width: 0; flex: 1; gap: var(--space-hair); }
+.headerName { overflow: hidden; margin: 0; color: var(--foreground); font: var(--h3); letter-spacing: var(--h3-tracking); text-overflow: ellipsis; white-space: nowrap; }
+.headerDetail { overflow: hidden; margin: 0; color: var(--text-muted); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.headerActions { display: flex; flex: none; align-items: center; gap: var(--space-hair); }
+
+/* The details: who it is, two quiet actions, then short labelled blocks, separated by space alone. */
+.details {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--space-block);
+  overflow: auto;
+  padding: var(--space-page) var(--space-comfort) var(--space-comfort);
+  background: var(--background);
+}
+.who { display: grid; justify-items: center; gap: var(--space-related); text-align: center; }
+.detailsName { margin: var(--space-related) 0 0; color: var(--foreground); font: var(--h3); letter-spacing: var(--h3-tracking); }
+.address { margin: 0; color: var(--text-muted); font-family: var(--font-mono); font-size: var(--text-xs); }
+.quick { display: flex; justify-content: center; gap: var(--space-related); }
+.block { display: grid; gap: var(--space-related); }
+.blockTitle { margin: 0; color: var(--text-muted); font-size: var(--text-xs); font-weight: var(--weight-medium); }
+.blockText { margin: 0; color: var(--foreground); font-size: var(--text-sm); }
+.people { display: grid; gap: var(--space-related); margin: 0; padding: 0; list-style: none; }
+.person { display: flex; align-items: center; gap: var(--space-related); color: var(--foreground); font-size: var(--text-sm); }
+.person > svg { color: var(--text-muted); }
+
+.when { color: var(--text-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+
+/* The playground's own switches: a floating button at the page box's corner (a floating layer, so it may cast a shadow). */
+.dockTrigger { position: fixed; z-index: var(--layer-sticky); right: var(--space-inset); bottom: var(--space-inset); box-shadow: var(--shadow-floating); }
+.dock { display: grid; gap: var(--space-related); }
+.dockTitle { margin: 0; color: var(--text-muted); font-size: var(--text-xs); font-weight: var(--weight-medium); }
+.dockTitle:not(:first-child) { margin-top: var(--space-related); }
+
+/* The details only beside a wide page. */
+@media (max-width: 1279px) {
+  .details, .detailsToggle { display: none; }
+  .page, .page[data-details], .page:not([data-layout="places"])[data-details] { grid-template-columns: minmax(0, 1fr); }
+  .page[data-layout="places"], .page[data-layout="places"][data-details] { grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); }
+}
+
+/* Phones (AppShell's top bar and menu sheet under 900px): one column, the list is the Messages page. */
+@media (max-width: 899px) {
+  .page { height: calc(100dvh - var(--top-height)); }
+  .page[data-layout="places"], .page[data-layout="places"][data-details] { grid-template-columns: minmax(0, 1fr); }
+  .page[data-layout="places"]:not([data-phone-thread]) .thread { display: none; }
+  .page[data-layout="places"][data-phone-thread] .list { display: none; }
+  .page[data-layout="places"] .back { display: inline-flex; margin-left: calc(var(--space-related) * -1); }
+  .header { padding: var(--space-group) var(--space-group) var(--space-related); }
+  .dockTrigger { top: auto; right: var(--space-group); bottom: calc(var(--space-screen) + var(--space-inset) + env(safe-area-inset-bottom, 0px)); }
+}

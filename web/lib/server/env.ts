@@ -4,7 +4,12 @@
  * one exact line per problem, and a route that needs a setting answers the same words instead of guessing.
  *
  *   APP_ID             this app's Silicon Accounts app_id                   [default: appConfig.appId]
- *   APP_SECRET         the app secret (sa_app_…). Server only: the code exchange, refresh and revoke send it (HTTP Basic)
+ *   APP_SECRET         the app secret (sa_app_…). Server only: the code exchange, refresh and revoke send it (HTTP Basic).
+ *                      Optional with SIGN_IN=device, where the site signs in as DM's public client instead
+ *   SIGN_IN            optional: "redirect" (the default: the hosted sign-in and /auth/callback, with APP_SECRET) or
+ *                      "device" (a code the Carbon approves at Silicon Accounts, as `dm login` does; no secret and no
+ *                      registered redirect, so this site can run on your own machine against the live DM service).
+ *                      Never in production: uploads and interface uploads need the app secret
  *   ACCOUNTS_URL       the public origin of Silicon Accounts: the hosted sign-in, and the issuer of every token
  *                      (https://accounts.teamofsilicons.com; a local stack: http://localhost:9590)
  *   ACCOUNTS_API_URL   the Accounts API, server to server                   [default: ACCOUNTS_URL]
@@ -20,7 +25,10 @@ import { appConfig } from "../app.config";
 
 export interface ServerEnv {
   appId: string;
-  appSecret: string;
+  /** Absent only with signIn "device": then every Accounts call goes as DM's public client (`client_id` alone). */
+  appSecret?: string;
+  /** How Carbons sign in here: the hosted sign-in (redirect) or a device code (local use, see SIGN_IN). */
+  signIn: "redirect" | "device";
   /** Origin of the hosted sign-in and the token issuer (no trailing slash). */
   accountsUrl: string;
   /** Where this server calls the Accounts API (no trailing slash). */
@@ -119,9 +127,17 @@ export function readEnv(source: Source = process.env): ServerEnv {
     problems.push(`APP_ID is "${appId}"; an app_id is 2 to 40 characters of a-z, 0-9, "-" and "_" (the one Silicon Apps gave this app).`);
   }
 
+  const signInRaw = value(source, "SIGN_IN") ?? "redirect";
+  const signIn = signInRaw === "device" ? "device" : "redirect";
+  if (signInRaw !== "redirect" && signInRaw !== "device") {
+    problems.push(`SIGN_IN is "${signInRaw}"; it is "redirect" (the default) or "device".`);
+  } else if (signIn === "device" && production) {
+    problems.push('SIGN_IN is "device", which is only for running this site on your own machine (pnpm dev:live). In production DM signs in with the hosted sign-in and APP_SECRET: remove SIGN_IN.');
+  }
+
   const appSecret = value(source, "APP_SECRET");
   if (!appSecret) {
-    problems.push(`APP_SECRET is not set. It is the app secret of "${appId}" (sa_app_…), shown once when the app was created in Silicon Apps; set it on the server only.`);
+    if (signIn !== "device") problems.push(`APP_SECRET is not set. It is the app secret of "${appId}" (sa_app_…), shown once when the app was created in Silicon Apps; set it on the server only.`);
   } else if (!appSecret.startsWith("sa_app_")) {
     problems.push(`APP_SECRET does not look like a Silicon Accounts app secret: those start with "sa_app_". Copy the secret of "${appId}" exactly.`);
   }
@@ -159,13 +175,13 @@ export function readEnv(source: Source = process.env): ServerEnv {
   const extraImgOrigins = origins("EXTRA_IMG_ORIGINS", value(source, "EXTRA_IMG_ORIGINS"), problems);
   const extraOrigins = origins("EXTRA_ORIGINS", value(source, "EXTRA_ORIGINS"), problems);
 
-  if (problems.length || !appSecret || !accountsUrl || !accountsApiUrl || !appApiUrl || !sessionSecret || !publicUrl) {
+  if (problems.length || (!appSecret && signIn !== "device") || !accountsUrl || !accountsApiUrl || !appApiUrl || !sessionSecret || !publicUrl) {
     throw new EnvError(problems.length ? problems : ["The environment could not be read."]);
   }
-  return { appId, appSecret, accountsUrl, accountsApiUrl, appApiUrl, sessionSecret, publicUrl, extraImgOrigins, extraOrigins, production, ...(tingBrowserOrigin ? { tingBrowserOrigin } : {}) };
+  return { appId, ...(appSecret ? { appSecret } : {}), signIn, accountsUrl, accountsApiUrl, appApiUrl, sessionSecret, publicUrl, extraImgOrigins, extraOrigins, production, ...(tingBrowserOrigin ? { tingBrowserOrigin } : {}) };
 }
 
-const KEYS = ["NODE_ENV", "APP_ID", "APP_SECRET", "ACCOUNTS_URL", "ACCOUNTS_API_URL", "APP_API_URL", "SESSION_SECRET", "PUBLIC_URL", "EXTRA_IMG_ORIGINS", "EXTRA_ORIGINS", "TING_BROWSER_ORIGIN"];
+const KEYS = ["NODE_ENV", "APP_ID", "APP_SECRET", "SIGN_IN", "ACCOUNTS_URL", "ACCOUNTS_API_URL", "APP_API_URL", "SESSION_SECRET", "PUBLIC_URL", "EXTRA_IMG_ORIGINS", "EXTRA_ORIGINS", "TING_BROWSER_ORIGIN"];
 let cached: { fingerprint: string; env: ServerEnv } | null = null;
 
 /** The checked settings (cached until the environment changes). Throws EnvError like readEnv. */
@@ -183,9 +199,18 @@ export const callbackUrl = (env: ServerEnv = serverEnv()) => `${env.publicUrl}/a
 /** Cookies are Secure and `__Host-` prefixed when this site is served over https. */
 export const secureCookies = (env: ServerEnv = serverEnv()) => env.publicUrl.startsWith("https://");
 
-/** HTTP Basic credentials of this app (the code exchange, refresh, revoke). */
+/** HTTP Basic credentials of this app (the code exchange, refresh, revoke, proofs). Throws without APP_SECRET. */
 export function basicAuth(env: ServerEnv = serverEnv()): string {
+  if (!env.appSecret) throw new Error("APP_SECRET is not set: this call needs DM's app secret, which device sign-in runs without.");
   return `Basic ${Buffer.from(`${env.appId}:${env.appSecret}`, "utf8").toString("base64")}`;
+}
+
+/**
+ * How this app names itself on a token-endpoint or revoke call: HTTP Basic with the app secret, or, without one (device
+ * sign-in), `client_id` in the form as DM's public client, the way the CLI does.
+ */
+export function clientCredentials(env: ServerEnv = serverEnv()): { headers: Record<string, string>; form: Record<string, string> } {
+  return env.appSecret ? { headers: { Authorization: basicAuth(env) }, form: {} } : { headers: {}, form: { client_id: env.appId } };
 }
 
 /** Origins allowed to send state-changing requests: this site, EXTRA_ORIGINS, and its loopback twin in development. */

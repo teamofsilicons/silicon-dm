@@ -71,7 +71,9 @@ async function requestCode(page: Page, email: string): Promise<string> {
 export async function signInOnHostedPages(page: Page, email: string, options: { shareEmail?: boolean } = {}): Promise<void> {
   await page.waitForURL(url => url.href.startsWith(ACCOUNTS), { timeout: 30_000 });
   const emailMethod = page.getByRole("button", {name:"Email",exact:true});
-  await page.getByRole("heading",{name: new RegExp(`Sign in to ${appConfig.name}`)}).waitFor();
+  // Any of the sign-in page's headings: Silicon Accounts rewords it ("Sign in to DM", now "Sign in with your Team of
+  // Silicons account"), and all this waits for is the page to be drawn.
+  await page.getByRole("heading", { name: /^Sign in\b/ }).first().waitFor();
   if (await emailMethod.isVisible()) await emailMethod.click();
   const field = page.getByRole("textbox", { name: "Email" });
   const continueAs = page.getByRole("button", { name: /^Continue as / });

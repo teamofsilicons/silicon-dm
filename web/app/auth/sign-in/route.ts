@@ -5,7 +5,8 @@
  *   {ACCOUNTS_URL}/authorize?app_id=…&redirect_uri={PUBLIC_URL}/auth/callback&response_type=code&scope=…&state=…
  *     &code_challenge=…&code_challenge_method=S256
  *
- * `prompt=login|select_account` and `intent=signup` pass through. A request that reached this site under another host
+ * `prompt=login|select_account` and `intent=signup` pass through. With SIGN_IN=device it goes to /sign-in?method=code
+ * instead, where the Carbon approves a code at Silicon Accounts (lib/server/device.ts). A request that reached this site under another host
  * than PUBLIC_URL's (127.0.0.1 for localhost, a deployment URL for the custom domain) is sent to PUBLIC_URL first:
  * the pending cookie must live on the host the callback comes back to.
  */
@@ -36,6 +37,15 @@ export function GET(request: NextRequest) {
     const there = new URL(`/auth/sign-in${request.nextUrl.search}`, env.publicUrl);
     there.searchParams.set("bounced", "1");
     return NextResponse.redirect(there, { status: 307, headers: { "Cache-Control": "no-store" } });
+  }
+
+  // Device sign-in (SIGN_IN=device, local use): the sign-in page shows a code to approve at Silicon Accounts instead.
+  if (env.signIn === "device") {
+    const page = new URL("/sign-in", env.publicUrl);
+    page.searchParams.set("method", "code");
+    const back = safeReturnPath(params.get("return_to") ?? appConfig.home);
+    if (back !== "/") page.searchParams.set("return_to", back);
+    return NextResponse.redirect(page, { status: 303, headers: { "Cache-Control": "no-store" } });
   }
 
   const state = randomToken(16);

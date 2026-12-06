@@ -146,6 +146,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.press("Escape");
       // Settings → Keyboard while a shortcut's new keys are being recorded.
       await page.goto("/settings#keyboard");
+      await page.getByRole("button", { name: /^General · \d+$/ }).click();
       const recorder = page.getByRole("button", { name: /^Keys for Command palette/ });
       await recorder.click();
       await expect(recorder).toHaveAttribute("aria-pressed", "true");

@@ -6,32 +6,29 @@
 .thread { display: flex; height: 100%; min-height: 0; flex-direction: column; }
 
 /* Header ----------------------------------------------------------------------------------------------------------- */
-.header { display: flex; height: var(--topbar-height); flex: none; align-items: center; gap: var(--space-3); border-bottom: 1px solid var(--border-subtle); padding: 0 var(--space-3) 0 var(--space-5); background: var(--background); }
+/* No hairline under it: the space around the name and the thread's own column set it apart (DESIGN.md, "no dividing lines"). */
+.header { display: flex; height: var(--topbar-height); flex: none; align-items: center; gap: var(--space-group); padding: 0 var(--space-group) 0 var(--space-comfort); background: var(--background); }
 .back { --sq-r: 12px; --sq-fill: transparent; display: none; width: 36px; height: 36px; flex: none; place-items: center; margin-left: -8px; background: var(--sq-fill); color: var(--text-secondary); }
 /* Keyboard focus on the header's buttons, as on every IconAction: the fill and an accent edge inside the button's own
    shape (a fill alone is about 1.1:1 against the page; WCAG 1.4.11 asks 3:1 of a focus indicator). Silicon UI's ring
    is off: it sat around the button, over the header's hairline. */
 .back:hover, .back:focus-visible { --sq-fill: var(--surface-muted); color: var(--foreground); }
 .back:focus-visible { box-shadow: var(--focus-edge); outline: none !important; --focus-outline: transparent; }
-.headerText { display: grid; min-width: 0; flex: 1; gap: 1px; }
-.titleRow { display: flex; min-width: 0; align-items: center; gap: var(--space-2); }
-.title { min-width: 0; overflow: hidden; font-size: 1rem; font-weight: 500; letter-spacing: -.005em; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
-.kind { --sq-r: var(--radius-pill); --sq-fill: var(--surface-muted); flex: none; padding: 1px 8px; background: var(--sq-fill); color: var(--text-secondary); font-size: 11px; font-weight: 500; line-height: 1.5; }
-.kind[data-kind="silicon"] { --sq-fill: var(--accent-subtle); color: var(--accent-ink); }
-.status { display: flex; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; line-height: 1.35; white-space: nowrap; }
+/* The name, then one quiet line under it: what the account is, its address, whether it is around. Silicon UI's type
+   roles, so it reads like every other heading and caption on the site. */
+.headerText { display: grid; min-width: 0; flex: 1; gap: var(--space-hair); }
+.title { min-width: 0; overflow: hidden; font: var(--h3); letter-spacing: var(--h3-tracking); text-overflow: ellipsis; white-space: nowrap; }
+.status { display: flex; min-width: 0; overflow: hidden; color: var(--text-muted); font: var(--hint); letter-spacing: var(--hint-tracking); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .status > span { flex: none; }
 .status > span:last-child { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .status > span + span::before { margin: 0 .4em; color: var(--text-faint); content: "·"; }
 .status[data-online] .statusText { color: var(--success); }
 .status[data-live] .statusText { color: var(--accent-ink); }
-.statusId { font-family: var(--font-pixel); font-size: 11px; }
-/* The chip says the kind on wide screens; on a phone the line does, instead of the id. */
-.statusKind { display: none; }
-.status > .statusKind + span::before { content: none; }
+/* A Silicon's kind in its colour, as its avatar has it; a Carbon's in the line's own. */
+.statusKind[data-kind="silicon"] { color: var(--accent-ink); }
+/* Addresses are set in mono everywhere (DESIGN.md), a touch smaller so they sit on the line's x-height. */
+.statusId { font-family: var(--font-mono); font-size: .95em; }
 .headerActions { display: flex; flex: none; align-items: center; gap: 2px; }
-.headerMore { --sq-r: 12px; --sq-fill: transparent; display: inline-grid; width: 36px; height: 36px; place-items: center; border: 0; padding: 0; background: var(--sq-fill); color: var(--text-secondary); cursor: pointer; transition: background-color var(--duration-fast) var(--ease-standard); }
-.headerMore:hover, .headerMore:focus-visible, .headerMore[data-state="open"] { --sq-fill: var(--surface-muted); color: var(--foreground); }
-.headerMore:focus-visible { box-shadow: var(--focus-edge); outline: none !important; --focus-outline: transparent; }
 
 .banner { display: flex; flex: none; align-items: center; justify-content: center; gap: 6px; border-bottom: 1px solid var(--border-subtle); padding: var(--space-2) var(--space-5); color: var(--text-secondary); font-size: var(--text-sm); text-align: center; text-wrap: balance; }
 .banner[data-tone="offline"] { color: var(--warning); }
@@ -392,18 +389,24 @@
   .detailsJson [role="tree"] :is([class*="__key"], [class*="__value"], [class*="__summary"], [class*="__preview"]) { max-width: none; overflow: visible; text-overflow: clip; }
 }
 
-.lightbox.lightbox { width: min(1100px, calc(100vw - 32px)); }
-.lightboxFigure { display: grid; gap: var(--space-3); margin: 0; }
-.lightboxStage { --sq-r: 14px; display: grid; min-height: 200px; place-items: center; overflow: hidden; background: var(--surface-muted); }
-.lightboxImage { display: block; max-width: 100%; max-height: calc(100dvh - 260px); object-fit: contain; }
-.lightboxBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.lightboxSteps { display: flex; align-items: center; gap: var(--space-2); }
-.lightboxHint { color: var(--text-muted); font-size: var(--text-xs); }
-.lightboxButton { --sq-r: 11px; --sq-fill: var(--surface); --sq-stroke: var(--border); display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--sq-stroke); background: var(--sq-fill); color: var(--foreground); cursor: pointer; }
-.lightboxButton:hover, .lightboxButton:focus-visible { --sq-fill: var(--surface-muted); --sq-stroke: var(--border-strong); }
-.lightboxButton:focus-visible { --sq-stroke: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); outline: none !important; --focus-outline: transparent; }
-.lightboxLinks { display: flex; flex-wrap: wrap; gap: var(--space-4); }
-.lightboxLink { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); }
+/* The lightbox, drawn like Silicon UI's file preview (attachments.tsx): a quiet head and soft buttons above a framed
+   picture, no line between them, and Full screen over everything. The dialog's own header is hidden (its title and
+   description stay for assistive technology); the panel below is the dialog's whole face. */
+.lightbox.lightbox { width: min(1100px, calc(100vw - var(--space-block))); border: 1px solid var(--border); background: var(--surface-raised); box-shadow: var(--shadow-floating); }
+.lightbox.lightbox > * { padding: var(--space-group); }
+.lightbox.lightbox[data-fullscreen] { width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; background: var(--background); }
+.lightboxFigure { display: grid; gap: var(--space-group); margin: 0; outline: none; }
+.lightbox[data-fullscreen] .lightboxFigure { height: calc(100dvh - 2 * var(--space-group)); grid-template-rows: auto minmax(0, 1fr); }
+.lightboxBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-related) var(--space-group); }
+.lightboxHead { display: grid; min-width: 0; flex: 1 1 16rem; gap: var(--space-hair); padding-left: var(--space-tight); }
+.lightboxName { overflow: hidden; font: var(--label); letter-spacing: var(--label-tracking); text-overflow: ellipsis; white-space: nowrap; }
+.lightboxMeta { overflow: hidden; color: var(--text-muted); font: var(--hint); letter-spacing: var(--hint-tracking); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.lightboxActions { display: flex; flex: none; align-items: center; gap: var(--space-tight); margin-left: auto; }
+/* The frame: the page's own background, one hairline, the container's corners. */
+.lightboxStage { display: grid; min-height: 200px; place-items: center; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-container); background: var(--background); }
+.lightbox[data-fullscreen] .lightboxStage { min-height: 0; border: 0; border-radius: 0; }
+.lightboxImage { display: block; max-width: 100%; max-height: calc(100dvh - 200px); object-fit: contain; }
+.lightbox[data-fullscreen] .lightboxImage { max-height: 100%; }
 
 /* Phones: one pane, the back button, the kind in the status line, a little more width for bubbles. */
 @media (max-width: 767px) {
@@ -411,7 +414,6 @@
   .back { display: inline-grid; }
   .column { padding: var(--space-3) max(var(--space-3), env(safe-area-inset-right, 0px)) var(--space-4) max(var(--space-3), env(safe-area-inset-left, 0px)); }
   .stack { max-width: 82%; }
-  .lightboxHint { display: none; }
   /* Offline on a phone: the short sentence, the icon on its first line, read from the start (the header already says
      it waits for the network). */
   .banner[data-tone="offline"] { display: block; padding-inline: var(--space-4); text-align: left; }
@@ -420,12 +422,11 @@
   .bannerShort { display: inline; }
 }
 @media (max-width: 479px) {
-  .kind, .statusId, .statusExtra { display: none; }
-  .statusKind { display: inline; }
-  .status > .statusKind + span::before { content: "·"; }
+  /* A phone keeps the kind and the presence; the address is in the details. */
+  .statusId, .statusExtra { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .headerMore, .bundleChevron { transition: none; }
+  .bundleChevron { transition: none; }
   .loadingRow > span { animation: none; }
 }

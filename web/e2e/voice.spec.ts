@@ -379,7 +379,9 @@ test("with uploads off the microphone dictates and says why; with speech off lis
   await page.reload();
   await expect(page.getByRole("button", { name: /^Listen mode \(Speech is not set up on this DM service/ })).toBeVisible();
   await page.goto("/settings#voice");
-  await expect(page.getByText("Speech is not set up on this DM service, so listening and dictation are off. The voices can still be chosen")).toBeVisible();
+  await expect(page.getByText("Speech is not set up on this DM service, so listening and dictation are off.", { exact: false }).first()).toBeVisible();
+  // Each voice is one row, and the row opens the cards in a panel; their samples say why they do not play.
+  await page.getByRole("button", { name: /\. Change voice$/ }).first().click();
   await expect(page.getByRole("button", { name: /^Play Mark's sample \(Speech is not set up/ }).first()).toBeVisible();
   expect(errors).toEqual([]);
   await ada.close();
@@ -607,16 +609,32 @@ test("Listen mode is offered only where a Silicon takes part: elsewhere the pale
 
 /* Settings → Voice ------------------------------------------------------------------------------------------------- */
 
-test("Settings → Voice: a sample plays, Scout's voice is chosen and reset, and the service says so", async ({ browser }) => {
+test("Settings → Voice & listening: one row per account, a sample plays, Scout's voice is chosen and reset", async ({ browser }) => {
   const ada = await signedIn(browser, "ada");
   const page = await ada.newPage();
   const errors = watchErrors(page);
-  // A link names the Silicon: /settings?silicon=si:dmc-scout#voice opens on Scout (Ada looks after two).
+  // A link names the Silicon: /settings?silicon=si:dmc-scout#voice puts Scout first (Ada looks after two).
   await page.goto("/settings?silicon=si:dmc-scout#voice");
-  await expect(page.getByRole("combobox", { name: "Your Silicon" })).toContainText("Scout");
+  // Listening comes first, then the voices: a row per account, the account's name leading, "You" last.
+  await expect(page.getByRole("switch", { name: "Play spoken messages as they arrive" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Speed" })).toBeVisible();
+  const list = page.getByRole("region", { name: "Voices" });
+  // Each row is one press: the account, then its voice as the value. Nothing else repeats per row.
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  // Its name is what it shows, then what pressing does ("Scout Jessa. Change voice").
+  await expect(list.getByRole("button", { name: /^Scout \S.*\. Change voice$/ })).toBeVisible();
+  await expect(list.getByRole("listitem").first()).toContainText("Scout");
+  await expect(list.getByRole("listitem").last()).toContainText("You");
+  await expect(list.getByRole("button", { name: /^Preview / })).toHaveCount(0);
+  const scout = list.locator('[data-account="si:dmc-scout"]');
+  // An old link to Listening opens this section.
+  await page.goto("/settings#listening");
+  await expect(page.getByRole("heading", { level: 2, name: "Voice & listening" })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Scout \S.*\. Change voice$/ }).click();
   const voices = page.getByRole("radiogroup", { name: "Scout's voice" });
   await expect(voices).toBeVisible();
-  await audit(page, "Settings → Voice");
+  await audit(page, "Settings → Voice & listening");
   // The default voice's card says so after its name, as a word of its own ("Mark Default", never "MarkDefault").
   await expect(voices.getByRole("radio", { name: /Default$/ })).toHaveAccessibleName(/\S Default$/);
   await expectFocusSeen(page, "a voice's sample", page.getByRole("button", { name: "Play Hope's sample" }).first());
@@ -632,25 +650,15 @@ test("Settings → Voice: a sample plays, Scout's voice is chosen and reset, and
   const chosen = await dmApi<{ voice: { key: string; name: string }; chosen: boolean; chosen_by: { id: string } | null }>("ada", "GET", "/api/v1/voices/si:dmc-scout");
   expect(chosen.chosen).toBe(true);
   expect(chosen.chosen_by?.id).toBe("c:dmc-ada");
-  // Who chose it and when, on one line: where the time does not fit (a medium window) it gives way whole, never cut.
-  await page.setViewportSize({ width: 780, height: 900 });
-  const chosenLine = page.getByRole("region", { name: "Scout's voice" }).locator("[title*='Chosen by you']");
-  await expect.poll(() => chosenLine.evaluate(line => {
-    const [main, when] = [line.firstElementChild as HTMLElement, line.lastElementChild as HTMLElement];
-    const shown = when !== main && when.getBoundingClientRect().top - line.getBoundingClientRect().top < line.clientHeight - 1;
-    return { mainCut: main.scrollWidth > main.clientWidth + 1, timeCut: shown && when.getBoundingClientRect().right > line.getBoundingClientRect().right + 1 };
-  })).toEqual({ mainCut: false, timeCut: false });
-  await page.setViewportSize({ width: 1280, height: 720 });
 
-  // Back to the default, as it was: Reset to default sits beside Scout's name (it appears without moving anything).
-  await page.getByRole("region", { name: "Scout's voice" }).getByRole("button", { name: "Reset to default" }).click();
+  // Back to the default, as it was: Reset to default is in the panel, beside its title.
+  await page.getByRole("dialog", { name: "Scout's voice" }).getByRole("button", { name: "Reset to default" }).click();
   await expect.poll(async () => (await dmApi<{ chosen: boolean }>("ada", "GET", "/api/v1/voices/si:dmc-scout")).chosen, { timeout: 10_000 }).toBe(false);
+  // The row shows Scout's voice once the panel closes.
+  await page.keyboard.press("Escape");
+  await expect(voices).toBeHidden();
+  await expect(scout).toContainText((await dmApi<{ voice: { name: string } }>("ada", "GET", "/api/v1/voices/si:dmc-scout")).voice.name);
   if (was.chosen) await dmApi("ada", "PUT", "/api/v1/voices/si:dmc-scout", { type: "voice.set", data: { voice: was.voice.key } });
-
-  await page.goto("/settings#listening");
-  await expect(page.getByRole("switch", { name: "Play spoken messages when they arrive" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Speed" })).toBeVisible();
-  await audit(page, "Settings → Listening");
   expect(errors).toEqual([]);
   await ada.close();
 });
@@ -728,7 +736,7 @@ test("on a phone, Change opens Scout's voices as a sheet; a playing spoken messa
   // Ada's own conversation with Scout: its details (a bottom sheet on a phone) show Scout's voice.
   await page.goto("/c/c:dmc-ada::si:dmc-scout");
   await page.getByRole("button", { name: "Show details" }).click();
-  await page.getByRole("button", { name: "Change Scout's voice" }).click();
+  await page.getByRole("button", { name: /^Scout \S.*\. Change voice$/ }).click();
   const sheet = page.getByRole("dialog", { name: "Scout's voice" });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("radiogroup", { name: "Scout's voice" })).toBeVisible();

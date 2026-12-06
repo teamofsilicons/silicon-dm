@@ -23,7 +23,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowDown } from "lucide-react";
-import { motionTokens } from "@/components/silicon-ui/lib/motion-tokens";
+import { motionTokens } from "@teamofsilicons/silicon-ui/motion-tokens";
 import { compareCodes, isAfter, isMessageCode } from "@/lib/chat/codes";
 import { canEditHere } from "@/lib/chat/compose";
 import { unreadBadge } from "@/lib/chat/format";

@@ -1,77 +1,94 @@
 /*
- * Settings: one calm column of sections divided by hairlines, the page title in the blue serif, Silicon UI's nav list
- * of the sections beside it on wide screens and a line of their names under the title on narrower ones. Rows of label
- * and description with the control at the end, as on the family's sites.
+ * Settings: the page title in the blue serif across the top, then one section at a time, picked by Silicon UI's nav
+ * list beside it on wide screens and by a line of the sections' names under the title on narrower ones. Inside a
+ * section, groups are apart by space; rows of label and description with the control at the end, as on the family's
+ * sites.
  */
-.page { position: relative; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: var(--space-6); }
-.layout { display: grid; width: min(100%, 1000px); margin: 0 auto; padding: var(--space-8) var(--gutter) var(--space-16); column-gap: var(--space-10); grid-template-columns: 200px minmax(0, 1fr); grid-template-areas: "toc header" "toc sections"; }
-.header { display: grid; min-width: 0; gap: var(--space-2); padding-bottom: var(--space-6); grid-area: header; }
-.back { display: none; width: fit-content; align-items: center; gap: 6px; margin-bottom: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); text-decoration: none; }
-.back:hover, .back:focus-visible { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; outline: none; --focus-outline: transparent; }
+.page { position: relative; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: var(--space-block); }
+.layout { display: grid; width: min(100%, 1000px); margin: 0 auto; padding: var(--space-block) var(--gutter) var(--space-stage); column-gap: var(--space-page); grid-template-columns: 200px minmax(0, 1fr); grid-template-areas: "header header" "toc sections"; }
+.header { display: grid; min-width: 0; gap: var(--space-related); padding-bottom: var(--space-section); grid-area: header; }
+/* Back to the conversations on a phone: Silicon UI's ghost ButtonLink, pulled out by its own padding so its words line up with the title. */
+.back { display: none; justify-self: start; margin: 0 0 var(--space-related) calc(-1 * var(--space-related)); }
 .title { color: var(--accent-ink); font-family: var(--font-serif); font-size: clamp(2rem, 3.4vw, 2.75rem); font-weight: 400; letter-spacing: -.01em; line-height: 1.05; }
-.lede { color: var(--text-secondary); text-wrap: pretty; }
-.toc { position: sticky; top: var(--space-8); align-self: start; grid-area: toc; }
+.toc { position: sticky; top: var(--space-block); align-self: start; grid-area: toc; }
 /* Keyboard focus on a section in Silicon UI's nav list: an accent edge inside the item (the links' faint 12 % halo
    alone did not show). */
 .toc a:focus-visible { box-shadow: var(--focus-edge); outline: none; --focus-outline: transparent; }
 .sections { display: grid; min-width: 0; grid-area: sections; }
+/*
+ * Wide screens: the title and the nav never move; only the section scrolls, in its own column. (Narrower, the whole
+ * page scrolls: the header is a quarter of a phone's height, and fixing it would leave too little to read through.)
+ */
+@media (min-width: 1100px) {
+  .page { display: flex; overflow: hidden; }
+  .layout { height: 100%; min-height: 0; padding-bottom: 0; grid-template-rows: auto minmax(0, 1fr); }
+  .toc { position: static; }
+  .sections { min-height: 0; align-content: start; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--space-stage); }
+}
 
 /* Narrower than the nav list: the sections' names as one wrapping line of links. */
-.jumps { display: none; margin-top: var(--space-3); }
-.jumps ul { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; }
-.jumps a { color: var(--text-secondary); font-size: var(--text-sm); text-decoration: none; text-underline-offset: 4px; }
-.jumps a:hover, .jumps a:focus-visible { color: var(--foreground); text-decoration: underline; outline: none; --focus-outline: transparent; }
-.jumps a[aria-current] { color: var(--foreground); font-weight: 500; }
+.jumps { display: none; margin-top: var(--space-group); }
+/* Each name a small ghost ButtonLink, the current section's soft (filled). */
+.jumps ul { display: flex; flex-wrap: wrap; gap: var(--space-tight); margin: 0 0 0 calc(-1 * var(--space-related)); padding: 0; list-style: none; }
 
-.section { display: grid; min-width: 0; gap: var(--space-5); border-top: 1px solid var(--border-subtle); padding: var(--space-8) 0; scroll-margin-top: var(--space-6); }
-.sectionHead { display: grid; gap: var(--space-1); }
-.sectionTitle { font-size: var(--text-lg); font-weight: 500; letter-spacing: -.01em; outline: none; }
-.sectionDescription { color: var(--text-muted); font-size: var(--text-sm); text-wrap: pretty; }
+/*
+ * Sections are told apart by space first and a dashed rule second: a long gap before each one, then a faint dashed
+ * line (drawn as a gradient so the dashes are short and even, which a CSS dashed border is not), then the title.
+ * The first section has no rule; the page title already opens it.
+ */
+.section { --dash: color-mix(in oklab, var(--foreground) 18%, transparent); display: grid; min-width: 0; gap: var(--space-inset); padding: var(--space-block) 0; scroll-margin-top: var(--space-comfort); background-image: repeating-linear-gradient(to right, var(--dash) 0 6px, transparent 6px 12px); background-position: top left; background-repeat: no-repeat; background-size: 100% 1px; }
+/* Its title sits on the line of the nav's first item. */
+.section:first-child { padding-top: var(--space-tight); background-image: none; }
+.sectionHead { display: grid; gap: var(--space-tight); }
+.sectionTitleLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-related); }
+.sectionTitle { font: var(--h3); letter-spacing: var(--h3-tracking); outline: none; }
+.sectionDescription { color: var(--text-muted); font: var(--small); letter-spacing: var(--small-tracking); text-wrap: pretty; }
 
-.stack { display: grid; min-width: 0; gap: var(--space-4); }
-.text { color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.55; text-wrap: pretty; }
-.note { color: var(--text-muted); font-size: var(--text-xs); line-height: 1.5; text-wrap: pretty; }
-.quiet { color: var(--text-muted); font-size: var(--text-sm); line-height: 1.5; text-wrap: pretty; }
-.done { color: var(--success); font-size: var(--text-sm); }
+.stack { display: grid; min-width: 0; gap: var(--space-inset); }
+.text { color: var(--text-secondary); font: var(--small); letter-spacing: var(--small-tracking); text-wrap: pretty; }
+.note { color: var(--text-muted); font: var(--hint); letter-spacing: var(--hint-tracking); text-wrap: pretty; }
+.quiet { color: var(--text-muted); font: var(--small); letter-spacing: var(--small-tracking); text-wrap: pretty; }
 /* A version or an id never breaks at its hyphen. */
 .whole { white-space: nowrap; }
-.warning { display: grid; gap: var(--space-1); border-left: 2px solid var(--warning); padding: var(--space-1) var(--space-3); color: var(--warning); font-size: var(--text-sm); }
-.warning strong { font-weight: 500; }
-.buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.buttons { display: flex; flex-wrap: wrap; gap: var(--space-related); }
 
-.rows { display: grid; gap: var(--space-2); }
-.row { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: var(--space-6); }
-.rowText { display: grid; min-width: 0; gap: 2px; }
-.rowLabel { font-size: var(--text-sm); font-weight: 500; }
-.rowDescription { color: var(--text-muted); font-size: var(--text-xs); line-height: 1.45; text-wrap: pretty; }
+/*
+ * A setting's row: label and reason, the control at the end. Rows are as tall as their words plus --space-related
+ * above and below (no fixed height), --space-tight apart; voice.module.css draws Listening's rows the same way.
+ */
+.rows { display: grid; gap: var(--space-tight); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inset); padding: var(--space-related) 0; }
+.rowText { display: grid; min-width: 0; gap: var(--space-hair); }
+.rowLabel { font: var(--label); letter-spacing: var(--label-tracking); }
+.rowDescription { color: var(--text-muted); font: var(--hint); letter-spacing: var(--hint-tracking); text-wrap: pretty; }
 /* A sentence about the whole section on this device (Sending on a touch screen, Keyboard without a keyboard). */
-.sectionNote { margin: 0 0 var(--space-1); color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.5; text-wrap: pretty; }
+.sectionNote { margin: 0 0 var(--space-tight); color: var(--text-secondary); font: var(--small); letter-spacing: var(--small-tracking); text-wrap: pretty; }
 
 /* Keyboard */
 .keyFilter { max-width: 420px; }
 .keyFilter label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.keyGroup { display: grid; gap: var(--space-2); }
-.keyGroupTitle { color: var(--text-muted); font-size: var(--text-xs); font-weight: 500; }
-.keyRows { display: grid; margin: 0; padding: 0; list-style: none; }
-.keyRow { display: flex; min-height: 56px; align-items: center; justify-content: space-between; gap: var(--space-4); border-top: 1px solid var(--border-subtle); padding: var(--space-2) 0; }
-.keyRow:first-child { border-top: 0; }
+.keyGroup { display: grid; gap: var(--space-related); }
+.keyGroupTitle { color: var(--text-muted); font: var(--caption); letter-spacing: var(--caption-tracking); }
+/* Shortcuts apart by space alone: the dashed rule is the only line, and it marks sections. */
+.keyRows { display: grid; gap: var(--space-hair); margin: 0; padding: 0; list-style: none; }
+.keyRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inset); padding: var(--space-related) 0; }
 .keyRow[data-off] .rowLabel { color: var(--text-muted); }
-.keyText { display: grid; min-width: 0; gap: 2px; }
-.keyControl { display: flex; flex: none; align-items: center; gap: var(--space-2); }
+.keyText { display: grid; min-width: 0; gap: var(--space-hair); }
+.keyControl { display: flex; flex: none; align-items: center; gap: var(--space-related); }
 .keyControl > div { min-width: 0; }
 .sequence { display: inline-flex; }
-.fixed { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-.fixedNote { color: var(--text-muted); font-size: var(--text-xs); text-decoration: none; }
+.fixed { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-tight); }
+.fixedNote { color: var(--text-muted); font: var(--hint); letter-spacing: var(--hint-tracking); text-decoration: none; }
 .fixedNote:hover, .fixedNote:focus-visible { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; outline: none; --focus-outline: transparent; }
-.or { color: var(--text-muted); font-size: var(--text-xs); }
-.also { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.keyFooter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.or { color: var(--text-muted); font: var(--hint); letter-spacing: var(--hint-tracking); }
+.also { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-tight); }
+.keyFooter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-group); }
 
 /* Account */
-.accountRow { display: flex; min-width: 0; align-items: center; gap: var(--space-3); }
-.accountText { display: grid; min-width: 0; gap: 2px; }
-.accountName { overflow: hidden; font-size: var(--text-base); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.accountMeta { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); color: var(--text-muted); font-size: var(--text-xs); }
+.accountRow { display: flex; min-width: 0; align-items: center; gap: var(--space-group); }
+.accountText { display: grid; min-width: 0; gap: var(--space-hair); }
+.accountName { overflow: hidden; font: var(--label); letter-spacing: var(--label-tracking); text-overflow: ellipsis; white-space: nowrap; }
+.accountMeta { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-hair) var(--space-related); color: var(--text-muted); font: var(--hint); letter-spacing: var(--hint-tracking); }
 
 @media (max-width: 1099px) {
   .layout { display: block; width: min(100%, 720px); }
@@ -80,11 +97,38 @@
 }
 
 @media (max-width: 767px) {
-  .layout { padding-top: calc(var(--space-4) + env(safe-area-inset-top, 0px)); padding-bottom: calc(var(--space-16) + env(safe-area-inset-bottom, 0px)); }
+  .layout { padding-top: calc(var(--space-inset) + env(safe-area-inset-top, 0px)); padding-bottom: calc(var(--space-stage) + env(safe-area-inset-bottom, 0px)); }
   .back { display: inline-flex; }
-  .section { padding: var(--space-6) 0; }
-  .row { align-items: flex-start; gap: var(--space-4); }
+  .section { padding: var(--space-section) 0; }
+  .row { align-items: flex-start; gap: var(--space-group); }
   .keyRow { flex-wrap: wrap; }
   .keyControl { width: 100%; justify-content: flex-start; }
   .keyFilter { max-width: none; }
 }
+
+/*
+ * Conversation list: a drawing of each style inside its card (RadioCards' meta, under the words). Bars for words, a
+ * circle for the photo, the second row open with the list's open fill. Sizes in rem from the real rows, shrunk.
+ */
+.preview { display: grid; gap: var(--space-hair); border-radius: var(--radius-control); corner-shape: var(--corner-shape); background: var(--canvas, var(--background)); padding: var(--space-tight); }
+.previewRow { display: grid; align-items: center; column-gap: var(--space-tight); row-gap: var(--space-hair); border-radius: calc(var(--radius-control) - var(--space-tight)); padding: var(--space-tight); grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "face name" "face text"; }
+.previewRow[data-open] { background: var(--surface-muted); }
+.previewFace { width: 1.125rem; height: 1.125rem; border-radius: 50%; background: color-mix(in oklab, var(--accent) 45%, var(--surface-muted)); grid-area: face; }
+.previewName, .previewText { display: block; height: 4px; border-radius: var(--radius-full); }
+.previewName { width: 55%; background: color-mix(in oklab, var(--foreground) 55%, transparent); grid-area: name; }
+.previewText { width: 85%; background: color-mix(in oklab, var(--foreground) 22%, transparent); grid-area: text; }
+.previewText[data-short] { width: 60%; }
+.preview[data-style="compact"] { gap: 0; }
+.preview[data-style="compact"] .previewRow { padding-block: var(--space-hair); row-gap: var(--space-hair); }
+.preview[data-style="compact"] .previewFace { width: .875rem; height: .875rem; }
+.preview[data-style="inbox"] .previewRow { grid-template-areas: "face name" "text text" "more more"; }
+.preview[data-style="inbox"] .previewFace { width: .5rem; height: .5rem; }
+.preview[data-style="inbox"] .previewText[data-short] { grid-area: more; }
+.preview[data-style="dense"] { gap: 0; }
+.preview[data-style="dense"] .previewRow { padding-block: var(--space-hair); grid-template-columns: auto 35% minmax(0, 1fr); grid-template-areas: "face name text"; }
+.preview[data-style="dense"] .previewFace { width: .5rem; height: .5rem; }
+.preview[data-style="dense"] .previewName { width: 100%; }
+.preview[data-style="dense"] .previewText { width: 100%; mask-image: linear-gradient(to right, #000 60%, transparent); }
+
+/* A row label with its ⓘ (info-hint.tsx) beside it; the ⓘ is outside the label, so it is not part of the control's name. */
+.labelLine { display: flex; min-width: 0; align-items: center; gap: var(--space-tight); }

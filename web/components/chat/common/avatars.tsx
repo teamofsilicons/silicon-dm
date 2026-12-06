@@ -5,7 +5,7 @@
  * with a presence dot when it is known, and a group's mark from its name. Built on Silicon UI's Avatar; the sizes the
  * chat needs (40 px rows, 32 px headers, 28 px bubbles) are set here.
  */
-import { Avatar } from "@/components/silicon-ui/avatar/avatar";
+import { Avatar } from "@teamofsilicons/silicon-ui/avatar";
 import { accountName } from "@/lib/chat/address";
 import type { AccountRef, Presence } from "@/lib/chat/types";
 import { displayUrl, isBriefcaseFile } from "@/lib/upload/display";

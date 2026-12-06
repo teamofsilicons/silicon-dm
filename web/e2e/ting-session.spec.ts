@@ -31,7 +31,7 @@ test("Ting receiver connects, wakes DM recovery, and refuses a different account
       });
       socket.send(JSON.stringify({ op: "ready", protocol: "v1", session_id: session, receiver_id: session }));
     });
-    const response = await page.goto("/settings");
+    const response = await page.goto("/settings#notifications");
     expect(response?.headers()["content-security-policy"]).toContain("connect-src 'self' http://127.0.0.1:4748 ws://127.0.0.1:4748");
     await expect(page.getByText("Connected through Ting.", { exact: false })).toBeVisible();
     await expect.poll(() => syncs).toBeGreaterThan(0);

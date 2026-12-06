@@ -1,0 +1,57 @@
+/* The row playground: four sidebar-wide columns on the page's own colour, nothing between them but space. */
+.page { display: grid; min-height: 100dvh; align-content: start; gap: var(--space-block); padding: var(--space-block) var(--space-page); background: var(--background); color: var(--foreground); }
+.head { display: grid; max-width: 60ch; gap: var(--space-related); }
+.title { margin: 0; font: var(--h1); letter-spacing: var(--h1-tracking); }
+.lede { margin: 0; color: var(--text-secondary); font: var(--small); letter-spacing: var(--small-tracking); }
+.columns { display: grid; grid-template-columns: repeat(4, minmax(16rem, 19rem)); gap: var(--space-block); overflow-x: auto; padding-bottom: var(--space-group); }
+.column { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-group); }
+.columnHead { display: grid; min-height: 5.5rem; align-content: start; gap: var(--space-tight); padding-inline: var(--space-related); }
+.columnTitle { margin: 0; font: var(--h3); letter-spacing: var(--h3-tracking); }
+.columnNote { margin: 0; color: var(--text-muted); font: var(--hint); letter-spacing: var(--hint-tracking); }
+/* The sidebar's own surface, as wide as the website's (19rem). */
+.sidebar { min-width: 0; overflow: hidden; border-radius: var(--radius-container); background: var(--canvas, var(--surface)); padding: var(--space-tight); }
+.pin { flex: none; color: var(--text-muted); }
+
+/* Silicon UI ListRow: the kit as it ships; only the unread count is placed beside the time. */
+.kitList { padding: 0; }
+.kitEnd { display: inline-flex; align-items: center; gap: var(--space-related); }
+
+/* Compact, photo beside: today's shape on Silicon UI's compact tokens and ListRow's fills. */
+.compactList, .denseList { display: grid; gap: var(--space-tight); margin: 0; padding: 0; list-style: none; }
+.compactRow, .denseRow {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-control);
+  corner-shape: var(--corner-shape);
+  color: var(--foreground);
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.compactRow { gap: var(--space-group); padding: var(--space-related) var(--space-group); }
+@media (hover: hover) and (pointer: fine) {
+  .compactRow:hover, .denseRow:hover { background: color-mix(in oklab, var(--surface-muted) 55%, transparent); }
+}
+.compactRow[aria-current="page"], .denseRow[aria-current="page"] { background: var(--surface-muted); }
+/* A row is a link: it keeps its ink on hover. Doubled to outweigh the site's `a:not([data-variant]):hover` link colour. */
+.compactRow.compactRow:hover, .denseRow.denseRow:hover { color: var(--foreground); }
+.compactMain { display: grid; min-width: 0; flex: 1; gap: var(--space-hair); }
+.compactTop, .compactBottom { display: flex; min-width: 0; align-items: center; gap: var(--space-related); }
+.compactName { min-width: 0; overflow: hidden; font: var(--label); letter-spacing: var(--label-tracking); text-overflow: ellipsis; white-space: nowrap; }
+.compactTime { flex: none; margin-left: auto; color: var(--text-muted); font: var(--caption); letter-spacing: var(--caption-tracking); font-variant-numeric: tabular-nums; }
+.compactPreview { min-width: 0; flex: 1; overflow: hidden; color: var(--text-secondary); font: var(--small); letter-spacing: var(--small-tracking); text-overflow: ellipsis; white-space: nowrap; }
+.compactRow[data-unread] .compactName, .compactRow[data-unread] .compactPreview { color: var(--foreground); font-weight: var(--weight-semibold, 600); }
+.compactRow[data-unread] .compactTime { color: var(--accent-ink); }
+
+/* Dense, one line: the compact control height, the message faded after the name. */
+.denseRow { min-height: var(--control-height-md); gap: var(--space-related); padding: 0 var(--space-related); }
+.denseText { display: flex; min-width: 0; flex: 1; align-items: baseline; gap: var(--space-related); overflow: hidden; white-space: nowrap; }
+.denseName { flex: none; max-width: 60%; overflow: hidden; font: var(--label); letter-spacing: var(--label-tracking); text-overflow: ellipsis; }
+.densePreview { min-width: 0; overflow: hidden; color: var(--text-muted); font: var(--small); letter-spacing: var(--small-tracking); text-overflow: ellipsis; mask-image: linear-gradient(to right, #000 75%, transparent); }
+.denseTime { flex: none; color: var(--text-muted); font: var(--caption); letter-spacing: var(--caption-tracking); font-variant-numeric: tabular-nums; }
+.denseRow[data-unread] .denseName { font-weight: var(--weight-semibold, 600); }
+.denseRow[data-unread] .densePreview { color: var(--text-secondary); }
+
+@media (max-width: 767px) {
+  .page { padding: var(--space-section) var(--space-group); }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}

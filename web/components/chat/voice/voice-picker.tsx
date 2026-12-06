@@ -13,12 +13,12 @@
  * While the voices load, the cards already stand where they will be (the catalog this browser saw last, or quiet
  * placeholders), so nothing below them moves when the answer comes.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LoaderCircle, Pause, Play } from "lucide-react";
-import { BottomSheet } from "@/components/silicon-ui/bottom-sheet/bottom-sheet";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/silicon-ui/popover/popover";
-import { RadioCards } from "@/components/silicon-ui/radio-cards/radio-cards";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { ChevronRight, LoaderCircle, Pause, Play } from "lucide-react";
+import { BottomSheet } from "@teamofsilicons/silicon-ui/bottom-sheet";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@teamofsilicons/silicon-ui/popover";
+import { RadioCards } from "@teamofsilicons/silicon-ui/radio-cards";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import type { AccountRef, AccountVoice, VoiceOption } from "@/lib/chat/types";
 import { notifyError } from "@/lib/notify";
@@ -258,8 +258,12 @@ function ChangeVoice({ data, who, titled = true }: { data: AccountVoice; who: st
   );
 }
 
-/** An account's voice in the details panel (the panel draws the "Voice" label): Preview, and Change when allowed. */
-export function AccountVoiceRow({ account }: { account: string }) {
+/**
+ * An account's voice. In the details panel (which draws the "Voice" label) the voice leads the row, with Preview and
+ * Change. With `person` (Settings' list of voices) the row is the account, its face and name, with the voice as its
+ * value at the end, and the whole row opens the picker: it is plain whose voice changes, and nothing repeats per row.
+ */
+export function AccountVoiceRow({ account, person }: { account: string; person?: { face: ReactNode; name: string } }) {
   const voice = useAccountVoice(account);
   const features = useVoiceFeatures();
   const [open, setOpen] = useState(false);
@@ -268,6 +272,20 @@ export function AccountVoiceRow({ account }: { account: string }) {
   const narrow = useMediaQuery("(max-width: 767px)");
   useSampleFailures();
   const data = voice.data;
+  // In Settings' list the account is known before its voice: its row stands, with the voice's line held, or saying why
+  // it could not be loaded.
+  if (person && (voice.isPending || voice.error || !voice.data)) {
+    const why = voice.error ? voiceWords(voice.error, "voices") : null;
+    return (
+      <div className={styles.voiceListRow} aria-busy={voice.isPending || undefined}>
+        {person.face}
+        <span className={styles.voiceListName}>{person.name}</span>
+        <span className={styles.voiceListVoice}>
+            {voice.isPending ? <><span className="sr-only" role="status">Looking up the voice…</span><span aria-hidden="true">{placeholderLine("Jessa")}</span></> : `The voice could not be loaded${why ? `: ${why.message.replace(/\.$/, "")}` : ""}.`}
+        </span>
+      </div>
+    );
+  }
   // The row's own shape while it loads, so the panel does not move when the voice arrives.
   if (voice.isPending) {
     return (
@@ -288,37 +306,65 @@ export function AccountVoiceRow({ account }: { account: string }) {
   }
   const name = sampleName(data.account);
   const who = data.account.display_name?.split(/\s+/)[0] || name;
+  // Change opens the voices for this account alone: a popover, or a sheet of its own on a phone (a popover would run
+  // off the screen there). `trigger` is what opens it: the Change button in the details panel, the whole row in Settings.
+  const picker = (trigger: ReactElement) => narrow ? (
+    <BottomSheet
+      open={open}
+      onOpenChange={setOpen}
+      title={`${who}'s voice`}
+      description={`How ${who}'s messages sound when someone listens. Play a sample with ▶.`}
+      detents={[0.74]}
+      trigger={trigger}
+    >
+      <ChangeVoice data={data} who={who} titled={false} />
+    </BottomSheet>
+  ) : (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent align="end" className={styles.popover} aria-label={`${who}'s voice`}>
+        <ChangeVoice data={data} who={who} />
+      </PopoverContent>
+    </Popover>
+  );
+  if (person) {
+    // The row is one choice: the account, then its voice as the value. Samples, the default and Reset are in the
+    // picker, where the choosing happens, so the list stays a list of names.
+    const content = (
+      <span className={styles.voiceListInner}>
+        {person.face}
+        <span className={styles.voiceListName}>{person.name}</span>
+        <span className={styles.voiceListVoice}>{data.voice.name}</span>
+        {data.can_change ? <ChevronRight className={styles.voiceListChevron} size={16} strokeWidth={1.75} aria-hidden="true" /> : null}
+        {/* Its name is what it shows ("Scout Jessa"), then what pressing does, so speech input finds it by its words. */}
+        {data.can_change ? <span className="sr-only">. Change voice</span> : null}
+      </span>
+    );
+    return data.can_change ? (
+      <span data-voice-ui="" data-account={data.account.id}>
+        {picker(<Button variant="ghost" className={styles.voiceListRow}>{content}</Button>)}
+      </span>
+    ) : (
+      <div className={styles.voiceListRow} data-voice-ui="" data-account={data.account.id}>{content}</div>
+    );
+  }
+  const voiceName = (
+    <>
+      {data.voice.name}
+      {data.chosen ? null : <> <span className={styles.defaultMark}>Default</span></>}
+    </>
+  );
+  const actions = (
+    <span className={styles.accountVoiceActions}>
+      <PreviewButton voice={data.voice} name={name} who={who} off={features.listen ? null : features.listenReason} />
+      {data.can_change ? picker(<Button size="sm" variant="ghost" aria-label={`Change ${who}'s voice`}>Change</Button>) : null}
+    </span>
+  );
   return (
     <div className={styles.accountVoice} data-voice-ui="">
       <div className={styles.accountVoiceHead}>
-        <span className={styles.accountVoiceName}>
-          {data.voice.name}
-          {data.chosen ? null : <> <span className={styles.defaultMark}>Default</span></>}
-        </span>
-        <span className={styles.accountVoiceActions}>
-          <PreviewButton voice={data.voice} name={name} who={who} off={features.listen ? null : features.listenReason} />
-          {data.can_change && narrow ? (
-            <BottomSheet
-              open={open}
-              onOpenChange={setOpen}
-              title={`${who}'s voice`}
-              description={`How ${who}'s messages sound when someone listens. Play a sample with ▶.`}
-              detents={[0.74]}
-              trigger={<Button size="sm" variant="ghost" aria-label={`Change ${who}'s voice`}>Change</Button>}
-            >
-              <ChangeVoice data={data} who={who} titled={false} />
-            </BottomSheet>
-          ) : data.can_change ? (
-            <Popover open={open} onOpenChange={setOpen}>
-              <PopoverTrigger asChild>
-                <Button size="sm" variant="ghost" aria-label={`Change ${who}'s voice`}>Change</Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className={styles.popover} aria-label={`${who}'s voice`}>
-                <ChangeVoice data={data} who={who} />
-              </PopoverContent>
-            </Popover>
-          ) : null}
-        </span>
+        <span className={styles.accountVoiceName}>{voiceName}</span>
+        {actions}
       </div>
       <span className={styles.accountVoiceDescription}>{data.voice.description}</span>
     </div>

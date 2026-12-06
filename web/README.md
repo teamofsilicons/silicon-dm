@@ -124,3 +124,11 @@ this website's `PUBLIC_URL` in Ting. The account UUID is checked before and afte
 the socket opens; Settings → Notifications offers Ting sign-in if needed.
 The direct socket wakes the existing DM sync reader and never sends read ACKs.
 See `docs/reference/ting.md` for account-wide delivery, recovery and rollout.
+
+## Silicon UI exceptions
+
+Silicon UI's rules allow a local stand-in only while the library change is planned, marked in the code and listed here.
+
+| What | Replaces | Goes away when |
+| --- | --- | --- |
+| `components/foundation/shell/command-palette/` | `@teamofsilicons/silicon-ui/command-palette`, which lacks `filter`, `onQueryChange` and `emptyLabel` (DM's ⌘K ranking) | Silicon UI ships those props, or AppShell's `commands` takes a filter |

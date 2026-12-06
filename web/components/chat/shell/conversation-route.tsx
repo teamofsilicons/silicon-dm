@@ -11,9 +11,9 @@
  *
  * A conversation kept for its history keeps its UUID (the service answers it as itself, `superseded_by` set).
  */
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { conversationHref } from "@/lib/chat/address";
+import { addressFromPath, conversationHref } from "@/lib/chat/address";
 import { useConversation } from "@/lib/chat/hooks";
 import { ConversationView } from "../thread/conversation-view";
 import { useChat } from "./chat-context";
@@ -30,7 +30,10 @@ function CanonicalAddress({ address }: { address: string }) {
   return null;
 }
 
-export function ConversationRoute({ address }: { address: string }) {
+export function ConversationRoute({ address: routed }: { address: string }) {
+  // The address in the URL, not the route's: switching between conversations changes it in place (lib/chat/switch.ts),
+  // with no new render of this page from the server.
+  const address = addressFromPath(usePathname()) ?? routed;
   return (
     <>
       <CanonicalAddress address={address} />

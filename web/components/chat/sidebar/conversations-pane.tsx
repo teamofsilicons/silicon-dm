@@ -11,21 +11,23 @@
  * that is always there, so the words are heard when they change.
  */
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { Eye, Mail } from "lucide-react";
-import { SearchField } from "@/components/silicon-ui/search-field/search-field";
+import { SearchField } from "@teamofsilicons/silicon-ui/search-field";
+import { FluidHoverHighlight, useFluidHover } from "@teamofsilicons/silicon-ui/lib/fluid-hover";
 import { Wordmark, BRAND_NAME } from "@/components/foundation/brand/app-mark";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
-import { Button } from "@/components/silicon-ui/button/button";
-import { accountName, conversationTitle, decodeAddress, inboxHref, otherParticipants } from "@/lib/chat/address";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { accountName, addressFromPath, conversationTitle, inboxHref, otherParticipants } from "@/lib/chat/address";
 import { localDraftText, subscribeDrafts } from "@/lib/chat/draft-store";
 import { useRequests, useBook } from "@/lib/chat/contacts";
-import { SEARCH_CONVERSATIONS_CAP, useConversations, useInvitations, useChatInvitations, useLoadEverything } from "@/lib/chat/hooks";
+import { SEARCH_CONVERSATIONS_CAP, useConversations, useInvitations, useChatInvitations, useLoadEverything, useWarmConversations } from "@/lib/chat/hooks";
 import { useHydrated } from "@/lib/chat/hydrated";
 import { latestPending, useOutbox } from "@/lib/chat/outbox-store";
 import { useParticipantsPresence } from "@/lib/chat/presence";
 import { rowPreview } from "@/lib/chat/preview";
+import { useChatSettings } from "@/lib/chat/settings";
 import type { ConversationSummary } from "@/lib/chat/types";
 import { ApiError } from "@/lib/errors";
 import { useShortcutKeys } from "@/lib/shortcuts/react";
@@ -58,8 +60,8 @@ export function requestSearchFocus(): void {
 
 /** The open conversation's address (from the URL), or null on the inbox and settings. */
 export function useOpenAddress(): string | null {
-  const params = useParams<{ address?: string }>();
-  return params?.address ? decodeAddress(params.address) : null;
+  // From the URL itself: a switch in place (lib/chat/switch.ts) changes it without a new route.
+  return addressFromPath(usePathname());
 }
 
 function useMinuteClock(): Date {
@@ -94,9 +96,15 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
   const invitations = useInvitations(view);
   const chatInvitations = useChatInvitations(!view);
   const openAddress = useOpenAddress();
+  // The conversations you are likely to open next are fetched ahead, so opening one draws it at once.
+  useWarmConversations(list.items, view, openAddress);
   const outbox = useOutbox();
   const now = useMinuteClock();
   const hydrated = useHydrated();
+  // Settings → Conversation list: how each row is drawn (sidebar.module.css, `.list[data-rows]`).
+  const { rowStyle } = useChatSettings();
+  const hoverFrame = useRef<HTMLDivElement>(null);
+  const hover = useFluidHover(hoverFrame, { items: "a[data-row]" });
   const [search, setSearch] = useState("");
   const listRef = useRef<HTMLUListElement>(null);
   const sentinel = useRef<HTMLLIElement>(null);
@@ -227,11 +235,15 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
             <ErrorAlert error={failure} title="Conversations could not be loaded" action={<Button size="sm" variant="secondary" onClick={() => void list.refetch()}>Try again</Button>} />
           </div>
         ) : list.isPending ? (
-          <ul role="list" className={styles.list} aria-busy="true" aria-label="Loading conversations">
+          <ul role="list" className={styles.list} data-rows={rowStyle} aria-busy="true" aria-label="Loading conversations">
             {Array.from({ length: 6 }, (_, index) => <li key={index} className={styles.skeletonRow} aria-hidden="true"><span data-sq="surface" /><span><i /><i /></span></li>)}
           </ul>
         ) : rows.length ? (
-          <ul role="list" className={styles.list} ref={listRef} onKeyDown={moveFocus}>
+          // Silicon UI's fluid hover, as NavList and the menus have it: one highlight that glides to the row nearest the
+          // pointer (gaps included, and a click in a gap opens that row) instead of each row fading on its own.
+          <div ref={hoverFrame} className={styles.listFrame} data-rows={rowStyle} {...hover.handlers}>
+          <FluidHoverHighlight hover={hover} className={styles.hoverFill} />
+          <ul role="list" className={styles.list} data-rows={rowStyle} ref={listRef} onKeyDown={moveFocus}>
             {rows.map(conversation => (
               <ConversationRow
                 key={conversation.id}
@@ -248,6 +260,7 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
             {hasNextPage && !searching ? <li ref={sentinel} className={styles.more} aria-hidden="true">{isFetchingNextPage ? "Loading more…" : ""}</li> : null}
             {searching && more.looking ? <li className={styles.more} aria-hidden="true">Looking through older conversations…</li> : null}
           </ul>
+          </div>
         ) : searching ? (
           <div className={styles.listState}>
             <p className={styles.empty}>{more.looking ? "Looking through older conversations…" : `No conversation matches “${search.trim()}”.`}</p>

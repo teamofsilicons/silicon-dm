@@ -10,8 +10,8 @@
  */
 import Link from "next/link";
 import { ArrowLeft, CheckCheck, Copy, Ellipsis, Info, Link2, Terminal } from "lucide-react";
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
-import { Tooltip } from "@/components/silicon-ui/tooltip/tooltip";
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@teamofsilicons/silicon-ui/dropdown-menu";
+import { Tooltip } from "@teamofsilicons/silicon-ui/tooltip";
 import { conversationHref, inboxHref, isGroupAddress, kindWord, shellQuote, type ConversationKind } from "@/lib/chat/address";
 import { lastSeen } from "@/lib/chat/format";
 import type { AccountRef, ConversationSummary, Presence } from "@/lib/chat/types";
@@ -21,6 +21,8 @@ import { useDetails } from "../shell/details";
 import { ListenModeToggle } from "../voice/voice-parts";
 import { returnKeyboardToRow } from "./open-focus";
 import { activityStatus, busyWords, peopleWords, type Busy } from "./thread-model";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import common from "../common/common.module.css";
 import styles from "./thread.module.css";
 
 export interface ThreadHeaderProps {
@@ -52,7 +54,7 @@ function statusLine(kind: ConversationKind, several: boolean, others: AccountRef
     return { text: several ? peopleWords(count) : `${count} ${count === 1 ? "member" : "members"}`, extra: here ? `, ${here} online` : undefined, live: false, online: false };
   }
   // What this browser last heard is no longer true once it is offline: the line says what it waits for instead, alone
-  // (the kind and the id are in the title row and the thread's beginning), so a phone has room for it.
+  // (the kind and the id are also at the thread's beginning), so a phone has room for it.
   if (offline) return { text: "waiting for the network", live: false, online: false, alone: true };
   const state = presence.get(others[0]!.id);
   if (!state) return { text: "", live: false, online: false };
@@ -78,13 +80,9 @@ export function ThreadHeader({ address, view, title, kind, conversation, others,
       </Link>
       <ConversationAvatar group={conversation?.group} others={others} size="header" presence={single ? presence.get(single.id) : undefined} decorative />
       <div className={styles.headerText}>
-        <div className={styles.titleRow}>
-          <h1 className={styles.title} id="thread-title">{title}</h1>
-          {several ? null : <span className={styles.kind} data-kind={kind} data-sq="surface">{kindWord(kind)}</span>}
-        </div>
+        <h1 className={styles.title} id="thread-title">{title}</h1>
         <p className={styles.status} data-live={status.live ? "" : undefined} data-online={status.online ? "" : undefined}>
-          {/* On a phone the kind chip gives way to the title: the line says the kind instead of the id. */}
-          {several || status.alone ? null : <span className={styles.statusKind}>{kindWord(kind)}</span>}
+          {several || status.alone ? null : <span className={styles.statusKind} data-kind={kind}>{kindWord(kind)}</span>}
           {single && single.id !== title && !status.alone ? <span className={styles.statusId}>{single.id}</span> : null}
           {status.text ? <span className={styles.statusText}>{status.text}{status.extra ? <span className={styles.statusExtra}>{status.extra}</span> : null}</span> : null}
         </p>
@@ -99,9 +97,9 @@ export function ThreadHeader({ address, view, title, kind, conversation, others,
         <DropdownMenuRoot>
           <Tooltip content="More" side="bottom">
             <DropdownMenuTrigger asChild>
-              <button type="button" className={styles.headerMore} data-sq="surface" aria-label="More for this conversation">
-                <Ellipsis size={18} strokeWidth={1.75} aria-hidden="true" />
-              </button>
+              <Button variant="ghost" size="md" data-size="md" className={common.iconAction} aria-label="More for this conversation">
+                <Ellipsis strokeWidth={1.75} aria-hidden="true" />
+              </Button>
             </DropdownMenuTrigger>
           </Tooltip>
           <DropdownMenuContent align="end">

@@ -5,7 +5,7 @@
  * a spoken label for assistive technology. <ShortcutHint id> shows a registry shortcut's current keys (or nothing
  * when it has none), for tooltips and menus.
  */
-import { ShortcutKbd } from "@/components/silicon-ui/shortcut-recorder/shortcut-recorder";
+import { ShortcutKbd } from "@teamofsilicons/silicon-ui/shortcut-recorder";
 import { chordCaps, chordsOf, formatBinding } from "@/lib/shortcuts/keys";
 import { usePlatform, useShortcutKeys } from "@/lib/shortcuts/react";
 import styles from "./keyboard.module.css";

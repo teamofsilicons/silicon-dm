@@ -7,8 +7,8 @@
  * dialog says how many first, and staying signed in is where the keyboard starts.
  */
 import { useSyncExternalStore } from "react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Dialog, DialogContent } from "@/components/silicon-ui/dialog/dialog";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Dialog, DialogContent } from "@teamofsilicons/silicon-ui/dialog";
 import { useSignOut } from "@/lib/client/session";
 import { unsentCount, useOutbox } from "@/lib/chat/outbox-store";
 import { notifyError } from "@/lib/notify";

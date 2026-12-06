@@ -22,6 +22,12 @@ export function decodeAddress(segment: string): string {
   }
 }
 
+/** The conversation a path shows (`/c/<address>`), or null for any other page. */
+export function addressFromPath(pathname: string | null | undefined): string | null {
+  const match = /^\/c\/([^/]+)\/?$/.exec(pathname ?? "");
+  return match ? decodeAddress(match[1]!) : null;
+}
+
 /** `/c/<address>`, with the custodian view and a message code when given. */
 export function conversationHref(address: string, options: { view?: string | null; code?: string | null } = {}): string {
   const query = options.view ? `?for=${encodeAddress(options.view)}` : "";

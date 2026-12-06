@@ -22,7 +22,7 @@ export function applyTheme(value: Theme, pref: ThemePreference) {
   root.dataset.theme = value;
   root.dataset.themePreference = pref;
   root.style.colorScheme = value;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", value === "dark" ? "#141414" : "#FFFFFF");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", value === "dark" ? "#171717" : "#FCFCFC");
 }
 
 export function setThemePreference(value: ThemePreference) {

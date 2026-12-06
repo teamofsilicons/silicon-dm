@@ -4,11 +4,11 @@
  * The shortcuts that work anywhere (spec §6.7) and the command palette's entries (spec §6.7: conversations, actions,
  * custodian views, each with its keys). Both run the same actions, so ⌘K finds everything the keyboard can do.
  */
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect } from "react";
 import { AudioLines, BookOpen, CircleUserRound, Copy, Eye, Headphones, Inbox, Keyboard, LogOut, Mail, MessageCircle, MessageSquarePlus, Mic, PanelRight, Settings2, Terminal, Users, Volume2 } from "lucide-react";
 import { appConfig } from "@/lib/app.config";
 import { accountName, conversationHref, conversationKindWords, conversationTitle, inboxHref, otherParticipants, sameAccount, shellQuote } from "@/lib/chat/address";
+import { useGoToConversation } from "@/lib/chat/switch";
 import { unreadOf } from "@/lib/chat/cache";
 import { loadConversationsUntil, useConversations, useLoadEverything } from "@/lib/chat/hooks";
 import { markAllRead } from "@/lib/chat/receipts";
@@ -62,7 +62,6 @@ export function focusConversationSearch(): boolean {
 
 export function GlobalCommands() {
   const { me, view, readOnly, perspective, accountsUrl } = useChat();
-  const router = useRouter();
   const list = useConversations(view);
   const { items } = list;
   const openAddress = useOpenAddress();
@@ -75,7 +74,8 @@ export function GlobalCommands() {
   const paletteQuery = useCommandPaletteQuery();
   useLoadEverything(view, !!paletteQuery.trim());
 
-  const go = useCallback((href: string) => router.push(href), [router]);
+  // A conversation from a conversation switches in place (lib/chat/switch.ts); anything else is a navigation.
+  const go = useGoToConversation();
 
   /**
    * The next or previous (unread) conversation from the open one, in list order. Forward, the conversations further down

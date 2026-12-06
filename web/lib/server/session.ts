@@ -73,10 +73,12 @@ const cookieName = (suffix: string) => {
 };
 export const sessionCookieName = () => cookieName("session");
 export const signinCookieName = () => cookieName("signin");
+/** A device sign-in in progress (SIGN_IN=device): its device code, sealed; see lib/server/device.ts. */
+export const deviceCookieName = () => cookieName("device");
 const SESSION_PURPOSE = "session";
 const SIGNIN_PURPOSE = "signin";
 
-const cookieOptions = (maxAge: number) => ({ httpOnly: true, secure: secureCookies(), sameSite: "lax" as const, path: "/", maxAge });
+export const cookieOptions = (maxAge: number) => ({ httpOnly: true, secure: secureCookies(), sameSite: "lax" as const, path: "/", maxAge });
 
 /** The sign-in a session cookie's value holds, or null (also for Server Components, which read cookies themselves). */
 export function sessionFromCookie(cookie: string | undefined | null, now = Date.now()): StoredSession | null {
