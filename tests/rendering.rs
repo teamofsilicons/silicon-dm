@@ -72,7 +72,7 @@ async fn messages_render_details_voice_gif_and_metadata_without_breaking_older_c
              "content_type": "application/pdf", "size": 52_100},
             {"kind": "attachment", "url": "https://files.example/plain-link"},
             {"kind": "voice", "url": "https://files.example/note.webm", "name": "note.webm",
-             "content_type": "audio/webm", "size": 9_600},
+             "content_type": "audio/webm", "size": 9_600, "duration_milliseconds": 4_200},
             {"kind": "gif", "url": "https://media.giphy.com/g42.gif", "name": "Yay"}
         ]),
         "{message}"

@@ -864,3 +864,24 @@ for the Silicon's own answer unless its custodian invites it, and everything a c
 does. The allow-list routes and their storage stay and answer as before, so older CLIs and
 scripts keep working, but they no longer limit anything; `dm allow` is hidden from the help, the
 website's reach settings are gone, and `contact_not_allowed` is retired.
+
+## D-062 — Media dimensions are declared layout metadata, backfilled once
+
+**Status:** Accepted; refines D-048 and D-053 for layout metadata only
+
+Attachments carry optional `width` and `height` (pixels) and `duration_milliseconds`; GIFs carry
+the `width` and `height` of their `url`, read from GIPHY. `attachment_details` and `gif` expose
+them in every message and history snapshot, so interfaces can size media before loading it.
+
+Senders declare these values and DM still never fetches a link on the request path (D-047).
+They are layout hints, not content: content, legacy and idempotency hashes leave them out, so
+declaring them never breaks draft clearing or a retry, and filling them later changes no hash.
+
+Messages sent before this change were measured once by an operator-run script
+(`scripts/media_dimensions_backfill.py`). It fetches each link itself, pinned to an address it
+has checked is public, follows no redirects, and gives ffprobe the local copy. Migration 0056
+lets sealed attachment and GIF rows accept exactly that: these fields going from empty to a
+value. Live `message_history` snapshots accept a change confined to these fields (the script
+still only fills empty ones). Every other change to sealed content is still refused, and a
+backfill needs no delivery fan-out because it is not an edit.
+

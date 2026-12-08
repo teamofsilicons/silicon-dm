@@ -53,6 +53,9 @@ function shapeMap(): Map<string, number> {
   return shapes;
 }
 
+/** The shape DM reports for a picture, video or GIF (width / height), so it takes its box before it loads. */
+const declaredRatio = (media: { width?: number; height?: number }, fallback: number) => media.width && media.height ? media.width / media.height : fallback;
+
 /** What a loaded picture says its shape is; every picture of that address follows, and the browser keeps it. */
 function learnShape(url: string, width: number, height: number): void {
   if (!url || !width || !height) return;
@@ -173,7 +176,7 @@ const learnFrom = (url: string) => (event: SyntheticEvent<HTMLImageElement>) => 
 
 /** One photo alone: at its own shape, as wide as the bubble allows, never taller than 420 px (a tall one is narrower). */
 function SinglePhoto({ image, attempt, onOpen, onBroken }: { image: ShownAttachment; attempt: number; onOpen: () => void; onBroken: () => void }) {
-  const [ratio] = useShape(image.url, UNKNOWN_RATIO, photoRatio);
+  const [ratio] = useShape(image.url, declaredRatio(image, UNKNOWN_RATIO), photoRatio);
   // A width in pixels (the bubble's own width follows it; max-width: 100% narrows it on a phone, keeping the shape).
   const style: CSSProperties = { aspectRatio: ratio, width: `${Math.min(PHOTO_MAX_WIDTH, Math.round(PHOTO_MAX_HEIGHT * ratio))}px` };
   return (
@@ -192,7 +195,7 @@ function SinglePhoto({ image, attempt, onOpen, onBroken }: { image: ShownAttachm
 function Gallery({ images, attempts, onOpen, onBroken }: { images: ShownAttachment[]; attempts: ReadonlyMap<string, number>; onOpen: (index: number) => void; onBroken: (url: string) => void }) {
   useShapes();
   const shown = images.slice(0, 4);
-  const ratios = shown.map(image => galleryRatio(shapeMap().get(image.url) ?? UNKNOWN_RATIO));
+  const ratios = shown.map(image => galleryRatio(shapeMap().get(image.url) ?? declaredRatio(image, UNKNOWN_RATIO)));
   const rows = galleryRows(ratios);
   const sums = rows.map(row => row.reduce((total, index) => total + ratios[index]!, 0));
   const width = rows.length === 1 ? Math.min(GALLERY_MAX_WIDTH, Math.round(ROW_MAX_HEIGHT * sums[0]! + GAP * (rows[0]!.length - 1))) : GALLERY_MAX_WIDTH;
@@ -222,7 +225,7 @@ function Gallery({ images, attempts, onOpen, onBroken }: { images: ShownAttachme
 
 function VideoView({ item, onBroken }: { item: ShownAttachment; onBroken: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [ratio, learn] = useShape(item.url, 16 / 9, mediaRatio);
+  const [ratio, learn] = useShape(item.url, declaredRatio(item, 16 / 9), mediaRatio);
   usePauseWhenOthersPlay(video);
   return (
     <video ref={video} className={styles.video} data-sq="clip" style={{ aspectRatio: ratio }} src={displayUrl(item.url)} controls preload="metadata" playsInline
@@ -299,7 +302,9 @@ function AudioCard({ item, onBroken }: { item: ShownAttachment; onBroken: () => 
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState<number | null>(null);
+  const [loadedDuration, setDuration] = useState<number | null>(null);
+  // Known before the file loads when DM reports it.
+  const duration = loadedDuration ?? (item.duration_milliseconds ? item.duration_milliseconds / 1000 : null);
   usePauseWhenOthersPlay(audio);
   const name = attachmentName(item);
   const url = displayUrl(item.url);
@@ -433,7 +438,7 @@ export function GifView({ gif }: { gif: Gif }) {
   const failed = !!safe && broken.has(safe);
   const attempt = safe ? attempts.get(safe) ?? 0 : 0;
   const url = safe ? displayUrl(safe) : null;
-  const [ratio, learn] = useShape(safe ?? "", 4 / 3, mediaRatio);
+  const [ratio, learn] = useShape(safe ?? "", declaredRatio(gif, 4 / 3), mediaRatio);
   const moving = choice ?? !reduced;
   const still = !moving;
   useEffect(() => {

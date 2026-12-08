@@ -581,6 +581,10 @@ fn reply_content(value: &Value) -> Value {
     json!({"message":content["message"],"attachments":content["attachments"],"voice_transcript":content["voice_transcript"]})
 }
 
+/// Layout metadata a sender declared or a backfill measured: pixel size for images and video,
+/// playback length for video and audio. Absent when unknown.
+const LAYOUT_FIELDS: [&str; 3] = ["width", "height", "duration_milliseconds"];
+
 /// The public content of a message or of one of its history snapshots. `attachments` stays a
 /// list of URLs (attachments, then the voice note and the GIF, each once) for older clients;
 /// `attachment_details` describes the same URLs in the same order, `voice`, `gif` and
@@ -597,7 +601,10 @@ fn public_content(value: &Value) -> Value {
             continue;
         };
         let mut detail = json!({"kind":"attachment","url":url});
-        for field in ["name", "content_type", "size"] {
+        for field in LAYOUT_FIELDS
+            .iter()
+            .chain(&["name", "content_type", "size"])
+        {
             if !item[field].is_null() {
                 detail[field] = item[field].clone();
             }
@@ -616,7 +623,7 @@ fn public_content(value: &Value) -> Value {
         }
         if !urls.iter().any(|known| known == url) {
             let mut detail = json!({"kind":"voice","url":url});
-            for field in ["name", "content_type", "size"] {
+            for field in ["name", "content_type", "size", "duration_milliseconds"] {
                 if !value["voice"][field].is_null() {
                     detail[field] = value["voice"][field].clone();
                 }
@@ -628,7 +635,7 @@ fn public_content(value: &Value) -> Value {
     });
     let gif = value["gif"]["url"].as_str().map(|url| {
         let mut gif = json!({"provider_id":value["gif"]["provider_id"],"url":url});
-        for field in ["preview_url", "title"] {
+        for field in ["preview_url", "title", "width", "height"] {
             if !value["gif"][field].is_null() {
                 gif[field] = value["gif"][field].clone();
             }
@@ -637,6 +644,11 @@ fn public_content(value: &Value) -> Value {
             let mut detail = json!({"kind":"gif","url":url});
             if let Some(title) = value["gif"]["title"].as_str() {
                 detail["name"] = json!(title);
+            }
+            for field in ["width", "height"] {
+                if !value["gif"][field].is_null() {
+                    detail[field] = value["gif"][field].clone();
+                }
             }
             urls.push(url.to_owned());
             details.push(detail);
@@ -663,4 +675,41 @@ fn public_content(value: &Value) -> Value {
     json!({"message":value["message"].as_str().unwrap_or(""),"attachments":urls,
         "attachment_details":details,"voice_transcript":value["voice_transcript"],
         "voice":voice,"gif":gif,"speech":speech,"metadata":metadata})
+}
+
+#[cfg(test)]
+mod media_layout_tests {
+    use serde_json::json;
+
+    use super::public_content;
+
+    #[test]
+    fn attachment_details_carry_known_dimensions_and_durations() {
+        let content = public_content(&json!({
+            "message": "look",
+            "attachments": [
+                {"permanent_url": "https://media.example/cat.png", "content_type": "image/png",
+                 "width": 640, "height": 480},
+                {"permanent_url": "https://media.example/clip.mp4", "width": 1920, "height": 1080,
+                 "duration_milliseconds": 4200},
+                {"permanent_url": "https://media.example/unknown.bin"}
+            ],
+            "voice": {"permanent_url": "https://media.example/note.ogg", "duration_milliseconds": 900},
+            "gif": {"provider_id": "g1", "url": "https://media.giphy.com/g1.gif", "width": 480, "height": 270},
+        }));
+        assert_eq!(
+            content["attachment_details"],
+            json!([
+                {"kind": "attachment", "url": "https://media.example/cat.png",
+                 "content_type": "image/png", "width": 640, "height": 480},
+                {"kind": "attachment", "url": "https://media.example/clip.mp4",
+                 "width": 1920, "height": 1080, "duration_milliseconds": 4200},
+                {"kind": "attachment", "url": "https://media.example/unknown.bin"},
+                {"kind": "voice", "url": "https://media.example/note.ogg", "duration_milliseconds": 900},
+                {"kind": "gif", "url": "https://media.giphy.com/g1.gif", "width": 480, "height": 270}
+            ])
+        );
+        assert_eq!(content["gif"]["width"], 480);
+        assert_eq!(content["gif"]["height"], 270);
+    }
 }
