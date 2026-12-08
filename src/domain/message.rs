@@ -25,6 +25,15 @@ pub struct Attachment {
     /// Declared byte size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
+    /// Pixel width of an image or video; always paired with `height`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// Pixel height of an image or video; always paired with `width`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// Playback duration of a video or audio file in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_milliseconds: Option<u64>,
 }
 impl<'de> Deserialize<'de> for Attachment {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -37,6 +46,12 @@ impl<'de> Deserialize<'de> for Attachment {
             content_type: Option<String>,
             #[serde(default)]
             size: Option<u64>,
+            #[serde(default)]
+            width: Option<u32>,
+            #[serde(default)]
+            height: Option<u32>,
+            #[serde(default)]
+            duration_milliseconds: Option<u64>,
         }
         #[derive(Deserialize)]
         #[serde(untagged)]
@@ -50,12 +65,18 @@ impl<'de> Deserialize<'de> for Attachment {
                 name: None,
                 content_type: None,
                 size: None,
+                width: None,
+                height: None,
+                duration_milliseconds: None,
             },
             Input::Details(d) => Self {
                 permanent_url: d.permanent_url,
                 name: d.name,
                 content_type: d.content_type,
                 size: d.size,
+                width: d.width,
+                height: d.height,
+                duration_milliseconds: d.duration_milliseconds,
             },
         })
     }
@@ -103,6 +124,12 @@ pub struct Gif {
     /// Optional human-readable title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// Pixel width of `url`; always paired with `height`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// Pixel height of `url`; always paired with `width`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
 }
 
 /// Content accepted when creating a message or bundle display message.
@@ -395,11 +422,11 @@ pub(crate) fn content_digest(
     #[derive(Serialize)]
     struct Canonical<'a> {
         text: Option<&'a str>,
-        attachments: &'a [Attachment],
+        attachments: Vec<DigestAttachment<'a>>,
         voice: Option<&'a VoiceAttachment>,
         #[serde(skip_serializing_if = "Option::is_none")]
         voice_transcript: Option<&'a str>,
-        gif: Option<&'a Gif>,
+        gif: Option<DigestGif<'a>>,
         #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
         metadata: &'a serde_json::Map<String, serde_json::Value>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -408,10 +435,10 @@ pub(crate) fn content_digest(
 
     let canonical = Canonical {
         text,
-        attachments,
+        attachments: attachments.iter().map(DigestAttachment::from).collect(),
         voice,
         voice_transcript,
-        gif,
+        gif: gif.map(DigestGif::from),
         metadata,
         reply_to_message_id,
     };
@@ -442,27 +469,95 @@ fn legacy_content_digest(
     #[derive(Serialize)]
     struct Canonical<'a> {
         text: Option<&'a str>,
-        attachments: &'a [Attachment],
+        attachments: Vec<DigestAttachment<'a>>,
         voice: Option<LegacyVoiceAttachment<'a>>,
-        gif: Option<&'a Gif>,
+        gif: Option<DigestGif<'a>>,
     }
 
     let canonical = Canonical {
         text,
-        attachments,
+        attachments: attachments.iter().map(DigestAttachment::from).collect(),
         voice: voice.map(|voice| LegacyVoiceAttachment {
             permanent_url: &voice.permanent_url,
             name: voice.name.as_deref(),
             content_type: voice.content_type.as_deref(),
             size: voice.size,
         }),
-        gif,
+        gif: gif.map(DigestGif::from),
     };
     let mut hasher = blake3::Hasher::new();
     if serde_json::to_writer(&mut hasher, &canonical).is_err() {
         return blake3::hash(b"invalid-content");
     }
     hasher.finalize()
+}
+
+/// An attachment as content hashes see it: layout metadata (dimensions and duration) is
+/// left out, so declaring or backfilling it never changes a message's content identity.
+#[derive(Serialize)]
+struct DigestAttachment<'a> {
+    permanent_url: &'a Url,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content_type: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<u64>,
+}
+
+impl<'a> From<&'a Attachment> for DigestAttachment<'a> {
+    fn from(attachment: &'a Attachment) -> Self {
+        Self {
+            permanent_url: &attachment.permanent_url,
+            name: attachment.name.as_deref(),
+            content_type: attachment.content_type.as_deref(),
+            size: attachment.size,
+        }
+    }
+}
+
+/// A GIF as content hashes see it, without its dimensions.
+#[derive(Serialize)]
+struct DigestGif<'a> {
+    provider_id: &'a str,
+    url: &'a Url,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preview_url: Option<&'a Url>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'a str>,
+}
+
+impl<'a> From<&'a Gif> for DigestGif<'a> {
+    fn from(gif: &'a Gif) -> Self {
+        Self {
+            provider_id: &gif.provider_id,
+            url: &gif.url,
+            preview_url: gif.preview_url.as_ref(),
+            title: gif.title.as_deref(),
+        }
+    }
+}
+
+/// Checks that width and height come together and are positive and that a duration is
+/// within the playback limit.
+fn validate_media_layout(
+    width: Option<u32>,
+    height: Option<u32>,
+    duration_milliseconds: Option<u64>,
+) -> Result<(), &'static str> {
+    match (width, height) {
+        (None, None) => {}
+        (Some(width), Some(height))
+            if (1..=i32::MAX as u32).contains(&width)
+                && (1..=i32::MAX as u32).contains(&height) => {}
+        _ => return Err("media width and height must be given together as positive pixel counts"),
+    }
+    if duration_milliseconds
+        .is_some_and(|duration| !(1..=MAX_VOICE_DURATION_MILLISECONDS).contains(&duration))
+    {
+        return Err("media duration must contain 1 millisecond to 48 hours");
+    }
+    Ok(())
 }
 
 /// Validates attachment count and declared size.
@@ -479,6 +574,11 @@ pub(crate) fn validate_attachments(
             attachment.name.as_deref(),
             attachment.content_type.as_deref(),
             attachment.size,
+        )?;
+        validate_media_layout(
+            attachment.width,
+            attachment.height,
+            attachment.duration_milliseconds,
         )?;
     }
     if let Some(voice) = voice {
@@ -550,7 +650,7 @@ pub(crate) fn validate_gif(gif: Option<&Gif>) -> Result<(), &'static str> {
     {
         return Err("GIF title may not exceed 1,000 characters");
     }
-    Ok(())
+    validate_media_layout(gif.width, gif.height, None)
 }
 
 #[cfg(test)]
@@ -588,6 +688,9 @@ mod tests {
             name: None,
             content_type: None,
             size: Some(super::MAX_ATTACHMENT_BYTES),
+            width: None,
+            height: None,
+            duration_milliseconds: None,
         });
         assert!(attachment.is_ok_and(|attachment| {
             MessageCreate {
@@ -631,6 +734,9 @@ mod tests {
                 name: None,
                 content_type: None,
                 size: None,
+                width: None,
+                height: None,
+                duration_milliseconds: None,
             });
         assert!(attachment.is_ok_and(|attachment| {
             MessageCreate {
@@ -640,6 +746,36 @@ mod tests {
             .validate()
             .is_err()
         }));
+    }
+
+    #[test]
+    fn media_layout_is_validated_and_left_out_of_the_content_digest()
+    -> Result<(), serde_json::Error> {
+        let plain = MessageCreate {
+            attachments: vec![serde_json::from_value(serde_json::json!(
+                "https://media.example/cat.png"
+            ))?],
+            ..MessageCreate::default()
+        };
+        let mut sized = plain.clone();
+        sized.attachments[0].width = Some(640);
+        sized.attachments[0].height = Some(480);
+        sized.attachments[0].duration_milliseconds = Some(1_500);
+        assert!(sized.validate().is_ok());
+        assert_eq!(plain.content_digest(), sized.content_digest());
+        assert_eq!(plain.legacy_content_digest(), sized.legacy_content_digest());
+
+        let mut half = plain.clone();
+        half.attachments[0].width = Some(640);
+        assert!(half.validate().is_err());
+        let mut zero = sized.clone();
+        zero.attachments[0].height = Some(0);
+        assert!(zero.validate().is_err());
+        let mut long = sized;
+        long.attachments[0].duration_milliseconds =
+            Some(super::MAX_VOICE_DURATION_MILLISECONDS + 1);
+        assert!(long.validate().is_err());
+        Ok(())
     }
 
     #[test]

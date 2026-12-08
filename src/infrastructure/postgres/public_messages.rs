@@ -250,7 +250,7 @@ impl PostgresStore {
         let mut output = json!({
             "message-id":silicon_dm_protocol::message_code(sequence), "conversation_id":public,
             "recipient_id":recipient, "sender":value["sender"], "message":content["message"],
-            "attachments":content["attachments"], "voice_transcript":content["voice_transcript"],
+            "attachments":content["attachments"], "media":content["media"], "voice_transcript":content["voice_transcript"],
             "reply":if value["deleted_at"].is_null() {reply} else {Value::Null}, "bundle":value["bundle"], "history":history, "created_at":value["created_at"],
             "updated_at":value["updated_at"],
             "deleted_at":value["deleted_at"], "delivered_at":value["delivered_at"], "read_at":value["read_at"]
@@ -275,27 +275,89 @@ impl PostgresStore {
     }
 }
 
+/// Public content: `attachments` lists every media URL, and `media[i]` describes
+/// `attachments[i]` with its kind and whatever layout metadata is known (`width`, `height`,
+/// `duration_milliseconds`, ...), so interfaces can size media before loading it.
 fn public_content(value: &Value) -> Value {
     if !value["deleted_at"].is_null() {
-        return json!({"message":null,"attachments":[],"voice_transcript":null});
+        return json!({"message":null,"attachments":[],"media":[],"voice_transcript":null});
     }
-    let mut urls = value["attachments"]
+    let mut urls: Vec<String> = Vec::new();
+    let mut media = Vec::new();
+    let items = value["attachments"]
         .as_array()
-        .cloned()
-        .unwrap_or_default()
         .into_iter()
-        .filter_map(|v| {
-            v.as_str()
-                .map(str::to_owned)
-                .or_else(|| v["permanent_url"].as_str().map(str::to_owned))
-        })
-        .collect::<Vec<_>>();
-    for (key, field) in [("voice", "permanent_url"), ("gif", "url")] {
-        if let Some(url) = value[key][field].as_str()
-            && !urls.iter().any(|v| v == url)
-        {
-            urls.push(url.to_owned());
+        .flatten()
+        .map(|item| (item, "attachment", "permanent_url"))
+        .chain([
+            (&value["voice"], "voice", "permanent_url"),
+            (&value["gif"], "gif", "url"),
+        ]);
+    for (item, kind, field) in items {
+        let Some(url) = item.as_str().or_else(|| item[field].as_str()) else {
+            continue;
+        };
+        if kind != "attachment" && urls.iter().any(|v| v == url) {
+            continue;
         }
+        urls.push(url.to_owned());
+        let mut entry = item.as_object().cloned().unwrap_or_default();
+        entry.remove(field);
+        entry.retain(|_, v| !v.is_null());
+        entry.insert("url".to_owned(), json!(url));
+        entry.insert("kind".to_owned(), json!(kind));
+        media.push(Value::Object(entry));
     }
-    json!({"message":value["message"].as_str().unwrap_or(""),"attachments":urls,"voice_transcript":value["voice_transcript"]})
+    json!({"message":value["message"].as_str().unwrap_or(""),"attachments":urls,"media":media,"voice_transcript":value["voice_transcript"]})
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::public_content;
+
+    #[test]
+    fn media_describes_each_attachment_link_in_order() {
+        let content = public_content(&json!({
+            "message": "look",
+            "attachments": [
+                {"permanent_url": "https://media.example/cat.png", "content_type": "image/png",
+                 "width": 640, "height": 480},
+                {"permanent_url": "https://media.example/clip.mp4", "width": 1920, "height": 1080,
+                 "duration_milliseconds": 4200}
+            ],
+            "voice": {"permanent_url": "https://media.example/note.ogg", "duration_milliseconds": 900,
+                      "name": null},
+            "gif": {"provider_id": "g1", "url": "https://media.giphy.com/g1.gif", "width": 480, "height": 270},
+            "voice_transcript": null
+        }));
+        assert_eq!(
+            content["attachments"],
+            json!([
+                "https://media.example/cat.png",
+                "https://media.example/clip.mp4",
+                "https://media.example/note.ogg",
+                "https://media.giphy.com/g1.gif"
+            ])
+        );
+        assert_eq!(
+            content["media"],
+            json!([
+                {"kind": "attachment", "url": "https://media.example/cat.png",
+                 "content_type": "image/png", "width": 640, "height": 480},
+                {"kind": "attachment", "url": "https://media.example/clip.mp4",
+                 "width": 1920, "height": 1080, "duration_milliseconds": 4200},
+                {"kind": "voice", "url": "https://media.example/note.ogg", "duration_milliseconds": 900},
+                {"kind": "gif", "url": "https://media.giphy.com/g1.gif", "provider_id": "g1",
+                 "width": 480, "height": 270}
+            ])
+        );
+    }
+
+    #[test]
+    fn a_deleted_message_has_no_media() {
+        let content = public_content(&json!({"deleted_at": "2026-01-01T00:00:00Z"}));
+        assert_eq!(content["media"], json!([]));
+    }
 }

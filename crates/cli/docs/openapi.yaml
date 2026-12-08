@@ -1336,7 +1336,14 @@ components:
         attachments:
           type: array
           maxItems: 100
-          items: {$ref: '#/components/schemas/AttachmentLink'}
+          items:
+            oneOf:
+              - {$ref: '#/components/schemas/AttachmentLink'}
+              - {$ref: '#/components/schemas/Attachment'}
+          description: >-
+            Links, or objects that also declare what the sender knows about each file
+            (`width` and `height` in pixels for images and video, `duration_milliseconds` for
+            video and audio) so readers can lay it out before loading it.
         voice_transcript: {type: [string, 'null'], maxLength: 100000000}
         reply:
           anyOf:
@@ -1357,7 +1364,7 @@ components:
       description: Text, attachments, or both. Audio goes in attachments with an optional voice_transcript.
     Message:
       type: object
-      required: [message-id, conversation_id, recipient_id, sender, message, attachments, voice_transcript, reply, bundle, created_at, updated_at, deleted_at,
+      required: [message-id, conversation_id, recipient_id, sender, message, attachments, media, voice_transcript, reply, bundle, created_at, updated_at, deleted_at,
         delivered_at, read_at, history]
       properties:
         message-id: {$ref: '#/components/schemas/MessageCode'}
@@ -1366,6 +1373,7 @@ components:
         sender: {$ref: '#/components/schemas/AccountRef'}
         message: {type: [string, 'null'], maxLength: 100000000, description: Empty for attachment-only messages; null for a tombstone.}
         attachments: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/AttachmentLink'}}
+        media: {$ref: '#/components/schemas/MediaList'}
         voice_transcript: {type: [string, 'null'], maxLength: 100000000}
         reply:
           anyOf:
@@ -1384,10 +1392,11 @@ components:
         via_app: {type: string, description: 'The app that sent this message for its sender with a User verification proof (for example `interface`); absent when the sender sent it itself.'}
     MessageHistoryEntry:
       type: object
-      required: [message, attachments, voice_transcript, reply, created_at]
+      required: [message, attachments, media, voice_transcript, reply, created_at]
       properties:
         message: {type: [string, 'null']}
         attachments: {type: array, items: {$ref: '#/components/schemas/AttachmentLink'}}
+        media: {$ref: '#/components/schemas/MediaList'}
         voice_transcript: {type: [string, 'null']}
         reply:
           anyOf:
@@ -1403,10 +1412,11 @@ components:
         content:
           anyOf:
             - type: object
-              required: [message, attachments, voice_transcript]
+              required: [message, attachments, media, voice_transcript]
               properties:
                 message: {type: [string, 'null']}
                 attachments: {type: array, items: {$ref: '#/components/schemas/AttachmentLink'}}
+                media: {$ref: '#/components/schemas/MediaList'}
                 voice_transcript: {type: [string, 'null']}
             - {type: 'null'}
           description: The quoted message as it is now; null once it is deleted.
@@ -1433,6 +1443,36 @@ components:
         name: {type: string, minLength: 1, maxLength: 1024}
         content_type: {type: string, minLength: 1, maxLength: 255}
         size: {type: integer, minimum: 0, maximum: 5368709120}
+        width: {type: integer, minimum: 1, maximum: 2147483647, description: 'Pixel width of an image or video; given with height.'}
+        height: {type: integer, minimum: 1, maximum: 2147483647, description: 'Pixel height of an image or video; given with width.'}
+        duration_milliseconds: {type: integer, minimum: 1, maximum: 172800000, description: Playback length of a video or audio file.}
+      dependentRequired: {width: [height], height: [width]}
+    MediaList:
+      type: array
+      maxItems: 101
+      items: {$ref: '#/components/schemas/MediaItem'}
+      description: >-
+        One entry per link in `attachments`, in the same order: `media[i]` describes
+        `attachments[i]`. Empty once the message is deleted.
+    MediaItem:
+      type: object
+      required: [kind, url]
+      properties:
+        kind: {type: string, enum: [attachment, voice, gif]}
+        url: {$ref: '#/components/schemas/AttachmentLink'}
+        name: {type: string}
+        content_type: {type: string}
+        size: {type: integer, minimum: 0}
+        width: {type: integer, minimum: 1, description: 'Pixel width; present with height for images, video and GIFs whose size is known.'}
+        height: {type: integer, minimum: 1, description: 'Pixel height; present with width.'}
+        duration_milliseconds: {type: integer, minimum: 1, description: Playback length of video, audio and voice when known.}
+        provider_id: {type: string, description: The GIF's provider id.}
+        preview_url: {type: string, format: uri, description: A smaller GIF rendition.}
+        title: {type: string, description: The GIF's title.}
+      description: >-
+        A field is absent when it is unknown. Senders declare these values and DM does not
+        check them against the file; messages sent before senders could declare them were
+        measured once by an operator backfill.
     VoiceAttachment:
       allOf:
         - {$ref: '#/components/schemas/Attachment'}
@@ -1454,6 +1494,9 @@ components:
         url: {type: string, format: uri, maxLength: 8192, pattern: '^https://'}
         preview_url: {type: string, format: uri, maxLength: 8192, pattern: '^https://'}
         title: {type: string, maxLength: 1000}
+        width: {type: integer, minimum: 1, maximum: 2147483647, description: 'Pixel width of `url`; given with height.'}
+        height: {type: integer, minimum: 1, maximum: 2147483647, description: 'Pixel height of `url`; given with width.'}
+      dependentRequired: {width: [height], height: [width]}
     BundleRef:
       type: object
       required: [id, role]

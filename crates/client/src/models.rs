@@ -110,6 +110,15 @@ pub struct Attachment {
     pub content_type: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
+    /// Pixel width of an image or video; always paired with `height`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// Pixel height of an image or video; always paired with `width`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// Playback duration of a video or audio file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_milliseconds: Option<u64>,
 }
 impl Attachment {
     pub fn link(permanent_url: url::Url) -> Self {
@@ -118,8 +127,38 @@ impl Attachment {
             name: None,
             content_type: None,
             size: None,
+            width: None,
+            height: None,
+            duration_milliseconds: None,
         }
     }
+    /// A bare link on the wire when nothing else is known, else the full object.
+    fn wire(&self) -> Value {
+        if self.name.is_none()
+            && self.content_type.is_none()
+            && self.size.is_none()
+            && self.width.is_none()
+            && self.height.is_none()
+            && self.duration_milliseconds.is_none()
+        {
+            Value::String(self.permanent_url.to_string())
+        } else {
+            serde_json::to_value(self)
+                .unwrap_or_else(|_| Value::String(self.permanent_url.to_string()))
+        }
+    }
+}
+/// One `media` entry: the item's fields with its link under `url`, plus its kind.
+fn media_entry(item: &impl Serialize, link_field: &str, kind: &str) -> Value {
+    let mut entry = serde_json::to_value(item).unwrap_or(Value::Null);
+    if let Some(object) = entry.as_object_mut() {
+        if let Some(url) = object.remove(link_field) {
+            object.insert("url".to_owned(), url);
+        }
+        object.retain(|_, v| !v.is_null());
+        object.insert("kind".to_owned(), Value::String(kind.to_owned()));
+    }
+    entry
 }
 impl<'de> Deserialize<'de> for Attachment {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -132,6 +171,12 @@ impl<'de> Deserialize<'de> for Attachment {
             content_type: Option<String>,
             #[serde(default)]
             size: Option<u64>,
+            #[serde(default)]
+            width: Option<u32>,
+            #[serde(default)]
+            height: Option<u32>,
+            #[serde(default)]
+            duration_milliseconds: Option<u64>,
         }
         #[derive(Deserialize)]
         #[serde(untagged)]
@@ -146,6 +191,9 @@ impl<'de> Deserialize<'de> for Attachment {
                 name: d.name,
                 content_type: d.content_type,
                 size: d.size,
+                width: d.width,
+                height: d.height,
+                duration_milliseconds: d.duration_milliseconds,
             },
         })
     }
@@ -166,6 +214,10 @@ pub struct Gif {
     pub preview_url: Option<url::Url>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
 }
 #[derive(Clone, Debug, Default)]
 pub struct MessageCreate {
@@ -216,6 +268,22 @@ impl<'de> Deserialize<'de> for MessageCreate {
                 .to_owned();
             value["reply_to_message_id"] = Value::String(id);
         }
+        // A server message describes each link in `media`; read attachments from it.
+        if let Some(media) = value.get("media").and_then(Value::as_array) {
+            let attachments = media
+                .iter()
+                .map(|entry| {
+                    let mut entry = entry.clone();
+                    if let Some(object) = entry.as_object_mut()
+                        && let Some(url) = object.remove("url")
+                    {
+                        object.insert("permanent_url".to_owned(), url);
+                    }
+                    entry
+                })
+                .collect();
+            value["attachments"] = Value::Array(attachments);
+        }
         MessageCreateWire::deserialize(value).map_err(serde::de::Error::custom)
     }
 }
@@ -224,13 +292,13 @@ impl Serialize for MessageCreate {
         let mut attachments = self
             .attachments
             .iter()
-            .map(|a| a.permanent_url.to_string())
+            .map(Attachment::wire)
             .collect::<Vec<_>>();
         if let Some(voice) = &self.voice {
-            attachments.push(voice.attachment.permanent_url.to_string());
+            attachments.push(voice.attachment.wire());
         }
         if let Some(gif) = &self.gif {
-            attachments.push(gif.url.to_string());
+            attachments.push(Value::String(gif.url.to_string()));
         }
         let mut value = serde_json::json!({"message":self.text.as_deref().unwrap_or(""),"attachments":attachments,"voice_transcript":self.voice_transcript,"reply":self.reply_to_message_id.as_ref().map(|id|serde_json::json!({"message-id":id}))});
         if let Some(id) = &self.sender_id {
@@ -337,20 +405,29 @@ impl Serialize for Message {
             .iter()
             .map(|a| a.permanent_url.to_string())
             .collect::<Vec<_>>();
+        let mut media = self
+            .content
+            .attachments
+            .iter()
+            .map(|a| media_entry(a, "permanent_url", "attachment"))
+            .collect::<Vec<_>>();
         if let Some(voice) = &self.content.voice {
             attachments.push(voice.attachment.permanent_url.to_string());
+            media.push(media_entry(voice, "permanent_url", "voice"));
         }
         if let Some(gif) = &self.content.gif {
             attachments.push(gif.url.to_string());
+            media.push(media_entry(gif, "url", "gif"));
         }
         let deleted = self.deleted_at.is_some();
         if deleted {
             attachments.clear();
+            media.clear();
         }
         let mut value = serde_json::json!({"message-id":self.id,"conversation_id":self.conversation_id,
             "recipient_id":self.content.recipient_id,"sender":self.sender,
             "message":if deleted {None} else {Some(self.content.text.as_deref().unwrap_or(""))},
-            "attachments":attachments,"voice_transcript":if deleted {None} else {self.content.voice_transcript.as_deref()},
+            "attachments":attachments,"media":media,"voice_transcript":if deleted {None} else {self.content.voice_transcript.as_deref()},
             "reply":self.reply,"bundle":self.bundle,"history":self.history,"created_at":self.created_at,"updated_at":self.updated_at,
             "deleted_at":self.deleted_at,"delivered_at":self.delivered_at,"read_at":self.read_at
         });

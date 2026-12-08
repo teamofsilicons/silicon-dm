@@ -14,7 +14,10 @@ use crate::{
     },
 };
 
-use super::{PostgresStore, map_constraint_error, rows::parse_url};
+use super::{
+    PostgresStore, map_constraint_error,
+    rows::{parse_url, pixels_from_db, pixels_to_db},
+};
 
 #[derive(Debug, FromRow)]
 struct DraftRecord {
@@ -36,6 +39,8 @@ struct DraftAttachmentRecord {
     content_type: Option<String>,
     declared_size_bytes: Option<i64>,
     duration_milliseconds: Option<i64>,
+    width: Option<i32>,
+    height: Option<i32>,
 }
 
 struct DraftAttachmentInsert<'a> {
@@ -46,6 +51,8 @@ struct DraftAttachmentInsert<'a> {
     content_type: Option<&'a str>,
     size: Option<u64>,
     duration_milliseconds: Option<u64>,
+    width: Option<u32>,
+    height: Option<u32>,
 }
 
 #[derive(Debug, FromRow)]
@@ -54,6 +61,8 @@ struct DraftGifRecord {
     url: String,
     preview_url: Option<String>,
     title: Option<String>,
+    width: Option<i32>,
+    height: Option<i32>,
 }
 
 impl PostgresStore {
@@ -330,7 +339,7 @@ async fn load_draft_in(
             name,
             content_type,
             declared_size_bytes,
-            duration_milliseconds
+            duration_milliseconds, width, height
         FROM draft_attachments
         WHERE conversation_id = $1
           AND organization_id = $2
@@ -347,7 +356,7 @@ async fn load_draft_in(
     .await?;
     let gif_record = sqlx::query_as::<_, DraftGifRecord>(
         r#"
-        SELECT provider_id, url, preview_url, title
+        SELECT provider_id, url, preview_url, title, width, height
         FROM draft_gifs
         WHERE conversation_id = $1
           AND organization_id = $2
@@ -468,7 +477,9 @@ async fn insert_draft_children(
                 name: attachment.name.as_deref(),
                 content_type: attachment.content_type.as_deref(),
                 size: attachment.size,
-                duration_milliseconds: None,
+                duration_milliseconds: attachment.duration_milliseconds,
+                width: attachment.width,
+                height: attachment.height,
             },
         )
         .await?;
@@ -486,6 +497,8 @@ async fn insert_draft_children(
                 content_type: voice.content_type.as_deref(),
                 size: voice.size,
                 duration_milliseconds: voice.duration_milliseconds,
+                width: None,
+                height: None,
             },
         )
         .await?;
@@ -501,9 +514,11 @@ async fn insert_draft_children(
                 provider_id,
                 url,
                 preview_url,
-                title
+                title,
+                width,
+                height
             )
-            VALUES ($1, $2, $3::text::actor_kind, $4, $5, $6, $7, $8)
+            VALUES ($1, $2, $3::text::actor_kind, $4, $5, $6, $7, $8, $9, $10)
             "#,
         )
         .bind(command.conversation_id)
@@ -514,6 +529,8 @@ async fn insert_draft_children(
         .bind(gif.url.as_str())
         .bind(gif.preview_url.as_ref().map(url::Url::as_str))
         .bind(gif.title.as_deref())
+        .bind(pixels_to_db(gif.width)?)
+        .bind(pixels_to_db(gif.height)?)
         .execute(&mut **transaction)
         .await
         .map_err(map_constraint_error)?;
@@ -552,11 +569,13 @@ async fn insert_attachment(
             name,
             content_type,
             declared_size_bytes,
-            duration_milliseconds
+            duration_milliseconds,
+            width,
+            height
         )
         VALUES (
             $1, $2, $3::text::actor_kind, $4, $5,
-            $6::text::attachment_kind, $7, $8, $9, $10, $11
+            $6::text::attachment_kind, $7, $8, $9, $10, $11, $12, $13
         )
         "#,
     )
@@ -571,6 +590,8 @@ async fn insert_attachment(
     .bind(input.content_type)
     .bind(size)
     .bind(duration)
+    .bind(pixels_to_db(input.width)?)
+    .bind(pixels_to_db(input.height)?)
     .execute(&mut **transaction)
     .await
     .map_err(map_constraint_error)?;
@@ -578,11 +599,11 @@ async fn insert_attachment(
 }
 
 fn attachment_from_record(record: DraftAttachmentRecord) -> AppResult<Attachment> {
-    if record.duration_milliseconds.is_some() {
-        return Err(AppError::internal(anyhow::anyhow!(
-            "non-voice draft attachment loaded with a duration"
-        )));
-    }
+    let duration_milliseconds = record
+        .duration_milliseconds
+        .map(u64::try_from)
+        .transpose()
+        .map_err(|error| AppError::internal(anyhow::Error::new(error)))?;
     let size = record
         .declared_size_bytes
         .map(u64::try_from)
@@ -593,6 +614,9 @@ fn attachment_from_record(record: DraftAttachmentRecord) -> AppResult<Attachment
         name: record.name,
         content_type: record.content_type,
         size,
+        width: pixels_from_db(record.width, "draft attachment width")?,
+        height: pixels_from_db(record.height, "draft attachment height")?,
+        duration_milliseconds,
     })
 }
 
@@ -633,5 +657,7 @@ fn gif_from_record(record: DraftGifRecord) -> AppResult<Gif> {
             .map(|value| parse_url(value, "draft GIF preview URL"))
             .transpose()?,
         title: record.title,
+        width: pixels_from_db(record.width, "draft GIF width")?,
+        height: pixels_from_db(record.height, "draft GIF height")?,
     })
 }

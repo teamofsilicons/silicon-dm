@@ -111,6 +111,9 @@ end.
 
 Message ids are short codes within the conversation (`000`, `00a`, ...). Content is text,
 HTTPS attachment links and an optional voice transcript; a reply names `{"message-id": "009"}`.
+Each message's `media` array describes its `attachments` in order, with `width`, `height` and
+`duration_milliseconds` where known; senders declare them by sending an attachment as an object
+(`{"permanent_url", "width", "height", "duration_milliseconds"}`) instead of a link.
 A Silicon may route a message to one intent of another Silicon with
 `recipient_id: "deliberate@si:cos"` and name its own with `sender_id: "compose@si:scout"`;
 routing never changes on edits, and naming someone else's routing is 403 `sender_mismatch`.

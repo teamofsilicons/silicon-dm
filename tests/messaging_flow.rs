@@ -484,3 +484,117 @@ async fn sync_skips_groups_the_account_left() -> Result<(), BoxError> {
     assert_eq!(again["events"], json!([]), "{again}");
     app.close().await
 }
+
+#[tokio::test]
+async fn media_dimensions_are_stored_exposed_and_only_ever_filled_in() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let p = people(&app).await;
+    let bob = app.accounts.token(&p.bob);
+    let pool = app.state.store.pool();
+    let photo = "https://media.example/photo.jpg";
+    let clip = "https://media.example/clip.mp4";
+    let bare = "https://media.example/unknown.png";
+    let sent = app
+        .post(
+            "/api/v1/messages",
+            &bob,
+            json!({"recipient_id": "c:ada", "message": "look", "attachments": [
+                {"permanent_url": photo, "content_type": "image/jpeg", "width": 4032, "height": 3024},
+                {"permanent_url": clip, "width": 1920, "height": 1080, "duration_milliseconds": 12500},
+                bare
+            ]}),
+        )
+        .await?;
+    expect_status(&sent, StatusCode::ACCEPTED)?;
+    assert_eq!(sent.1["attachments"], json!([photo, clip, bare]));
+    assert_eq!(
+        sent.1["media"],
+        json!([
+            {"kind": "attachment", "url": photo, "content_type": "image/jpeg", "width": 4032, "height": 3024},
+            {"kind": "attachment", "url": clip, "width": 1920, "height": 1080, "duration_milliseconds": 12500},
+            {"kind": "attachment", "url": bare}
+        ])
+    );
+    let half = app
+        .post(
+            "/api/v1/messages",
+            &bob,
+            json!({"recipient_id": "c:ada", "attachments": [{"permanent_url": bare, "width": 10}]}),
+        )
+        .await?;
+    assert_eq!(half.0, StatusCode::UNPROCESSABLE_ENTITY, "{}", half.1);
+
+    // Sealed rows: a backfill may fill what the sender left empty, and nothing else.
+    let fill =
+        sqlx::query("UPDATE message_attachments SET width=640, height=480 WHERE permanent_url=$1")
+            .bind(bare)
+            .execute(pool)
+            .await?;
+    assert_eq!(fill.rows_affected(), 1);
+    for (statement, url) in [
+        (
+            "UPDATE message_attachments SET width=1, height=1 WHERE permanent_url=$1",
+            photo,
+        ),
+        (
+            "UPDATE message_attachments SET name='x' WHERE permanent_url=$1",
+            bare,
+        ),
+        (
+            "UPDATE message_attachments SET duration_milliseconds=NULL WHERE permanent_url=$1",
+            clip,
+        ),
+    ] {
+        let refused = sqlx::query(statement).bind(url).execute(pool).await;
+        assert!(refused.is_err(), "{statement} must be refused");
+    }
+    let conversation = sent.1["conversation_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let path = format!("/api/v1/conversations/{conversation}/messages");
+    let read = app.get(&path, &bob).await?;
+    let filled = read.1["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|m| m["message"] == "look"))
+        .map(|m| m["media"][2].clone());
+    assert_eq!(
+        filled,
+        Some(json!({"kind": "attachment", "url": bare, "width": 640, "height": 480}))
+    );
+
+    // Edited content lives in message_history JSON under the same rule.
+    let edited = app
+        .call(
+            Method::PATCH,
+            &format!("{path}/{}", code(&sent.1)),
+            Some(&bob),
+            Some(json!({"message": "edited", "attachments": [bare]})),
+            &[],
+        )
+        .await?;
+    expect_status(&edited, StatusCode::OK)?;
+    let backfill = sqlx::query(
+        "UPDATE message_history SET content = jsonb_set(content, '{attachments,0}',
+             content->'attachments'->0 || '{\"width\":640,\"height\":480}')",
+    )
+    .execute(pool)
+    .await?;
+    assert_eq!(backfill.rows_affected(), 1);
+    let rewrite = sqlx::query(
+        "UPDATE message_history SET content = jsonb_set(content, '{message}', '\"forged\"')",
+    )
+    .execute(pool)
+    .await;
+    assert!(rewrite.is_err(), "a content change is not a backfill");
+    let read = app.get(&path, &bob).await?;
+    let current = read.1["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|m| m["message"] == "edited"))
+        .map(|m| m["media"].clone());
+    assert_eq!(
+        current,
+        Some(json!([{"kind": "attachment", "url": bare, "width": 640, "height": 480}]))
+    );
+    app.close().await
+}

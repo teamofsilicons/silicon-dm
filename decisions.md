@@ -851,3 +851,24 @@ database URL or the data key, keeps the earlier runtime keys for a rollback wind
 cutover's re-key steps as one-off tasks. The testing database is retained but unused. The full
 record of choices is in `docs/migration/decisions.md`; the procedure is
 `docs/migration/cutover.md`.
+
+## D-061 — Media dimensions are declared layout metadata, backfilled once
+
+**Status:** Accepted; refines D-048 and D-053 for layout metadata only
+
+Attachments carry optional `width` and `height` (pixels) and `duration_milliseconds`; GIFs carry
+the `width` and `height` of their `url`, read from GIPHY. Every message, history entry and quoted
+reply exposes them in `media`, one entry per link in `attachments`, so interfaces can size media
+before loading it. The flat `attachments` list is unchanged for existing clients.
+
+Senders declare these values and DM still never fetches a link on the request path (D-047).
+They are layout hints, not content: content, legacy and idempotency hashes leave them out, so
+declaring them never breaks draft clearing or a retry, and filling them later changes no hash.
+
+Messages sent before this change were measured once by an operator-run script
+(`scripts/media_dimensions_backfill.py`). It probes each link with ffprobe from outside the
+service, refuses links that resolve to non-public addresses, and only fills empty values.
+Migration 0043 lets sealed attachment and GIF rows accept exactly that: these fields going from
+empty to a value. Live `message_history` snapshots accept a change confined to these fields (the
+script still only fills empty ones). Every other change to sealed content is still refused, and a
+backfill needs no delivery fan-out because it is not an edit.

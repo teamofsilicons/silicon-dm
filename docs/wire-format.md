@@ -14,9 +14,28 @@ Conversation `last_message_status` is `sent`, `delivered`, `read`, or null. Grou
 
 ## Messages and history
 
-A message contains `message-id`, `conversation_id`, `recipient_id`, `sender`, `message`, `attachments`, `voice_transcript`, `reply`, `bundle`, `history`, `created_at`, `updated_at`, `deleted_at`, `delivered_at` and `read_at`.
+A message contains `message-id`, `conversation_id`, `recipient_id`, `sender`, `message`, `attachments`, `media`, `voice_transcript`, `reply`, `bundle`, `history`, `created_at`, `updated_at`, `deleted_at`, `delivered_at` and `read_at`.
 
-Attachments are credential-free HTTPS URLs. Text or at least one attachment is required. Attachment-only messages have empty text. Reply content is resolved by the server. Caller-supplied content cannot change sender authority or conversation routing.
+Attachments are credential-free HTTPS URLs. Text or at least one attachment is required.
+
+`media` describes the links in `attachments`, one entry each and in the same order, so an
+interface can reserve space for an image or video and show a duration before loading it:
+
+```json
+"attachments": ["https://files.example/cat.jpg", "https://files.example/clip.mp4"],
+"media": [
+  {"kind": "attachment", "url": "https://files.example/cat.jpg", "content_type": "image/jpeg", "width": 4032, "height": 3024},
+  {"kind": "attachment", "url": "https://files.example/clip.mp4", "width": 1920, "height": 1080, "duration_milliseconds": 12500}
+]
+```
+
+`kind` is `attachment`, `voice` or `gif`. `width` and `height` (pixels) come together for images,
+video and GIFs; `duration_milliseconds` is for video, audio and voice. A field is absent when it is
+unknown. To provide them, send an attachment as an object instead of a link:
+`{"permanent_url": "...", "content_type": "video/mp4", "width": 1920, "height": 1080, "duration_milliseconds": 12500}`.
+DM stores what the sender declares without fetching the file. They are layout hints, not content:
+they do not take part in idempotency or draft matching. GIFs from DM's GIF search carry the size
+of their `url`. Attachment-only messages have empty text. Reply content is resolved by the server. Caller-supplied content cannot change sender authority or conversation routing.
 
 New messages have `history: []`. Every accepted edit appends the previous content snapshot, oldest first:
 
@@ -27,6 +46,7 @@ New messages have `history: []`. Every accepted edit appends the previous conten
     {
       "message": "See you Thursday",
       "attachments": [],
+      "media": [],
       "voice_transcript": null,
       "reply": null,
       "created_at": "2026-09-17T10:00:00Z"

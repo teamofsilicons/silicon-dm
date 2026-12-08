@@ -139,6 +139,20 @@ struct GiphyItem {
 struct GiphyRendition {
     #[serde(default)]
     url: String,
+    /// GIPHY sends pixel sizes as decimal strings.
+    #[serde(default)]
+    width: String,
+    #[serde(default)]
+    height: String,
+}
+
+impl GiphyRendition {
+    fn dimensions(&self) -> Option<(u32, u32)> {
+        let width = self.width.trim().parse::<u32>().ok()?;
+        let height = self.height.trim().parse::<u32>().ok()?;
+        let valid = |value: u32| (1..=i32::MAX.unsigned_abs()).contains(&value);
+        (valid(width) && valid(height)).then_some((width, height))
+    }
 }
 
 fn map_gifs(items: &[GiphyItem]) -> AppResult<Vec<Gif>> {
@@ -161,8 +175,9 @@ fn map_gif(item: &GiphyItem) -> Option<Gif> {
     {
         return None;
     }
-    let url = rendition_url(&item.images, &["original", "downsized", "fixed_width"])?;
-    let preview_url = rendition_url(
+    let (url, chosen) = rendition(&item.images, &["original", "downsized", "fixed_width"])?;
+    let dimensions = chosen.dimensions();
+    let preview_url = rendition(
         &item.images,
         &[
             "fixed_width_small",
@@ -170,7 +185,8 @@ fn map_gif(item: &GiphyItem) -> Option<Gif> {
             "preview_gif",
             "downsized_small",
         ],
-    );
+    )
+    .map(|(url, _)| url);
     let title = item.title.trim();
     let title = (!title.is_empty() && title.chars().count() <= 1_000).then(|| title.to_owned());
     Some(Gif {
@@ -178,13 +194,19 @@ fn map_gif(item: &GiphyItem) -> Option<Gif> {
         url,
         preview_url,
         title,
+        width: dimensions.map(|(width, _)| width),
+        height: dimensions.map(|(_, height)| height),
     })
 }
 
-fn rendition_url(images: &BTreeMap<String, GiphyRendition>, names: &[&str]) -> Option<Url> {
+fn rendition<'a>(
+    images: &'a BTreeMap<String, GiphyRendition>,
+    names: &[&str],
+) -> Option<(Url, &'a GiphyRendition)> {
     names.iter().find_map(|name| {
-        let url = Url::parse(images.get(*name)?.url.trim()).ok()?;
-        safe_media_url(&url).then_some(url)
+        let rendition = images.get(*name)?;
+        let url = Url::parse(rendition.url.trim()).ok()?;
+        safe_media_url(&url).then_some((url, rendition))
     })
 }
 
@@ -358,12 +380,16 @@ mod tests {
                 "original".to_owned(),
                 GiphyRendition {
                     url: "https://media.giphy.com/full.gif".to_owned(),
+                    width: "480".to_owned(),
+                    height: "270".to_owned(),
                 },
             ),
             (
                 "fixed_width_small".to_owned(),
                 GiphyRendition {
                     url: "https://media.giphy.com/preview.gif".to_owned(),
+                    width: "100".to_owned(),
+                    height: "56".to_owned(),
                 },
             ),
         ]);
@@ -372,7 +398,10 @@ mod tests {
             title: "A GIF".to_owned(),
             images,
         });
-        assert!(gif.is_some_and(|gif| gif.provider_id == "gif-1" && gif.preview_url.is_some()));
+        assert!(gif.is_some_and(|gif| gif.provider_id == "gif-1"
+            && gif.preview_url.is_some()
+            && gif.width == Some(480)
+            && gif.height == Some(270)));
     }
 
     #[test]
