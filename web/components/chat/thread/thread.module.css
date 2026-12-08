@@ -111,7 +111,11 @@
 .bubble {
   --sq-r: 18px;
   position: relative;
-  --sq-fill: var(--surface-muted);
+  /* Mixed from the page rather than the kit's --surface-muted / --accent-subtle, which sit about 3% off the page and
+     made bubbles hard to tell from it. Mixing keeps Light and Dark in step with the theme. */
+  --bubble-theirs: color-mix(in oklab, var(--foreground) 5.5%, var(--background));
+  --bubble-mine: color-mix(in oklab, var(--accent) 10%, var(--background));
+  --sq-fill: var(--bubble-theirs);
   --sq-stroke: transparent;
   min-width: 0;
   max-width: 100%;
@@ -120,7 +124,7 @@
   background: var(--sq-fill);
   color: var(--foreground);
   font-size: .9375rem;
-  line-height: 1.45;
+  line-height: 1.6;
   overflow-wrap: anywhere;
   /* Off screen, a bubble is not drawn: it keeps its last size (or the estimate given inline) until it comes back. */
   content-visibility: auto;
@@ -129,7 +133,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .bubble { transition: background-color var(--duration-standard) var(--ease-standard), border-color var(--duration-standard) var(--ease-standard); }
 }
-.message[data-mine] .bubble { --sq-fill: var(--accent-subtle); }
+.message[data-mine] .bubble { --sq-fill: var(--bubble-mine); }
 /* A run of one sender reads as one voice: the corners where it continues are tighter. */
 .message:not([data-mine]):not([data-first]) .bubble { --sq-tl: .3; }
 .message:not([data-mine]):not([data-last]) .bubble { --sq-bl: .3; }
@@ -189,8 +193,8 @@
  * line along its foot fills as it plays (it waits faintly while the audio is prepared). Inside the bubble, over its
  * bottom padding: starting and ending move nothing in the thread.
  */
-.bubble:has(> .listenProgress) { --sq-fill: color-mix(in oklab, var(--accent) 7%, var(--surface-muted)); }
-.message[data-mine] .bubble:has(> .listenProgress) { --sq-fill: color-mix(in oklab, var(--accent) 15%, var(--surface)); }
+.bubble:has(> .listenProgress) { --sq-fill: color-mix(in oklab, var(--accent) 7%, var(--bubble-theirs)); }
+.message[data-mine] .bubble:has(> .listenProgress) { --sq-fill: color-mix(in oklab, var(--accent) 8%, var(--bubble-mine)); }
 .listenProgress { position: absolute; right: 12px; bottom: 3px; left: 12px; height: 2px; overflow: hidden; background: color-mix(in oklab, var(--accent) 20%, transparent); pointer-events: none; }
 .listenProgress > span { display: block; height: 100%; background: var(--accent); transform-origin: left; }
 .listenProgress[data-state="loading"] > span { opacity: .3; }
@@ -215,7 +219,7 @@
 /* Someone is busy: three dots that breathe in a bubble (Silicon UI's chat thread), and who is doing what. */
 .busy { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); overflow-anchor: none; }
 .busy .gutter { align-self: center; margin-bottom: 0; }
-.busyBubble { --sq-r: 18px; --sq-fill: var(--surface-muted); display: inline-grid; height: 34px; flex: none; place-items: center; padding: 0 14px; background: var(--sq-fill); }
+.busyBubble { --sq-r: 18px; --sq-fill: color-mix(in oklab, var(--foreground) 5.5%, var(--background)); display: inline-grid; height: 34px; flex: none; place-items: center; padding: 0 14px; background: var(--sq-fill); }
 .dots { display: inline-flex; gap: 4px; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); opacity: .6; }
 @media (prefers-reduced-motion: no-preference) {
@@ -253,8 +257,9 @@
 .tombstone { color: var(--text-muted); font-size: var(--text-sm); font-style: italic; }
 .transcriptLine { margin-top: 4px; color: var(--text-secondary); font-size: var(--text-sm); }
 
-.quote { --sq-r: 10px; --sq-fill: color-mix(in oklab, var(--foreground) 5%, transparent); display: flex; width: 100%; min-width: 0; align-items: flex-start; gap: 8px; margin-bottom: 6px; border: 0; padding: 6px 10px; background: var(--sq-fill); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.quote:hover, .quote:focus-visible { --sq-fill: color-mix(in oklab, var(--foreground) 9%, transparent); outline: none !important; --focus-outline: transparent; }
+/* Lighter than the bubble it sits in, so the quoted message reads as a separate card and its words keep contrast. */
+.quote { --sq-r: 10px; --sq-fill: color-mix(in oklab, var(--background) 60%, transparent); display: flex; width: 100%; min-width: 0; align-items: flex-start; gap: 8px; margin-bottom: 6px; border: 0; padding: 6px 10px; background: var(--sq-fill); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.quote:hover, .quote:focus-visible { --sq-fill: color-mix(in oklab, var(--background) 85%, transparent); outline: none !important; --focus-outline: transparent; }
 /* An accent edge all round inside the quote (a bar on its left alone changed a sliver of it). */
 .quote:focus-visible { box-shadow: var(--focus-edge); }
 .quoteIcon { flex: none; margin-top: 3px; color: var(--accent); }
