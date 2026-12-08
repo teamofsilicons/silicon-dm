@@ -21,6 +21,7 @@ use super::{
     map_constraint_error,
     rows::{
         MESSAGE_SIZE_ESTIMATE, parse_actor_id, parse_actor_type, parse_message_status, parse_url,
+        pixels_from_db, pixels_to_db,
     },
 };
 
@@ -59,6 +60,8 @@ struct RecentGifRecord {
     url: String,
     preview_url: Option<String>,
     title: Option<String>,
+    width: Option<i32>,
+    height: Option<i32>,
 }
 
 struct MessageAttachmentInsert<'a> {
@@ -72,6 +75,8 @@ struct MessageAttachmentInsert<'a> {
     content_type: Option<&'a str>,
     size: Option<u64>,
     duration_milliseconds: Option<u64>,
+    width: Option<u32>,
+    height: Option<u32>,
 }
 
 impl PostgresStore {
@@ -584,8 +589,8 @@ impl PostgresStore {
         // the newest use of each GIF wins.
         let records = sqlx::query_as::<_, RecentGifRecord>(
             r#"
-            SELECT provider_id, url, preview_url, title FROM (
-                SELECT DISTINCT ON (provider_id) provider_id, url, preview_url, title, last_used_at
+            SELECT provider_id, url, preview_url, title, width, height FROM (
+                SELECT DISTINCT ON (provider_id) provider_id, url, preview_url, title, width, height, last_used_at
                 FROM recent_gifs
                 WHERE carbon_id = $1
                 ORDER BY provider_id, last_used_at DESC
@@ -609,6 +614,8 @@ impl PostgresStore {
                         .map(|url| parse_url(url, "recent GIF preview URL"))
                         .transpose()?,
                     title: record.title,
+                    width: pixels_from_db(record.width, "recent GIF width")?,
+                    height: pixels_from_db(record.height, "recent GIF height")?,
                 })
             })
             .collect::<AppResult<Vec<_>>>()?;
@@ -714,7 +721,9 @@ pub(crate) async fn insert_message_in(
                 name: attachment.name.as_deref(),
                 content_type: attachment.content_type.as_deref(),
                 size: attachment.size,
-                duration_milliseconds: None,
+                duration_milliseconds: attachment.duration_milliseconds,
+                width: attachment.width,
+                height: attachment.height,
             },
         )
         .await?;
@@ -733,6 +742,8 @@ pub(crate) async fn insert_message_in(
                 content_type: voice.content_type.as_deref(),
                 size: voice.size,
                 duration_milliseconds: voice.duration_milliseconds,
+                width: None,
+                height: None,
             },
         )
         .await?;
@@ -747,9 +758,11 @@ pub(crate) async fn insert_message_in(
                 provider_id,
                 url,
                 preview_url,
-                title
+                title,
+                width,
+                height
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             "#,
         )
         .bind(message_id)
@@ -759,6 +772,8 @@ pub(crate) async fn insert_message_in(
         .bind(gif.url.as_str())
         .bind(gif.preview_url.as_ref().map(url::Url::as_str))
         .bind(&gif.title)
+        .bind(pixels_to_db(gif.width)?)
+        .bind(pixels_to_db(gif.height)?)
         .execute(&mut **transaction)
         .await
         .map_err(map_constraint_error)?;
@@ -852,9 +867,11 @@ async fn insert_attachment_in(
             name,
             content_type,
             declared_size_bytes,
-            duration_milliseconds
+            duration_milliseconds,
+            width,
+            height
         )
-        VALUES ($1, $2, $3, $4, $5::text::attachment_kind, $6, $7, $8, $9, $10)
+        VALUES ($1, $2, $3, $4, $5::text::attachment_kind, $6, $7, $8, $9, $10, $11, $12)
         "#,
     )
     .bind(input.message_id)
@@ -867,6 +884,8 @@ async fn insert_attachment_in(
     .bind(input.content_type)
     .bind(size)
     .bind(duration)
+    .bind(pixels_to_db(input.width)?)
+    .bind(pixels_to_db(input.height)?)
     .execute(&mut **transaction)
     .await
     .map_err(map_constraint_error)?;
@@ -895,13 +914,17 @@ async fn update_recent_gif_in(
             url,
             preview_url,
             title,
-            last_message_id
+            last_message_id,
+            width,
+            height
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT (organization_id, carbon_id, provider_id) DO UPDATE
         SET url = EXCLUDED.url,
             preview_url = EXCLUDED.preview_url,
             title = EXCLUDED.title,
+            width = EXCLUDED.width,
+            height = EXCLUDED.height,
             last_message_id = EXCLUDED.last_message_id,
             last_used_at = transaction_timestamp()
         "#,
@@ -913,6 +936,8 @@ async fn update_recent_gif_in(
     .bind(gif.preview_url.as_ref().map(url::Url::as_str))
     .bind(&gif.title)
     .bind(message_id)
+    .bind(pixels_to_db(gif.width)?)
+    .bind(pixels_to_db(gif.height)?)
     .execute(&mut **transaction)
     .await
     .map_err(map_constraint_error)?;

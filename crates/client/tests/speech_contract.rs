@@ -393,6 +393,9 @@ fn spoken_content_serializes_only_when_present_and_picks_its_relay_operation() -
             name: Some("plan.pdf".into()),
             content_type: Some("application/pdf".into()),
             size: Some(12),
+            width: None,
+            height: None,
+            duration_milliseconds: None,
         });
     detailed.metadata.insert("thread".into(), json!("release"));
     let wire = serde_json::to_value(&detailed)?;

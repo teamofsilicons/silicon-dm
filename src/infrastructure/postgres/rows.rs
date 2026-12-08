@@ -79,6 +79,8 @@ struct AttachmentRecord {
     content_type: Option<String>,
     declared_size_bytes: Option<i64>,
     duration_milliseconds: Option<i64>,
+    width: Option<i32>,
+    height: Option<i32>,
 }
 
 #[derive(Debug, FromRow)]
@@ -88,6 +90,8 @@ struct GifRecord {
     url: String,
     preview_url: Option<String>,
     title: Option<String>,
+    width: Option<i32>,
+    height: Option<i32>,
 }
 
 #[derive(Debug, FromRow)]
@@ -241,7 +245,9 @@ impl PostgresStore {
                 name,
                 content_type,
                 declared_size_bytes,
-                duration_milliseconds
+                duration_milliseconds,
+                width,
+                height
             FROM message_attachments
             WHERE message_id = ANY($1)
             ORDER BY message_id, position
@@ -252,7 +258,7 @@ impl PostgresStore {
         .await?;
         let gifs = sqlx::query_as::<_, GifRecord>(
             r#"
-            SELECT message_id, provider_id, url, preview_url, title
+            SELECT message_id, provider_id, url, preview_url, title, width, height
             FROM message_gifs
             WHERE message_id = ANY($1)
             "#,
@@ -414,12 +420,11 @@ fn map_message(
 }
 
 fn map_attachment(record: AttachmentRecord) -> AppResult<Attachment> {
-    if record.duration_milliseconds.is_some() {
-        return Err(data_error(
-            "attachment duration",
-            "non-voice attachment has a duration",
-        ));
-    }
+    let duration_milliseconds = record
+        .duration_milliseconds
+        .map(u64::try_from)
+        .transpose()
+        .map_err(|error| data_error("attachment duration", error))?;
     let size = record
         .declared_size_bytes
         .map(u64::try_from)
@@ -430,6 +435,9 @@ fn map_attachment(record: AttachmentRecord) -> AppResult<Attachment> {
         name: record.name,
         content_type: record.content_type,
         size,
+        width: pixels_from_db(record.width, "attachment width")?,
+        height: pixels_from_db(record.height, "attachment height")?,
+        duration_milliseconds,
     })
 }
 
@@ -471,6 +479,8 @@ fn map_gif(record: &GifRecord) -> AppResult<Gif> {
             .map(|value| parse_url(value, "GIF preview URL"))
             .transpose()?,
         title: record.title.clone(),
+        width: pixels_from_db(record.width, "GIF width")?,
+        height: pixels_from_db(record.height, "GIF height")?,
     })
 }
 
@@ -503,6 +513,22 @@ pub(crate) fn parse_message_status(value: &str) -> AppResult<MessageStatus> {
         "failed" => Ok(MessageStatus::Failed),
         value => Err(data_error("message status", value)),
     }
+}
+
+/// Reads a stored pixel count; the schema only allows positive values.
+pub(crate) fn pixels_from_db(value: Option<i32>, field: &'static str) -> AppResult<Option<u32>> {
+    value
+        .map(u32::try_from)
+        .transpose()
+        .map_err(|error| data_error(field, error))
+}
+
+/// Converts a validated pixel count for storage.
+pub(crate) fn pixels_to_db(value: Option<u32>) -> AppResult<Option<i32>> {
+    value
+        .map(i32::try_from)
+        .transpose()
+        .map_err(|_| AppError::validation("media width or height exceeds supported range"))
 }
 
 pub(crate) fn parse_url(value: &str, field: &'static str) -> AppResult<Url> {

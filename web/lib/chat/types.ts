@@ -71,6 +71,11 @@ export interface AttachmentDetail {
   name?: string;
   content_type?: string;
   size?: number;
+  /** Pixel size of an image or video, when the sender declared it or DM measured it. */
+  width?: number;
+  height?: number;
+  /** Playback length of a video or audio file, when known. */
+  duration_milliseconds?: number;
 }
 
 /** A voice note: an audio link with its length (and, in `voice_transcript`, its words). */
@@ -86,6 +91,9 @@ export interface Gif {
   url: string;
   preview_url?: string;
   title?: string;
+  /** Pixel size of `url`, when known. */
+  width?: number;
+  height?: number;
 }
 
 /** A Silicon's spoken message (spec §4.3): the script, the voice pinned on the message, and its render state. */

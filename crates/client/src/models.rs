@@ -116,6 +116,15 @@ pub struct Attachment {
     pub content_type: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
+    /// Pixel width of an image or video; always paired with `height`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// Pixel height of an image or video; always paired with `width`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// Playback length of a video or audio file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_milliseconds: Option<u64>,
 }
 impl Attachment {
     pub fn link(permanent_url: url::Url) -> Self {
@@ -124,7 +133,19 @@ impl Attachment {
             name: None,
             content_type: None,
             size: None,
+            width: None,
+            height: None,
+            duration_milliseconds: None,
         }
+    }
+    /// Whether it says more than its link, so it goes on the wire as an object.
+    fn has_details(&self) -> bool {
+        self.name.is_some()
+            || self.content_type.is_some()
+            || self.size.is_some()
+            || self.width.is_some()
+            || self.height.is_some()
+            || self.duration_milliseconds.is_some()
     }
 }
 impl<'de> Deserialize<'de> for Attachment {
@@ -138,6 +159,12 @@ impl<'de> Deserialize<'de> for Attachment {
             content_type: Option<String>,
             #[serde(default)]
             size: Option<u64>,
+            #[serde(default)]
+            width: Option<u32>,
+            #[serde(default)]
+            height: Option<u32>,
+            #[serde(default)]
+            duration_milliseconds: Option<u64>,
         }
         #[derive(Deserialize)]
         #[serde(untagged)]
@@ -152,6 +179,9 @@ impl<'de> Deserialize<'de> for Attachment {
                 name: d.name,
                 content_type: d.content_type,
                 size: d.size,
+                width: d.width,
+                height: d.height,
+                duration_milliseconds: d.duration_milliseconds,
             },
         })
     }
@@ -172,6 +202,11 @@ pub struct Gif {
     pub preview_url: Option<url::Url>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// Pixel size of `url`, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
 }
 /// What a spoken message says: a script DM speaks in a voice (`message.create` `speech`).
 ///
@@ -258,28 +293,21 @@ impl MessageCreate {
             || self.voice.is_some()
             || self.gif.is_some()
             || !self.metadata.is_empty()
-            || self.attachments.iter().any(|attachment| {
-                attachment.name.is_some()
-                    || attachment.content_type.is_some()
-                    || attachment.size.is_some()
-            })
+            || self.attachments.iter().any(Attachment::has_details)
     }
 }
 impl Serialize for MessageCreate {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         // A plain link stays a URL string, the shape every DM service takes; an attachment
-        // with its name, type or size is an attachment object (DM 0.17).
+        // with its name, type, size or layout is an attachment object (DM 0.17).
         let attachments = self
             .attachments
             .iter()
             .map(|attachment| {
-                if attachment.name.is_none()
-                    && attachment.content_type.is_none()
-                    && attachment.size.is_none()
-                {
-                    Value::String(attachment.permanent_url.to_string())
-                } else {
+                if attachment.has_details() {
                     serde_json::to_value(attachment).unwrap_or(Value::Null)
+                } else {
+                    Value::String(attachment.permanent_url.to_string())
                 }
             })
             .collect::<Vec<_>>();
@@ -365,6 +393,15 @@ pub struct AttachmentDetails {
     pub content_type: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
+    /// Pixel width of an image, video or GIF; always paired with `height`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// Pixel height of an image, video or GIF; always paired with `width`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// Playback length of a video, audio file or voice note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_milliseconds: Option<u64>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]

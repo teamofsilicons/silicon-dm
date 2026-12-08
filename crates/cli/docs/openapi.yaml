@@ -3252,7 +3252,10 @@ components:
             oneOf:
               - {$ref: '#/components/schemas/AttachmentLink'}
               - {$ref: '#/components/schemas/Attachment'}
-          description: Links, or objects with the file's name, media type and size (shown in `attachment_details`).
+          description: >-
+            Links, or objects with the file's name, media type, size and layout (`width` and
+            `height` in pixels for images and video, `duration_milliseconds` for video and
+            audio), shown in `attachment_details`.
         voice: {$ref: '#/components/schemas/VoiceAttachment'}
         voice_transcript:
           type: [string, 'null']
@@ -3398,6 +3401,10 @@ components:
         name: {type: string, minLength: 1, maxLength: 1024}
         content_type: {type: string, minLength: 1, maxLength: 255}
         size: {type: integer, format: int64, minimum: 0, maximum: 5497558138880, description: 'Declared size in bytes, at most 5 TiB (the largest file Silicon Briefcase stores). DM never fetches the file.'}
+        width: {type: integer, minimum: 1, maximum: 2147483647, description: 'Pixel width of an image or video; given with height.'}
+        height: {type: integer, minimum: 1, maximum: 2147483647, description: 'Pixel height of an image or video; given with width.'}
+        duration_milliseconds: {type: integer, minimum: 1, maximum: 172800000, description: 'Playback length of a video or audio file.'}
+      dependentRequired: {width: [height], height: [width]}
     VoiceAttachment:
       allOf:
         - {$ref: '#/components/schemas/Attachment'}
@@ -3419,6 +3426,9 @@ components:
         url: {type: string, format: uri, maxLength: 8192, pattern: '^https://'}
         preview_url: {type: string, format: uri, maxLength: 8192, pattern: '^https://'}
         title: {type: string, maxLength: 1000}
+        width: {type: integer, minimum: 1, maximum: 2147483647, description: 'Pixel width of `url`; given with height.'}
+        height: {type: integer, minimum: 1, maximum: 2147483647, description: 'Pixel height of `url`; given with width.'}
+      dependentRequired: {width: [height], height: [width]}
     AttachmentDetail:
       type: object
       required: [kind, url]
@@ -3428,8 +3438,16 @@ components:
         name: {type: string, description: 'The file name (a GIF''s title).'}
         content_type: {type: string}
         size: {type: integer, minimum: 0}
+        width: {type: integer, minimum: 1, description: 'Pixel width of an image, video or GIF, when known; present with height.'}
+        height: {type: integer, minimum: 1, description: 'Pixel height, when known; present with width.'}
+        duration_milliseconds: {type: integer, minimum: 1, description: 'Playback length of a video, audio file or voice note, when known.'}
+      description: >-
+        Layout fields are absent when unknown. Senders declare them and DM does not check them
+        against the file; messages sent before senders could declare them were measured once by
+        an operator backfill.
       examples:
         - {kind: attachment, url: 'https://files.example/report.pdf', name: report.pdf, content_type: application/pdf, size: 52100}
+        - {kind: attachment, url: 'https://files.example/clip.mp4', content_type: video/mp4, width: 1920, height: 1080, duration_milliseconds: 12500}
     RenderedVoice:
       type: object
       required: [url, permanent_url]
