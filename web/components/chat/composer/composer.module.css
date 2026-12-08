@@ -56,28 +56,15 @@
 /* One line, cut with an ellipsis: a long name never wraps the empty field to two lines. */
 .field::placeholder { overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
 
-.send {
-  --sq-r: 11px;
-  --sq-fill: var(--surface-muted);
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  margin: 0 5px 5px 0;
-  border: 0;
-  padding: 0;
-  background: var(--sq-fill);
-  color: var(--text-muted);
-  cursor: default;
-  transition: background-color var(--duration-standard) var(--ease-standard), color var(--duration-standard) var(--ease-standard), transform var(--duration-instant) var(--ease-standard);
-}
-.send[data-ready] { --sq-fill: var(--accent); color: var(--accent-foreground); cursor: pointer; }
-.send[data-ready]:active { transform: scale(.94); }
-.send[data-pending] { --sq-fill: var(--accent-subtle); color: var(--accent); }
+/* Send: Silicon UI's soft Button, icon only (square via common.iconAction), so it has the kit's press spring. DM adds the
+   send states on top: grey until there is something to send, accent when it can, the accent tint while waiting for an
+   upload. Doubled classes outweigh the button's variant. */
+.send.send { margin: 0 5px 5px 0; color: var(--text-muted); cursor: default; }
+.send.send[data-ready] { background: var(--accent); color: var(--accent-foreground); cursor: pointer; }
+.send.send[data-pending] { background: var(--accent-subtle); color: var(--accent); }
 /* Keyboard focus inside its own shape (Silicon UI's ring around it met the field's edge: two lines). */
-.send:focus-visible { --sq-fill: var(--surface-pressed); color: var(--foreground); box-shadow: var(--focus-edge); outline: none !important; --focus-outline: transparent; }
-.send[data-ready]:focus-visible { --sq-fill: var(--accent-strong); color: var(--accent-foreground); box-shadow: var(--focus-edge-on-fill); }
+.send.send:focus-visible { background: var(--surface-pressed); color: var(--foreground); box-shadow: var(--focus-edge); outline: none !important; --focus-outline: transparent; }
+.send.send[data-ready]:focus-visible { background: var(--accent-strong); color: var(--accent-foreground); box-shadow: var(--focus-edge-on-fill); }
 
 .bar {
   display: flex;
@@ -327,6 +314,5 @@
 @media (pointer: coarse) { .slashFoot { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .box, .send, .gifTile::after { transition: none; }
-  .send[data-ready]:active { transform: none; }
+  .box, .gifTile::after { transition: none; }
 }

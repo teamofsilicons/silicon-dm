@@ -18,32 +18,17 @@
   align-items: center;
 }
 
-.play {
-  --sq-r: 12px;
-  --sq-fill: var(--surface);
-  --sq-stroke: var(--border);
-  display: grid;
-  width: 36px;
-  height: 36px;
-  grid-row: 1 / span 2;
-  align-self: center;
-  place-items: center;
-  border: 1px solid var(--sq-stroke);
-  padding: 0;
-  background: var(--sq-fill);
-  color: var(--foreground);
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
-}
+/* Play: Silicon UI's secondary Button, icon only (square via common.iconAction), with the kit's press spring; DM adds
+   the playing look (accent) and the focus edges below. Doubled classes outweigh the button's variant. */
+.play.play { grid-row: 1 / span 2; align-self: center; }
 /* Keyboard focus on the voice area's buttons (a fill or a hairline alone is 1.1 to 2.2:1; WCAG 1.4.11 asks 3:1 of a
    focus indicator). A button with an edge of its own turns that edge accent, 2 px with the inset line, and a filled one
    shows a light ring inside it; Silicon UI's ring is off for them (around their edge it drew a second line). The bars'
    buttons draw an accent edge inside them (below); the waveform keeps Silicon UI's ring, drawn on its edge. */
-.play:hover, .play:focus-visible { --sq-stroke: var(--border-strong); --sq-fill: var(--surface-muted); }
-.play:focus-visible { --sq-stroke: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); outline: none !important; --focus-outline: transparent; }
-.play[data-state="playing"], .play[data-state="paused"] { --sq-fill: var(--accent); --sq-stroke: var(--accent); color: var(--accent-foreground); }
-.play[data-state="playing"]:focus-visible, .play[data-state="paused"]:focus-visible { --sq-fill: var(--accent-strong); --sq-stroke: var(--accent-strong); box-shadow: var(--focus-edge-on-fill); }
-.play[aria-disabled="true"] { color: var(--text-muted); cursor: default; }
+.play.play:focus-visible { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); outline: none !important; --focus-outline: transparent; }
+.play.play:is([data-state="playing"], [data-state="paused"]) { background: var(--accent); border-color: var(--accent); color: var(--accent-foreground); }
+.play.play:is([data-state="playing"], [data-state="paused"]):focus-visible { background: var(--accent-strong); border-color: var(--accent-strong); box-shadow: var(--focus-edge-on-fill); }
+.play.play[aria-disabled="true"] { color: var(--text-muted); cursor: default; }
 /* The play triangle sits a little right of centre so it looks centred. */
 .playIcon { translate: 1px 0; }
 .spinner { animation: voice-spin 0.9s linear infinite; }
@@ -359,33 +344,17 @@
 
 /* Settings -------------------------------------------------------------------------------------------------------- */
 
-.settings { display: grid; min-width: 0; gap: var(--space-8); }
-.group { display: grid; min-width: 0; gap: var(--space-4); }
-/* Who, then Reset to default on the same line (it appears without moving anything). */
-.groupHead { display: flex; min-width: 0; min-height: 38px; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.groupHead > :last-child:not(.who) { flex: none; }
-.groupText { display: grid; min-width: 0; gap: 2px; }
-.groupTitle { font-size: var(--text-base); font-weight: 500; }
-.groupNote { color: var(--text-muted); font-size: var(--text-sm); line-height: 1.5; text-wrap: pretty; }
-.who { display: flex; min-width: 0; flex: 1 1 auto; align-items: center; gap: var(--space-3); }
-.whoText { display: grid; min-width: 0; gap: 1px; }
-.whoName { overflow: hidden; font-size: var(--text-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-/*
- * Who chose the voice, and when: one line. Where the time does not fit (a phone, a medium window beside Reset to default)
- * it moves to a second line that is not shown (the line is one line tall), so the line never ends mid-number; the
- * whole of it is in the title.
- */
-.whoMeta { display: flex; height: 1lh; flex-wrap: wrap; overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.35; }
-.whoMain { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.whoWhen { flex: none; white-space: pre; }
+.settings { display: grid; min-width: 0; gap: var(--space-block); }
+.group { display: grid; min-width: 0; gap: var(--space-inset); }
 .resetShort { display: none; }
 .settingsText { color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.55; text-wrap: pretty; }
-.rows { display: grid; }
-.row { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: var(--space-6); border-top: 1px solid var(--border-subtle); padding: var(--space-2) 0; }
-.row:first-child { border-top: 0; }
-.rowText { display: grid; min-width: 0; gap: 2px; }
-.rowLabel { font-size: var(--text-sm); font-weight: 500; }
-.rowDescription { color: var(--text-muted); font-size: var(--text-xs); line-height: 1.45; text-wrap: pretty; }
+/* Rows apart by space alone: the settings page's dashed rule marks sections, and a line between rows would compete. */
+/* The same row as settings.module.css's: --space-related above and below, --space-tight apart, no fixed height. */
+.rows { display: grid; gap: var(--space-tight); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inset); padding: var(--space-related) 0; }
+.rowText { display: grid; min-width: 0; gap: var(--space-hair); }
+.rowLabel { font: var(--label); letter-spacing: var(--label-tracking); }
+.rowDescription { color: var(--text-muted); font: var(--hint); letter-spacing: var(--hint-tracking); text-wrap: pretty; }
 .rowControl { display: flex; flex: none; align-items: center; }
 
 /* An account's voice in the details panel: only the row (the panel labels it "Voice"), never wider than the panel. */
@@ -412,10 +381,33 @@
   .elsewhere { padding: 0 3px; }
   .row { align-items: flex-start; }
   /* A control wider than a switch goes under its words, so they keep the width to read. */
-  .row[data-control="wide"] { flex-direction: column; gap: var(--space-3); }
+  .row[data-control="wide"] { flex-direction: column; gap: var(--space-group); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .play, .transcript { transition: none; }
+  .transcript { transition: none; }
   .spinner, .speaking[data-live] .speakingBars > span, .recorder[data-phase="recording"] .recDot { animation: none; }
 }
+
+/* A row label with its ⓘ (info-hint.tsx) beside it; the ⓘ is outside the label, so it is not part of the control's name. */
+.labelLine { display: flex; min-width: 0; align-items: center; gap: var(--space-tight); }
+
+/*
+ * Settings → Voice & listening, the list of voices: one row per account and one press each. The account's face and
+ * name lead; its voice is the value at the end, in full-strength text (it is what the row is about), then a chevron for
+ * the picker. Rows apart by space; the fill shows on hover and while the picker is open.
+ */
+.voiceList { display: grid; gap: var(--space-hair); margin: 0 calc(-1 * var(--space-related)); padding: 0; list-style: none; }
+.voiceListRow.voiceListRow { display: flex; width: 100%; height: auto; min-height: 0; align-items: center; justify-content: flex-start; gap: var(--space-group); padding: var(--space-related); text-align: start; font-weight: inherit; }
+div.voiceListRow { padding: var(--space-related); }
+/* The row's own layout, inside the Button's label wrappers. TEMPORARY (DM-side): Silicon UI's Button sizes its label
+   to its words; a full-width row trigger (account, value, chevron) is proposed upstream with the settings list. */
+.voiceListRow.voiceListRow span:has(.voiceListInner) { display: flex; width: 100%; min-width: 0; flex: 1 1 auto; }
+.voiceListInner { display: flex; width: 100%; min-width: 0; align-items: center; gap: var(--space-group); }
+.voiceListRow.voiceListRow[data-state="open"] { background: var(--surface-muted); }
+.voiceListName { min-width: 0; flex: 1 1 auto; overflow: hidden; color: var(--foreground); font: var(--small); letter-spacing: var(--small-tracking); text-overflow: ellipsis; white-space: nowrap; }
+.voiceListVoice { flex: none; color: var(--text-secondary); font: var(--small); letter-spacing: var(--small-tracking); white-space: nowrap; }
+.voiceListChevron { flex: none; margin-left: calc(-1 * var(--space-tight)); color: var(--text-muted); }
+.voiceListSection { display: grid; gap: var(--space-related); }
+.voiceListHead { display: flex; align-items: center; gap: var(--space-tight); }
+.voiceListTitle { font: var(--label); letter-spacing: var(--label-tracking); color: var(--text-secondary); }

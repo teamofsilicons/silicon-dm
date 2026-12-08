@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import { Dialog, DialogContent } from "@/components/silicon-ui/dialog/dialog";
+import { Dialog, DialogContent } from "@teamofsilicons/silicon-ui/dialog";
 import { formatBinding } from "@/lib/shortcuts/keys";
 import { shortcutOffReason, useShortcutAvailability, useShortcuts } from "@/lib/shortcuts/react";
 import { scopeWords, SHORTCUT_GROUPS } from "@/lib/shortcuts/registry";

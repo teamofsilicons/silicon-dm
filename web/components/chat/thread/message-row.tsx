@@ -17,8 +17,8 @@
  */
 import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent } from "react";
 import { CornerUpLeft, Ellipsis, Headphones, Pause, Pencil, RotateCw, X } from "lucide-react";
-import { ConfirmMorph } from "@/components/silicon-ui/confirm-morph/confirm-morph";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/silicon-ui/popover/popover";
+import { ConfirmMorph } from "@teamofsilicons/silicon-ui/confirm-morph";
+import { Popover, PopoverContent, PopoverTrigger } from "@teamofsilicons/silicon-ui/popover";
 import { accountName, isiOf } from "@/lib/chat/address";
 import { canEditHere } from "@/lib/chat/compose";
 import { clockTime, fullTime } from "@/lib/chat/format";

@@ -1,17 +1,18 @@
 "use client";
 
 /**
- * The smaller settings: Sending and Notifications (this browser's), the Account (from Silicon Accounts) and Report a
+ * The smaller settings: the Conversation list, Sending and Notifications (this browser's), the Account (from Silicon Accounts) and Report a
  * problem. Settings → Keyboard is keyboard-section.tsx; Voice and Listening come from the voice area
  * (components/chat/voice/settings-parts.tsx).
  */
 import { useState, useSyncExternalStore } from "react";
 import { ExternalLink } from "lucide-react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Input } from "@/components/silicon-ui/input/input";
-import { RadioCards } from "@/components/silicon-ui/radio-cards/radio-cards";
-import { Switch } from "@/components/silicon-ui/switch/switch";
-import { Textarea } from "@/components/silicon-ui/textarea/textarea";
+import { Alert } from "@teamofsilicons/silicon-ui/alert";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Input } from "@teamofsilicons/silicon-ui/input";
+import { RadioCards } from "@teamofsilicons/silicon-ui/radio-cards";
+import { Switch } from "@teamofsilicons/silicon-ui/switch";
+import { Textarea } from "@teamofsilicons/silicon-ui/textarea";
 import { KindMarker } from "@/components/foundation/account/account-chip";
 import { ButtonLink } from "@/components/foundation/button-link";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
@@ -20,13 +21,14 @@ import { accountName } from "@/lib/chat/address";
 import { submitReport } from "@/lib/chat/api";
 import { disableNotifications, enableNotifications, notificationState, type NotificationState } from "@/lib/chat/notifications";
 import { subscribeTingConnection, tingConnection, serverTingConnection } from "@/lib/chat/ting-status";
-import { updateChatSettings, useChatSettings } from "@/lib/chat/settings";
+import { ROW_STYLES, updateChatSettings, useChatSettings, type RowStyle } from "@/lib/chat/settings";
 import { useSignOut } from "@/lib/client/session";
 import { ApiError } from "@/lib/errors";
 import { notify, notifyError } from "@/lib/notify";
 import { usePlatform } from "@/lib/shortcuts/react";
 import { useMediaQuery } from "../shell/use-layout-mode";
 import { AccountAvatar } from "../common/avatars";
+import { InfoHint } from "../common/info-hint";
 import { listWords } from "../details/silicon-facts";
 import { useShowWhenSet } from "../dialogs/show-when-set";
 import { useChat } from "../shell/chat-context";
@@ -34,6 +36,53 @@ import { pullRequestProblem, WEB_VERSION } from "./report";
 import styles from "./settings.module.css";
 
 export { WEB_VERSION };
+
+/* Conversation list ------------------------------------------------------------------------------------------------- */
+
+const ROW_STYLE_TEXT: Array<{ value: RowStyle; label: string; description: string }> = [
+  { value: "roomy", label: "Roomy", description: "Large photos" },
+  { value: "compact", label: "Compact", description: "Smaller, closer" },
+  { value: "inbox", label: "Inbox", description: "Two lines of message" },
+  { value: "dense", label: "One line", description: "The most at once" },
+];
+
+/**
+ * A drawing of three rows in one list style, the second one open, so the choice is seen rather than imagined. Bars stand
+ * for the words; it is decoration (aria-hidden), the label and its few words say the same.
+ */
+function RowStylePreview({ style }: { style: RowStyle }) {
+  return (
+    <span className={styles.preview} data-style={style} aria-hidden="true">
+      {[0, 1, 2].map(row => (
+        <span key={row} className={styles.previewRow} data-open={row === 1 ? "" : undefined}>
+          <span className={styles.previewFace} />
+          <span className={styles.previewName} />
+          <span className={styles.previewText} />
+          {style === "inbox" ? <span className={styles.previewText} data-short="" /> : null}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const ROW_STYLE_OPTIONS = ROW_STYLE_TEXT.map(option => ({ ...option, meta: <RowStylePreview style={option.value} /> }));
+
+export function ConversationListSection() {
+  const settings = useChatSettings();
+  return (
+    <div className={styles.rows}>
+      {/* Four across on a wide screen, two by two on a phone: few choices, each best judged by its picture. */}
+      <RadioCards
+        aria-label="How the conversation list looks"
+        layout="grid"
+        minColumnWidth={150}
+        value={settings.rowStyle}
+        onValueChange={value => updateChatSettings({ rowStyle: ROW_STYLES.find(style => style === value) ?? "roomy" })}
+        options={ROW_STYLE_OPTIONS}
+      />
+    </div>
+  );
+}
 
 /* Sending ----------------------------------------------------------------------------------------------------------- */
 
@@ -46,15 +95,16 @@ export function SendingSection() {
   const touch = useMediaQuery("(pointer: coarse)");
   return (
     <div className={styles.rows}>
-      {touch ? <p className={styles.sectionNote}>On this touch screen Enter starts a new line and the send button sends. With a keyboard attached, {mod}+Enter can send too.</p> : null}
+      {touch ? <p className={styles.sectionNote}>On a touch screen the send button sends. This is for an attached keyboard.</p> : null}
       <RadioCards
         aria-label="How a message is sent"
-        layout="list"
+        layout="grid"
+        minColumnWidth={240}
         value={settings.sendWith}
         onValueChange={value => updateChatSettings({ sendWith: value === "mod-enter" ? "mod-enter" : "enter" })}
         options={[
-          { value: "enter", label: "Enter sends", description: touch ? "With a mouse and keyboard; Shift+Enter starts a new line there." : "Shift+Enter starts a new line. Quick for short messages." },
-          { value: "mod-enter", label: `${mod}+Enter sends`, description: touch ? `Enter starts a new line; ${mod}+Enter sends from an attached keyboard.` : "Enter starts a new line. Calm for long messages." },
+          { value: "enter", label: "Enter sends", description: "Shift+Enter for a new line." },
+          { value: "mod-enter", label: `${mod}+Enter sends`, description: "Enter for a new line." },
         ]}
       />
     </div>
@@ -70,7 +120,7 @@ export function NotificationsSection() {
   const { tingOrigin, me } = useChat();
   const delivery = useSyncExternalStore(subscribeTingConnection, tingConnection, serverTingConnection);
   const deliveryText = delivery?.state === "connected"
-    ? "Connected through Ting. Messages also recover automatically after a connection loss."
+    ? "Connected through Ting."
     : delivery?.state === "sign-in"
       ? `Sign in to Ting as ${me.account.id}, then return here. DM keeps checking for messages meanwhile.`
       : !delivery || delivery.state === "connecting"
@@ -82,8 +132,8 @@ export function NotificationsSection() {
   const on = settings.notifications && current === "granted";
   const why =
     current === "unsupported" ? "This browser cannot show notifications."
-      : current === "denied" ? "This browser blocks notifications from DM. Allow them in the site's settings (the icon before the address), then switch this on."
-        : "A message from someone else, while this tab is hidden or another conversation is open. Your own messages and the conversation on screen never notify.";
+      : current === "denied" ? "Blocked by this browser. Allow notifications in the site's settings (the icon left of the address)."
+        : "When this tab is hidden or another conversation is open.";
   const test = () => {
     try {
       new Notification("DM", { body: "This is how a new message shows. Choose it to open the conversation.", tag: "dm:test", icon: "/apple-icon" });
@@ -95,7 +145,7 @@ export function NotificationsSection() {
     <div className={styles.rows}>
       <div className={styles.row}>
         <div className={styles.rowText}>
-          <span className={styles.rowLabel} id="notify-label">Notify me about new messages</span>
+          <span className={styles.labelLine}><span className={styles.rowLabel} id="notify-label">Notify me about new messages</span><InfoHint about="notifications">Never for your own messages or the conversation on screen. A notification shows what this tab already has; the tab&apos;s title counts what is unread either way.</InfoHint></span>
           <span className={styles.rowDescription} id="notify-description">{why}</span>
         </div>
         <Switch
@@ -116,7 +166,6 @@ export function NotificationsSection() {
         </div>
         {delivery?.state === "sign-in" ? <ButtonLink variant="secondary" size="sm" href={`${tingOrigin}/v1/session/login`} target="_blank" rel="noopener noreferrer">Sign in to Ting</ButtonLink> : null}
       </div> : null}
-      <p className={styles.note}>Desktop notifications show messages this tab already has. The tab&apos;s title counts what is unread either way.</p>
       {on ? <div><Button size="sm" variant="ghost" onClick={test}>Show a test notification</Button></div> : null}
     </div>
   );
@@ -138,13 +187,13 @@ export function AccountSection() {
         </span>
       </div>
       {me.custodian_of.length ? (
-        <p className={styles.text}>
-          You look after {listWords(me.custodian_of.map(accountName))}. You choose their voices, and you can read their conversations with
-          Viewing as, under the conversation list.
+        <p className={styles.labelLine}>
+          <span className={styles.text}>You look after {listWords(me.custodian_of.map(accountName))}.</span>
+          <InfoHint about="the Silicons you look after">You choose their voices in Voice and can read their conversations with Viewing as, under the conversation list.</InfoHint>
         </p>
       ) : null}
       <p className={styles.text}>
-        Your name, photo and sign-in come from Silicon Accounts; change them there. {appConfig.name} records no telemetry.
+        Your name, photo and sign-in are managed in Silicon Accounts.
       </p>
       <div className={styles.buttons}>
         <ButtonLink href={accountsUrl} variant="secondary" external target="_blank" rel="noopener">Manage your account<ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" /></ButtonLink>
@@ -199,20 +248,22 @@ export function ReportSection() {
   };
   return (
     <form className={styles.stack} noValidate onSubmit={event => { event.preventDefault(); void send(); }}>
-      <Textarea id={MESSAGE} label="What happened?" description="What you did, what you expected, and what happened instead." value={message} rows={4} maxLength={20000}
+      <Textarea id={MESSAGE} label="What happened?" placeholder="What you did, what you expected, what happened instead" value={message} rows={4} maxLength={20000}
         error={messageProblem ?? undefined} onChange={event => { setMessage(event.target.value); setMessageProblem(null); setSent(null); }} />
-      {/* The placeholder says what goes in, in words that fit a phone; a whole example link would be cut off there. */}
-      <Input id={PULL_REQUEST} label="Pull request (optional)" description="A pull request in teamofsilicons/silicon-dm that fixes it, if you made one." placeholder="Its link on GitHub"
+      <Input id={PULL_REQUEST} label="Pull request (optional)" placeholder="Link to a fix in teamofsilicons/silicon-dm"
         value={pr} inputMode="url" autoComplete="off" spellCheck={false} error={prProblem ?? undefined}
         onChange={event => { setPr(event.target.value); setPrProblem(null); }} onBlur={() => setPrProblem(pullRequestProblem(pr))} />
-      <p className={styles.note}>The report carries what you write, this website&apos;s version (<span className={styles.whole}>web-{WEB_VERSION}</span>) and your id (<span className={styles.whole}>{account.id}</span>). Nothing else.</p>
+      <p className={styles.labelLine}>
+        <span className={styles.note}>Sent with your words, the website&apos;s version and your id. Nothing else.</span>
+        <InfoHint about="what a report carries"><span className={styles.whole}>web-{WEB_VERSION}</span> and <span className={styles.whole}>{account.id}</span>. {appConfig.name} records no telemetry.</InfoHint>
+      </p>
       {error ? <div ref={errorBox}><ErrorAlert error={error} title="The report was not sent" /></div> : null}
       {sent ? (
-        <p className={styles.done} role="status">
+        <Alert tone="success" title="Report sent" role="status">
           {sent.simulated
             ? "Thank you. The report was sent to this DM service, which keeps it without emailing anyone: it has no email set up for reports."
             : `Thank you. The report was sent; the people who build DM get it by email. DM's code is at ${sent.repository}.`}
-        </p>
+        </Alert>
       ) : null}
       <div><Button type="submit" loading={busy}>Send report</Button></div>
     </form>

@@ -18,8 +18,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { AlertCircle, FileText, ImageIcon, Link2, Mic, Music, RotateCw, Video, X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { Progress } from "@/components/silicon-ui/progress/progress";
-import { TextShimmer } from "@/components/silicon-ui/text-shimmer/text-shimmer";
+import { Progress } from "@teamofsilicons/silicon-ui/progress";
+import { TextShimmer } from "@teamofsilicons/silicon-ui/text-shimmer";
 import { clockDuration, fileSize } from "@/lib/chat/format";
 import { displayUrl } from "@/lib/upload/display";
 import { gifStill } from "./gif-picker";

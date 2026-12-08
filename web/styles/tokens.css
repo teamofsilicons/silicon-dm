@@ -1,159 +1,68 @@
 /*
- * The Silicon look, mapped onto Silicon UI's semantic tokens (components/silicon-ui/foundation.css, imported first): the
- * look of Silicon Writings (writings.teamofsilicons.com), teamofsilicons.com and the Silicon Apps store. Warm paper,
- * near-black ink, one calm blue, Hedvig Letters Serif for titles, BDO Grotesk for everything you read and press, and
- * Geist Pixel Square for small labels.
+ * DM's own tokens, on top of Silicon UI's (@teamofsilicons/silicon-ui/styles.css, imported first in app/layout.tsx).
  *
- * Dark appearance uses the neutral Silicon UI scale and blue accents shared with Write.
+ * Silicon UI 0.9.0 ships the TOS look as its defaults, as on Silicon Accounts and the Apps store: the colours (a #FCFCFC
+ * page, the text ladder, TOS blue for links and focus, near-black filled buttons), light and dark (lib/theme.ts sets
+ * <html data-theme>, from the Carbon's Light, Dark or System choice), Allo at roundness 20 (app/fonts.ts loads it),
+ * squircle corners and the compact density. So no colour, face or size of the look is set here (2026-12-04, branch
+ * compact; DM's warm paper, blue primary, BDO Grotesk, Hedvig serif and Geist Pixel are gone). What stays is DM's own:
+ * its layout, its focus edges, its charts and the names older rules still read.
  */
 :root {
-  /* Application layout compatibility. Registry components use Silicon UI's semantic scale. */
-  --space-1: .25rem; --space-2: .5rem; --space-3: .75rem; --space-4: 1rem;
-  --space-5: 1.25rem; --space-6: 1.5rem; --space-8: 2rem; --space-10: 2.5rem;
-  --space-12: 3rem; --space-16: 4rem; --space-20: 5rem; --space-24: 6rem;
-  --radius-panel: 1.625rem; --radius-surface: 2.125rem; --radius-pill: 9999px;
-  --surface-secondary: var(--surface-muted);
-}
-
-:root, [data-theme="light"] {
-  color-scheme: light;
-
-  --background: #FFFDF9;
-  --surface: #FFFFFF;
-  --surface-raised: #FFFFFF;
-  --surface-muted: #F6F2EA;
-  /* The beige of the nav pill's current item and of quiet fills (Writings' #EDE8E0). */
-  --surface-pressed: #EDE8E0;
-  --foreground: #1E1E1C;
-  --text-secondary: #57544D;
-  --text-muted: #6B675F;
-  --text-faint: #A29D92;
-  --border: #E7E3D8;
-  --border-subtle: #EFEBE2;
-  --border-strong: #D6D0C1;
-
-  --accent: #1F5CB1;
-  --accent-strong: #184A94;
-  --accent-subtle: rgb(31 92 177 / .09);
-  --accent-foreground: #FFFFFF;
-  --accent-ink: #1F5CB1;
-
-  --primary: #1F5CB1;
-  --primary-hover: #1A4F99;
-  --primary-pressed: #164383;
-  --primary-foreground: #FFFFFF;
-
-  --control-on: #1F5CB1;
-  --control-glyph: #FFFFFF;
-  --control-track: #E5E0D5;
-  --control-track-hover: #DAD4C7;
-  --control-thumb: #FFFFFF;
-  --control-thumb-on: #FFFFFF;
-  --control-thumb-shadow: 0 0 0 .5px rgb(30 30 28 / .08), 0 1px 2px rgb(30 30 28 / .14), 0 2px 6px rgb(30 30 28 / .06);
-  --control-fill: var(--control-on);
-  --control-on-subtle: color-mix(in oklab, var(--control-on) 10%, transparent);
-  --focus-ring: transparent;
   /* Keyboard focus drawn inside a control's own shape (DESIGN.md, Focus and accessibility): 2 px of accent, which
-     changes the pixels it covers by 5:1 or more on the page and on every quiet fill; on a filled (accent) control, a
-     light ring just inside its edge. A rule that uses them also sets --focus-outline: transparent. */
+     changes the pixels it covers by 3:1 or more on the page and on every quiet fill; on a filled control, a light ring
+     just inside its edge. A rule that uses them also sets --focus-outline: transparent. */
   --focus-edge: inset 0 0 0 2px var(--accent);
-  --focus-edge-on-fill: inset 0 0 0 2px var(--accent-strong), inset 0 0 0 3.5px var(--accent-foreground);
+  --focus-edge-on-fill: inset 0 0 0 2px var(--accent-strong), inset 0 0 0 3.5px var(--primary-foreground);
 
-  --success: #2B7148;
-  --warning: #8F560D;
-  --danger: #B42318;
-  /* Stars and the rating bars: an ochre that sits on paper. */
-  --star: #B7791F;
-
-  /* Warm, faint shadows, as on teamofsilicons.com. Only floating layers and the nav pill use them. */
-  --shadow-resting: 0 1px 2px rgb(30 30 28 / .04);
-  --shadow-raised: 0 6px 18px rgb(30 30 28 / .06), 0 1px 3px rgb(30 30 28 / .04);
-  --shadow-floating: 0 20px 48px rgb(30 30 28 / .1), 0 3px 10px rgb(30 30 28 / .05);
-
+  /* Charts (the voice and usage meters): a blue, a purple, an ochre and a green. */
   --series-1: #1F5CB1; --series-2: #7A4FC4; --series-3: #B7791F; --series-4: #2B7148;
 
-  /* Type. BDO Grotesk is the text and interface face, Hedvig Letters Serif the title face (one weight: never bold it),
-     Geist Pixel Square the face of small labels, dates and ids. All three are self-hosted (styles/fonts.css). */
-  --font-body: "BDO Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: var(--font-body);
-  --font-serif: "Hedvig Letters Serif", "Iowan Old Style", Georgia, serif;
-  --font-pixel: "Geist Pixel Square", ui-monospace, "SF Mono", Menlo, monospace;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
-  --tracking-display: -.01em;
-  --tracking-body: 0;
+  /* One face (Allo, Silicon UI's --font-body). The serif titles and the pixel labels of DM's earlier look now read
+     it too, until each rule that names them moves to a type role (redesign/priorities.md). */
+  --font-serif: var(--font-display);
+  --font-pixel: var(--font-body);
 
-  /* Squircle tuning: corner-shape radius multiplier (matches Figma's 60 % corner smoothing). See styles/squircle.css. */
+  /* Squircle tuning for DM's own [data-sq] surfaces (styles/squircle.css): corner-shape radius multiplier, Figma's
+     60 % corner smoothing. */
   --sq-k: 1.6;
 
-  /* No dot grids or glows: paper is flat. Kept as tokens so older rules resolve to nothing. */
+  /* No dot grids or glows. Kept as tokens so older rules resolve to nothing. */
   --grain-opacity: 0;
   --dot-color: transparent;
   --overlay: rgb(30 30 28 / .28);
   --wash: none;
 
-  /* Page chrome. No floating dock here (the account site's --dock-height is 0); the clearance keeps the last content of
-     a page clear of the bottom edge and a floating save bar's resting place. */
+  /* Page chrome. No floating dock (the account site's --dock-height is 0); the clearance keeps the last content of a
+     page clear of the bottom edge and a floating save bar's resting place. */
   --page-max: 1240px;
   --page-narrow: 700px;
   --gutter: clamp(16px, 4vw, 32px);
   --dock-height: 0px;
   --dock-clearance: calc(64px + env(safe-area-inset-bottom, 0px));
-  /* The signed-in workspace (components/foundation/shell): a sidebar beside a sticky top bar. */
+  /* The signed-in workspace: the chat's bars (thread header, details head) share one height. */
   --sidebar-width: 248px;
   --topbar-height: 64px;
-  /* The app's mark is drawn in ink, as every redesigned Silicon site draws its own (lib/app.config.ts accent is unused). */
+  /* The app's mark is drawn in ink, as every Silicon site draws its own. */
   --app-accent: var(--foreground);
   /* Profile photos are 30 % squircles (Silicon UI's Avatar, AvatarGroup and UserMenu read these). */
   --avatar-radius: 30%;
   --avatar-corner-shape: squircle;
 }
 
-:root[data-theme="dark"], [data-theme="dark"] {
-  color-scheme: dark;
-  /* Silicon UI's neutral dark scale, without a warm tint. */
-  --background: oklch(19% 0 0);
-  --surface: oklch(21.5% 0 0);
-  --surface-raised: oklch(24% 0 0);
-  --surface-muted: oklch(26% 0 0);
-  --surface-pressed: oklch(30% 0 0);
-  --foreground: oklch(96% 0 0);
-  --text-secondary: oklch(77% 0 0);
-  --text-muted: oklch(70% 0 0);
-  --text-faint: oklch(64% 0 0);
-  --border: oklch(29% 0 0);
-  --border-subtle: oklch(25% 0 0);
-  --border-strong: oklch(40% 0 0);
-
-  --accent: #86AEEA;
-  --accent-strong: #B4CDF4;
-  --accent-subtle: rgb(134 174 234 / .13);
-  --accent-foreground: var(--background);
-  --accent-ink: #8FB5EE;
-  --primary: #86AEEA;
-  --primary-hover: #A2C0EF;
-  --primary-pressed: #B4CDF4;
-  --primary-foreground: var(--background);
-  --control-on: #86AEEA;
-  --control-glyph: var(--background);
-  --control-track: oklch(33% 0 0);
-  --control-track-hover: oklch(37% 0 0);
-  --control-thumb: oklch(97% 0 0);
-  --control-thumb-on: var(--background);
-  --control-fill: var(--control-on);
-  --control-on-subtle: color-mix(in oklab, var(--control-on) 16%, transparent);
-  --success: #7FC79A;
-  --warning: #E3B55A;
-  --danger: #F4968C;
-  --star: #E3B55A;
+:root[data-theme="dark"] {
   --series-1: #86AEEA; --series-2: #B99AE6; --series-3: #E3B55A; --series-4: #7FC79A;
   --overlay: rgb(0 0 0 / .5);
 }
 
-/* Existing application layouts use this numeric spacing scale. Silicon UI components use semantic tokens. Panels are
-   quiet and only a little rounded, as on Writings. */
+/* Older names, until each rule moves to Silicon UI's semantic tokens (redesign/priorities.md): the numeric spacing
+   scale over the semantic one (compact: --space-5 is --space-comfort, 16 px), the panel radii, and the second
+   surface. Silicon UI's components never read these. */
 :root {
   --space-1: var(--space-tight); --space-2: var(--space-related); --space-3: var(--space-group);
-  --space-4: var(--space-inset); --space-5: var(--space-comfort); --space-6: 1.5rem;
-  --space-8: 2rem; --space-10: 2.5rem; --space-12: 3rem; --space-16: 4rem; --space-20: 5rem; --space-24: 6rem;
-  --radius-panel: 14px; --radius-surface: 18px; --radius-pill: 9999px;
+  --space-4: var(--space-inset); --space-5: var(--space-comfort); --space-6: var(--space-block);
+  --space-8: var(--space-page); --space-10: 2.5rem; --space-12: 3rem; --space-16: var(--space-stage);
+  --space-20: var(--space-screen); --space-24: 6rem;
+  --radius-panel: var(--radius-overlay); --radius-surface: var(--radius-overlay); --radius-pill: var(--radius-full);
+  --surface-secondary: var(--surface-muted);
 }

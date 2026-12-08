@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Dialog, DialogContent } from "@/components/silicon-ui/dialog/dialog";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Dialog, DialogContent } from "@teamofsilicons/silicon-ui/dialog";
 import { RecipientField } from "./recipient-field";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { accountName } from "@/lib/chat/address";

@@ -6,10 +6,10 @@
  * address comes from its name (`g:product-design`, `-2` when that is taken) and never changes, even on a rename.
  */
 import { useRef, useState } from "react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Dialog, DialogContent } from "@/components/silicon-ui/dialog/dialog";
-import { Input } from "@/components/silicon-ui/input/input";
-import { Textarea } from "@/components/silicon-ui/textarea/textarea";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Dialog, DialogContent } from "@teamofsilicons/silicon-ui/dialog";
+import { Input } from "@teamofsilicons/silicon-ui/input";
+import { Textarea } from "@teamofsilicons/silicon-ui/textarea";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { createGroup } from "@/lib/chat/api";
 import type { AccountRef } from "@/lib/chat/types";

@@ -1,0 +1,85 @@
+{
+  "note": "Raw values that predate the Silicon UI checks. Counts may only go down: fix a file, then run silicon-ui-check --update-baseline.",
+  "files": {
+    "components/chat/common/common.module.css": {
+      "font-size": 2,
+      "spacing": 1
+    },
+    "components/chat/composer/composer.module.css": {
+      "spacing": 15,
+      "font-size": 3
+    },
+    "components/chat/contacts/people.module.css": {
+      "spacing": 9,
+      "font-size": 3
+    },
+    "components/chat/details/details.module.css": {
+      "spacing": 11,
+      "font-size": 2
+    },
+    "components/chat/dialogs/account-picker.module.css": {
+      "spacing": 7,
+      "font-size": 1
+    },
+    "components/chat/dialogs/dialogs.module.css": {
+      "spacing": 2
+    },
+    "components/chat/keyboard/keyboard.module.css": {
+      "spacing": 6
+    },
+    "components/chat/settings/settings.module.css": {
+      "font-size": 1
+    },
+    "components/chat/shell/inbox.module.css": {
+      "font-size": 1
+    },
+    "components/chat/sidebar/sidebar.module.css": {
+      "spacing": 18,
+      "font-size": 4,
+      "radius": 1
+    },
+    "components/chat/thread/thread.module.css": {
+      "spacing": 74,
+      "font-size": 15,
+      "color": 1
+    },
+    "components/chat/voice/voice.module.css": {
+      "spacing": 33
+    },
+    "components/foundation/account/account-chip.module.css": {
+      "spacing": 6,
+      "font-size": 3
+    },
+    "components/foundation/account/share-with-accounts.module.css": {
+      "spacing": 4
+    },
+    "components/foundation/brand/app-mark.module.css": {
+      "spacing": 1,
+      "font-size": 1
+    },
+    "components/foundation/feedback/problem.module.css": {
+      "font-size": 1
+    },
+    "components/foundation/layout/layout.module.css": {
+      "spacing": 3,
+      "font-size": 3
+    },
+    "components/foundation/shell/command-menu.module.css": {
+      "spacing": 2
+    },
+    "components/landing/landing.module.css": {
+      "spacing": 10,
+      "font-size": 6
+    },
+    "components/site/code-block.module.css": {
+      "spacing": 1,
+      "font-size": 2,
+      "color": 13
+    },
+    "components/site/site.module.css": {
+      "layer": 1,
+      "spacing": 9,
+      "font-size": 1
+    }
+  }
+}

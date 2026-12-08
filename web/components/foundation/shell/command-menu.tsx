@@ -9,7 +9,7 @@
  */
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useCallback, useMemo } from "react";
-import { CommandPalette, type CommandItem } from "@/components/silicon-ui/command-palette/command-palette";
+import { CommandPalette, type CommandItem } from "./command-palette/command-palette";
 import { returnFocusTo, useLayerOpener } from "@/components/foundation/return-focus";
 import { useOpenAddress } from "@/components/chat/sidebar/conversations-pane";
 import { rankCommands } from "@/lib/command-rank";

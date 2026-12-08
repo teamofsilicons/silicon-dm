@@ -102,8 +102,13 @@
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
 }
-@media (hover: hover) and (pointer: fine) { .row:hover { --sq-fill: var(--surface-muted); color: var(--foreground); } }
-.row[aria-current="page"] { --sq-fill: var(--surface-pressed); }
+/* Doubled: the site's link colour (`a:not([data-variant]):hover`) outweighs a single class, and turned the name blue. */
+/* Hover is Silicon UI's fluid highlight (.hoverFill, drawn once under the rows), so a row only keeps its ink here. */
+@media (hover: hover) and (pointer: fine) { .row.row:hover { color: var(--foreground); } }
+/* The list's frame holds the one hover highlight; the rows (position: relative, later in the page) paint over it. */
+.listFrame { position: relative; }
+.hoverFill { position: absolute; top: 0; left: 0; z-index: 0; border-radius: var(--radius-container); corner-shape: var(--corner-shape, squircle); background: var(--surface-muted); pointer-events: none; }
+.row.row[aria-current="page"] { --sq-fill: var(--surface-pressed); }
 /* A row's keyboard focus: its hover fill and its edge in accent (a hairline in --border-strong was 1.4:1). */
 .row:focus-visible { --sq-fill: var(--surface-muted); --sq-stroke: var(--accent); outline: none !important; --focus-outline: transparent; }
 .row[aria-current="page"]:focus-visible { --sq-fill: var(--surface-pressed); --sq-stroke: var(--foreground); --focus-outline: transparent; }
@@ -138,6 +143,52 @@
   font-weight: 500;
   line-height: 1;
 }
+
+/* Settings → Conversation list (lib/chat/settings.ts `rowStyle`): the same row drawn three more ways on Silicon UI's
+   compact sizes and ListRow's fills (the picked row muted, hover about half of it, rows 4px apart so the two fills never
+   touch). "roomy", the rules above, is the original look. Compare them at /playground/rows. */
+.list:not([data-rows="roomy"]) { gap: var(--space-tight); }
+.list:not([data-rows="roomy"]) .row { --sq-r: var(--radius-control); min-height: 0; }
+.listFrame:not([data-rows="roomy"]) .hoverFill { border-radius: var(--radius-control); background: color-mix(in oklab, var(--surface-muted) 55%, transparent); }
+.list:not([data-rows="roomy"]) .row.row[aria-current="page"] { --sq-fill: var(--surface-muted); }
+.list:not([data-rows="roomy"]) .row[aria-current="page"]:focus-visible { --sq-fill: var(--surface-muted); }
+.list:not([data-rows="roomy"]) .rowName { font: var(--label); letter-spacing: var(--label-tracking); }
+.list:not([data-rows="roomy"]) .rowTime { font: var(--caption); letter-spacing: var(--caption-tracking); }
+.list:not([data-rows="roomy"]) .rowPreview { font: var(--small); letter-spacing: var(--small-tracking); }
+.list:is([data-rows="compact"], [data-rows="inbox"]) .rowPreview { color: var(--text-secondary); }
+/* Unread, the way ListRow says it: the name and the message in full-strength semibold. */
+.list:not([data-rows="roomy"]) .row[data-unread] .rowName { font-weight: var(--weight-semibold, 600); }
+.list:is([data-rows="compact"], [data-rows="inbox"]) .rowPreview[data-unread] { color: var(--foreground); font-weight: var(--weight-semibold, 600); }
+
+/* Compact: the photo beside two lines, at the compact control height. */
+.list[data-rows="compact"] .row { gap: var(--space-group); padding: var(--space-related) var(--space-group); }
+.list[data-rows="compact"] .row > :first-child { width: var(--control-height-md); height: var(--control-height-md); }
+.list[data-rows="compact"] .rowMain { gap: var(--space-hair); }
+
+/* Inbox: Silicon UI's ListRow. A small photo and the name on the first line, the time at its end, then up to two lines
+   of the last message across the row's whole width. */
+.list[data-rows="inbox"] .row { display: grid; grid-template-areas: "face top" "body body"; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-related); padding: var(--space-group) var(--space-inset); }
+.list[data-rows="inbox"] .rowMain { display: contents; }
+.list[data-rows="inbox"] .row > :first-child { width: 1.25rem; height: 1.25rem; grid-area: face; font-size: var(--text-xs); }
+.list[data-rows="inbox"] .rowTop { grid-area: top; align-items: center; }
+.list[data-rows="inbox"] .rowBottom { grid-area: body; align-items: flex-start; }
+.list[data-rows="inbox"] .rowPreview { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* One line: the photo, the name, the start of the last message fading out, then the time or the unread count. */
+.list[data-rows="dense"] .row { min-height: var(--control-height-md); gap: var(--space-related); padding: 0 var(--space-related); }
+.list[data-rows="dense"] .row > :first-child { width: 1.25rem; height: 1.25rem; font-size: var(--text-xs); }
+.list[data-rows="dense"] .rowMain { display: flex; align-items: center; gap: var(--space-related); }
+.list[data-rows="dense"] .rowTop, .list[data-rows="dense"] .rowBottom { display: contents; }
+.list[data-rows="dense"] .rowName { max-width: 55%; flex: 0 1 auto; order: 1; }
+.list[data-rows="dense"] .rowPreview { flex: 1; order: 2; mask-image: linear-gradient(to right, #000 75%, transparent); text-overflow: clip; }
+.list[data-rows="dense"] .rowTime { order: 3; }
+.list[data-rows="dense"] .rowBottom > :not(.rowPreview) { order: 4; }
+.list[data-rows="dense"] .row[data-unread] .rowTime { display: none; }
+
+/* While the list loads, its placeholders take the chosen rows' size. */
+.list:not([data-rows="roomy"]) .skeletonRow { height: auto; min-height: var(--control-height-md); gap: var(--space-group); padding: var(--space-related) var(--space-group); }
+.list[data-rows="compact"] .skeletonRow > span:first-child { width: var(--control-height-md); height: var(--control-height-md); }
+.list:is([data-rows="inbox"], [data-rows="dense"]) .skeletonRow > span:first-child { width: 1.25rem; height: 1.25rem; }
 
 .more { padding: var(--space-3); color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
 

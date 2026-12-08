@@ -1,13 +1,15 @@
 "use client";
 
 /**
- * An icon button the way the chat's bars use them: a 36 px squircle, the name a person would say as its label, a
+ * An icon button the way the chat's bars use them: Silicon UI's ghost Button with only an icon (36 px, or 32 px small),
+ * so it has the kit's hover, focus and spring on press, the name a person would say as its label, a
  * tooltip with that name and the shortcut's keys (Kbd), and `aria-keyshortcuts` so assistive technology announces the
  * keys too. A control that is off says why in its tooltip and stays focusable (aria-disabled), so the reason is found
  * by keyboard as well.
  */
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Tooltip } from "@/components/silicon-ui/tooltip/tooltip";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Tooltip } from "@teamofsilicons/silicon-ui/tooltip";
 import { useShortcutKeys } from "@/lib/shortcuts/react";
 import { ShortcutHint } from "../keyboard/keys";
 import styles from "./common.module.css";
@@ -35,13 +37,14 @@ export const IconAction = forwardRef<HTMLButtonElement, IconActionProps>(functio
   );
   return (
     <Tooltip content={tip} side={tooltipSide}>
-      <button
+      <Button
         {...rest}
         ref={ref}
         type="button"
-        data-sq="surface"
-        data-tone={tone}
+        variant="ghost"
+        size={size}
         data-size={size}
+        data-tone={tone}
         className={[styles.iconAction, className].filter(Boolean).join(" ")}
         aria-label={unavailable ? `${label} (${unavailable})` : label}
         aria-keyshortcuts={!unavailable && shortcut ? keys.aria : undefined}
@@ -56,7 +59,7 @@ export const IconAction = forwardRef<HTMLButtonElement, IconActionProps>(functio
         }}
       >
         {icon}
-      </button>
+      </Button>
     </Tooltip>
   );
 });

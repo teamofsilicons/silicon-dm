@@ -33,6 +33,8 @@ export async function uploadIdentity(request: NextRequest): Promise<UploadIdenti
     );
   if (!token || token.length > 8192) return denied();
   const env = serverEnv();
+  // Introspection needs the app secret, which device sign-in (SIGN_IN=device, local use only) runs without.
+  if (!env.appSecret) return json(503, errorBody("uploads_not_set_up", "This DM website runs without its app secret, so it cannot check an interface's token.", "Upload through the live DM website instead."));
   try {
     const res = await fetch(`${env.accountsApiUrl}/v1/oauth/introspect`, {
       method: "POST",

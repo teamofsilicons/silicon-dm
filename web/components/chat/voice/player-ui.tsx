@@ -12,13 +12,15 @@
  */
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { LoaderCircle, Pause, Play } from "lucide-react";
-import SegmentedControl from "@/components/silicon-ui/segmented-control/segmented-control";
-import { TextShimmer } from "@/components/silicon-ui/text-shimmer/text-shimmer";
+import SegmentedControl from "@teamofsilicons/silicon-ui/segmented-control";
+import { TextShimmer } from "@teamofsilicons/silicon-ui/text-shimmer";
 import { clockDuration } from "@/lib/chat/format";
 import type { PlaybackSpeed } from "@/lib/chat/settings";
 import { barHeight, resamplePeaks } from "@/lib/voice/peaks";
 import { play, seek, seekBy, setRate, SPEEDS, toggle, useTrack, type Track } from "@/lib/voice/player";
 import { warmTrack } from "@/lib/voice/sources";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import common from "../common/common.module.css";
 import styles from "./voice.module.css";
 
 /** Bars drawn in a bubble (64 peaks fold into these). */
@@ -167,9 +169,9 @@ export function VoicePlayer({ track, noun, peaks, durationMs, preparing = false,
 
   return (
     <div className={styles.player} data-voice-ui="" data-state={state.status} data-playable={playable ? "" : undefined}>
-      <button type="button" className={styles.play} data-sq="surface" data-state={state.status} aria-label={label} aria-disabled={playable ? undefined : true} title={playable ? undefined : unavailable ?? undefined} onClick={press} onPointerEnter={warm} onFocus={warm}>
+      <Button variant="secondary" size="md" data-size="md" className={`${common.iconAction} ${styles.play}`} data-state={state.status} aria-label={label} aria-disabled={playable ? undefined : true} title={playable ? undefined : unavailable ?? undefined} onClick={press} onPointerEnter={warm} onFocus={warm}>
         {loading ? <LoaderCircle className={styles.spinner} size={16} strokeWidth={2} aria-hidden="true" /> : playing ? <Pause size={16} strokeWidth={2} aria-hidden="true" /> : <Play size={16} strokeWidth={2} aria-hidden="true" className={styles.playIcon} />}
-      </button>
+      </Button>
       {/* "Preparing audio…" and a failed render are words, not a slider (a slider's own text is not read out). */}
       {showPreparing ? (
         <span className={styles.waveNote}>

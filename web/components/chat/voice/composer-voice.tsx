@@ -34,7 +34,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Mic, X } from "lucide-react";
-import { TextShimmer } from "@/components/silicon-ui/text-shimmer/text-shimmer";
+import { TextShimmer } from "@teamofsilicons/silicon-ui/text-shimmer";
 import { conversationHref } from "@/lib/chat/address";
 import { transcribe } from "@/lib/chat/api";
 import { draftOf, subscribeDrafts } from "@/lib/chat/draft-store";

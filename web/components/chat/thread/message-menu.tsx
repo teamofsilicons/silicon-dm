@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef } from "react";
 import { Braces, Copy, CornerUpLeft, Headphones, Link2, Pause, Pencil, Trash2 } from "lucide-react";
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@teamofsilicons/silicon-ui/dropdown-menu";
 import { canEditHere } from "@/lib/chat/compose";
 import type { Message } from "@/lib/chat/types";
 import { useShortcutText } from "@/lib/shortcuts/react";

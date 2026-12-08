@@ -14,7 +14,7 @@
  * no padding or title of its own. A custodian's "Viewing as" view shows everything and changes nothing.
  */
 import { MessageSquarePlus } from "lucide-react";
-import { Button } from "@/components/silicon-ui/button/button";
+import { Button } from "@teamofsilicons/silicon-ui/button";
 import { accountName, custodianWords, directParticipants, otherParticipants, sameAccount } from "@/lib/chat/address";
 import type { AccountRef, ConversationSummary, Presence } from "@/lib/chat/types";
 import { openDialog } from "../dialogs/store";

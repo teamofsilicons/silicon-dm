@@ -1,18 +1,19 @@
 # The DM website's design
 
-DM's website looks like Silicon Writings, the Silicon Apps store and Silicon Accounts: warm paper, near-black ink, one
-calm blue, a serif for titles, and nothing that does not help someone read or act. Light, Dark and System appearances
-use the same neutral dark palette as Write. The site records **no telemetry** (every call the website's server
-makes to the DM service sends the service's opt-out header, `appConfig.api.telemetryOptOut`). The values live in
-`styles/tokens.css` (on top of Silicon UI's `components/silicon-ui/foundation.css`); this page is the reasoning and the
-rules for what you add.
+DM's website wears Silicon UI's look as it ships, the same as Silicon Accounts and the Apps store: a #FCFCFC page,
+near-black ink, TOS blue for links and focus, near-black filled buttons, Allo at roundness 20, squircle corners and the
+compact density. Light, Dark and System appearances (lib/theme.ts sets `<html data-theme>`). The site records **no
+telemetry** (every call the website's server makes to the DM service sends the service's opt-out header,
+`appConfig.api.telemetryOptOut`). The values live in `@teamofsilicons/silicon-ui/styles.css`, with DM's own few in
+`styles/tokens.css`; this page is the reasoning and the rules for what you add. It moved off its own warm-paper look on
+2026-12-04 (`redesign/decisions.md`); parts below that name that look's details are rewritten as each area moves.
 
 ## Principles
 
-1. **One calm column.** Content first, chrome quiet: bars and the sidebar sit on the page colour with hairlines, not
-   boxes. No decorative cards, no FAQ sections, no busy rows of bordered buttons.
-2. **Blue is where you act.** Filled blue is the one primary action of a surface, the current item's indicator, links and
-   focus edges. Never decoration, never two filled buttons side by side.
+1. **One calm column.** Content first, chrome quiet. No dividing lines between sections: space separates them. No
+   decorative cards, no FAQ sections, no busy rows of bordered buttons.
+2. **One filled action.** The ink-filled button is the one primary action of a surface; blue is for links, the current
+   item's indicator and focus. Never decoration, never two filled buttons side by side.
 3. **Every rounded surface is a squircle**, at a few sizes.
 4. **Borders, not shadows.** What rests on the page has a hairline at most; only floating layers (menus, dialogs, the
    palette, toasts, sheets) cast a shadow.
@@ -22,38 +23,24 @@ rules for what you add.
 
 ## Colour
 
-Use the semantic tokens, never hex values.
-
-| Token | Value | For |
-| --- | --- | --- |
-| `--background` | `#FFFDF9` paper | the page |
-| `--surface`, `--surface-raised` | `#FFFFFF` | fields, menus, dialogs |
-| `--surface-muted` | `#F6F2EA` | quiet fills: others' message bubbles, hovered rows, code |
-| `--surface-pressed` | `#EDE8E0` | the current item (the nav pill, the open conversation) |
-| `--foreground` | `#1E1E1C` ink | text, icons that matter |
-| `--text-secondary`, `--text-muted` | `#57544D`, `#6B675F` | descriptions; hints, times, ids |
-| `--border`, `--border-subtle`, `--border-strong` | `#E7E3D8`, `#EFEBE2`, `#D6D0C1` | edges, hairlines, hovered edges |
-| `--accent`, `--accent-ink`, `--primary` | `#1F5CB1` | focus edges and indicators, accent text and links, the filled button |
-| `--accent-subtle` | the blue at 9 % | your own message bubbles, selected states |
-| `--success`, `--warning`, `--danger` | `#2B7148`, `#8F560D`, `#B42318` | status words and icons |
-
-Every text token clears 4.5:1 on `--background`, `--surface` and `--surface-muted` (the lowest pair is `--text-muted`
-on `--surface-muted`, 5.0:1); `--text-faint` is for rules and separators, never text. A new pair is checked before it
-ships.
+Use Silicon UI's semantic tokens, never hex values: `--background`, `--surface`, `--surface-muted`,
+`--surface-pressed`, `--canvas`; the text ladder `--foreground`, `--text-soft`, `--text-secondary`, `--text-muted`
+(`--text-faint` never for text); `--border`, `--border-subtle`, `--border-strong`; `--accent`, `--accent-ink`,
+`--accent-subtle` (links, focus, selected); `--primary` (the filled button: ink); `--success`, `--warning`, `--danger`;
+the tone tokens `--tone-*` for chips. Silicon UI checks every text token at 4.5:1 on its surfaces in both themes. DM
+adds only its chart series (`--series-1` … `--series-4`) and its focus edges (`--focus-edge`).
 
 ## Type
 
-| Face | For |
-| --- | --- |
-| Hedvig Letters Serif (`--font-serif`, one weight, never bold) | page titles in `--accent-ink` (the landing headline, Settings, the inbox's note, problems), landing section titles |
-| BDO Grotesk (`--font-body`) | everything you read and press: messages, rows, buttons, section titles in the workspace |
-| Geist Pixel Square (`--font-pixel`) | the wordmark and small labels: day dividers, ids, code block captions |
-| The system monospace (`--font-mono`) | code, addresses, CLI commands |
+One face, Allo (`app/fonts.ts`, `--font-body` and `--font-display`), at roundness 20, with Silicon UI's type roles
+(`font: var(--h1); letter-spacing: var(--h1-tracking);` and `--h2`, `--h3`, `--body`, `--label`, `--small`,
+`--caption`, `--hint`) and size steps (`--text-xs` … `--text-5xl`). Code, addresses and CLI commands use `--font-mono`.
+`--font-serif` and `--font-pixel` (the old title and label faces) now read Allo; a rule that names them moves to a role.
 
 - One `h1` per page, then `h2` per section; never skip a level for size (style the right level instead).
-- Body 1rem (messages 0.9375rem at 1.45), secondary 0.875rem, labels and hints 0.75rem. Emphasis is weight 500.
-- Numbers that line up (times, counts) use tabular figures; titles balance; running text stays under about 70
-  characters a line; long names wrap or are cut in the middle, never mid-word at the end of a file name's extension.
+- Emphasis is `--weight-medium`. Numbers that line up (times, counts) use tabular figures; titles balance; running text
+  stays under about 70 characters a line; long names wrap or are cut in the middle, never mid-word at the end of a
+  file name's extension.
 
 ## Space and layout
 
@@ -78,19 +65,12 @@ The 4 px scale (`--space-1` 4 … `--space-24` 96 px), nothing in between.
 
 ## Shape: squircles
 
-Every custom rounded surface is a squircle (`styles/squircle.css`, `lib/squircle/`): browsers with `corner-shape` draw
-it natively, others get an SVG-path fallback painted from the same variables. Mark the element with `data-sq`, give it
-`--sq-r`, and paint through `--sq-fill` / `--sq-stroke` (so hover and the fallback follow); never set `border-radius`
-on it. Photos use `data-sq="clip"`; an element that draws its own `::before`/`::after` uses `data-sq-native`. Profile
-photos are 30 % squircles (Silicon UI's Avatar), never circles. Silicon UI components keep their own registry tokens.
-
-```css
-/* Do */
-.card { --sq-r: var(--radius-surface); --sq-fill: var(--surface); --sq-stroke: var(--border); border: 1px solid var(--sq-stroke); background: var(--sq-fill); }
-.card:hover { --sq-stroke: var(--border-strong); }
-/* Don't: border-radius on a squircled element, or colours set directly (the fallback cannot follow them) */
-.card { border-radius: 34px; background: white; }
-```
+Silicon UI's components draw their own squircle corners (its `--corner-shape`, from `--radius-*`). DM's own rounded
+surfaces carry `data-sq` with `--sq-r` and paint through `--sq-fill` / `--sq-stroke` (`styles/squircle.css`, native
+`corner-shape` only; browsers without it get round corners). Never set `border-radius` on them. A message bubble
+tightens single corners with `--sq-tl`, `--sq-tr`, `--sq-br`, `--sq-bl`. Profile photos are 30 % squircles (Silicon
+UI's Avatar, through `--avatar-radius` and `--avatar-corner-shape`), never circles. New surfaces use a Silicon UI
+component, or `var(--radius-*)`, rather than `data-sq`.
 
 ## Depth and motion
 
@@ -127,7 +107,7 @@ photos are 30 % squircles (Silicon UI's Avatar), never circles. Silicon UI compo
     keyboard on it. A change of colour alone is not enough.
   - **Silicon UI's own components**, and controls inside a message with room around them and no edge of their own (a
     file's Download, a GIF's pause, an audio file's play, the waveform): their fill and Silicon UI's 2 px accent ring
-    (`foundation.css`).
+    (its `styles.css`).
 - **Never two at once.** Silicon UI draws its ring with `!important`, so `outline: none` does not remove it: a rule that
   draws its own focus (an edge, an underline) sets `--focus-outline: transparent` in the same rule, or the ring lands on
   top of it as a second line. A fill alone (1.1:1) or a hairline (`--border-strong`, 1.4:1) is not a focus indicator.
@@ -184,7 +164,7 @@ name.
 
 ## Checklist for a new screen
 
-- [ ] Tokens only; squircles through `data-sq` and `--sq-*`.
+- [ ] Silicon UI components and tokens only (`pnpm lint` passes, nothing added to the suppressions or the baseline).
 - [ ] One primary action; destructive actions hold or ask in place.
 - [ ] One `h1`; sections as `h2`; type from the scale.
 - [ ] An empty state, a loading state (skeletons) and an error state with the service's words.

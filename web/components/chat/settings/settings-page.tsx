@@ -1,23 +1,24 @@
 "use client";
 
 /**
- * Settings (G S): Voice, Listening, Sending, Keyboard, Notifications, Account and Report a problem, in one calm
- * column. On wide screens Silicon UI's nav list sits beside it and follows the reading position; narrower, a line of
- * the sections' names sits under the title (no sideways scrolling). Every section has an address (`/settings#keyboard`),
- * so the palette, the keyboard (G V) and links go straight to one. An address that names no section (`#reach`, which
- * DM 0.17.0 and older linked to) opens the page at its top.
+ * Settings (G S): Voice & listening, the Conversation list, Sending, Direct messages, Keyboard, Notifications, Account and Report a problem, one at a time.
+ * On wide screens Silicon UI's nav list beside it picks the section; narrower, a line of the sections' names under the
+ * title does (no sideways scrolling). Every section has an address (`/settings#keyboard`), so the palette, the
+ * keyboard (G V) and links open one. An address that names no section (`#reach`, which DM 0.17.0 and older linked
+ * to) opens the first.
  */
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { ArrowLeft, Bell, Bug, CircleUserRound, Headphones, Keyboard, Send, Volume2 } from "lucide-react";
-import { NavItem, NavList } from "@/components/silicon-ui/nav-list/nav-list";
+import { useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { ArrowLeft, Bell, Bug, CircleUserRound, Keyboard, Rows3, Send, Volume2 } from "lucide-react";
+import { Badge } from "@teamofsilicons/silicon-ui/badge";
+import { NavItem, NavList } from "@teamofsilicons/silicon-ui/nav-list";
+import { ButtonLink } from "@/components/foundation/button-link";
 import { inboxHref } from "@/lib/chat/address";
 import { useTitle } from "@/lib/chat/title";
-import { ListeningSettings, VoiceSettings } from "../voice/settings-parts";
+import { VoiceSettings } from "../voice/settings-parts";
 import { useChat } from "../shell/chat-context";
 import { DirectSettings } from "../contacts/requests";
 import { KeyboardSection } from "./keyboard-section";
-import { AccountSection, NotificationsSection, ReportSection, SendingSection } from "./sections";
+import { AccountSection, ConversationListSection, NotificationsSection, ReportSection, SendingSection } from "./sections";
 import styles from "./settings.module.css";
 
 interface SectionSpec {
@@ -25,82 +26,35 @@ interface SectionSpec {
   title: string;
   /** The nav's shorter name, when the title is long. */
   short?: string;
-  description: string;
+  /** One line, only where the title alone does not say what the section is for. */
+  description?: string;
+  /** Where its choices are kept: this browser, or the account (so every browser and the CLI share them). */
+  scope?: "browser" | "account";
   icon: ReactNode;
   body: ReactNode;
 }
 
+const SCOPE_TIPS = {
+  browser: "Kept in this browser only: other browsers and devices keep their own.",
+  account: "Kept with your account: the same in every browser, and for the CLI.",
+} as const;
+
 const SCROLL = "settings-scroll";
-/** A section is the current one once its top is this far from the top of the column. */
-const READ_LINE = 140;
 
-/** Follows the reading position (the section whose top passed the read line), and jumps to a section by its id. */
-function useSections(ids: string[]): { current: string; jump: (id: string, focus: boolean, instant?: boolean) => void } {
-  const [current, setCurrent] = useState(ids[0] ?? "");
-  // After a jump the column is still moving; the spy waits until it has arrived.
-  const settling = useRef(0);
-  // The page lands at its #section once; later changes (a section appearing) never move the reader again.
-  const landed = useRef(false);
+function subscribeHash(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
 
-  const jump = useCallback((id: string, focus: boolean, instant = false) => {
-    const root = document.getElementById(SCROLL);
-    const node = document.getElementById(id);
-    if (!root || !node) return;
-    const reduced = instant || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    settling.current = performance.now() + (reduced ? 50 : 900);
-    setCurrent(id);
-    // The column scrolls on its own (scrollIntoView would also try every scrollable ancestor).
-    root.scrollTo({ top: node.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 16, behavior: reduced ? "auto" : "smooth" });
-    if (focus) node.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
-  }, []);
-
-  useEffect(() => {
-    const root = document.getElementById(SCROLL);
-    if (!root) return;
-    let frame = 0;
-    const measure = () => {
-      if (performance.now() < settling.current) return;
-      const top = root.getBoundingClientRect().top;
-      let next = ids[0] ?? "";
-      for (const id of ids) {
-        const node = document.getElementById(id);
-        if (node && node.getBoundingClientRect().top - top <= READ_LINE) next = id;
-      }
-      // At the very end the last sections cannot reach the read line: the last one shown wins.
-      if (root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 2) {
-        const last = [...ids].reverse().find(id => {
-          const node = document.getElementById(id);
-          return node && node.getBoundingClientRect().top - top < root.clientHeight * 0.6;
-        });
-        if (last) next = last;
-      }
-      setCurrent(next);
-    };
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
-    };
-    const fromHash = (event?: Event) => {
-      const hash = decodeURIComponent(window.location.hash.slice(1));
-      if (!ids.includes(hash) || (!event && landed.current)) return;
-      landed.current = true;
-      // Opening the page at a section lands there at once; a link on the page glides to it.
-      jump(hash, false, !event);
-    };
-    // Opened at a section (`/settings#keyboard`): it is there at once. Sections above it that grow while their data
-    // loads do not move it: the browser keeps what is on screen in place (scroll anchoring). An address naming no
-    // section stays at the top.
-    fromHash();
-    root.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("hashchange", fromHash);
-    return () => {
-      cancelAnimationFrame(frame);
-      root.removeEventListener("scroll", onScroll);
-      window.removeEventListener("hashchange", fromHash);
-    };
-  }, [ids, jump]);
-
-  return { current, jump };
+/**
+ * The section on screen: the one the address names (`/settings#keyboard`), else the first. Following the address
+ * keeps every old link, the palette and G V working, and Back returns to the section before.
+ */
+function useCurrentSection(ids: string[]): string {
+  const asked = useSyncExternalStore(subscribeHash, () => decodeURIComponent(window.location.hash.slice(1)), () => "");
+  // Listening was a section of its own before 0.18: its links open Voice & listening.
+  const hash = asked === "listening" ? "voice" : asked;
+  return ids.includes(hash) ? hash : ids[0] ?? "";
 }
 
 export function SettingsPage() {
@@ -108,40 +62,53 @@ export function SettingsPage() {
   useTitle("Settings · DM");
   const icon = (Icon: typeof Bell) => <Icon size={16} strokeWidth={1.75} />;
   const sections: SectionSpec[] = [
-    { id: "voice", title: "Voice", description: "How your Silicons sound when you listen to them, and how you sound.", icon: icon(Volume2), body: <VoiceSettings /> },
-    { id: "listening", title: "Listening", description: "Listen to messages, and Listen mode.", icon: icon(Headphones), body: <ListeningSettings /> },
-    { id: "sending", title: "Sending", description: "Which keys send a message.", icon: icon(Send), body: <SendingSection /> },
-    { id: "direct-messages", title: "Direct messages", description: "Choose who can start a chat with you.", icon: icon(Send), body: <DirectSettings /> },
-    { id: "keyboard", title: "Keyboard", description: "Every shortcut, and your own keys for them.", icon: icon(Keyboard), body: <KeyboardSection /> },
-    { id: "notifications", title: "Notifications", description: "When this browser tells you about new messages.", icon: icon(Bell), body: <NotificationsSection /> },
-    { id: "account", title: "Account", description: "Who you are signed in as.", icon: icon(CircleUserRound), body: <AccountSection /> },
-    { id: "report", title: "Report a problem", short: "Report", description: "Tell the people who build DM what went wrong.", icon: icon(Bug), body: <ReportSection /> },
+    { id: "voice", title: "Voice & listening", short: "Voice", icon: icon(Volume2), body: <VoiceSettings /> },
+    { id: "list", title: "Conversation list", short: "List", scope: "browser", icon: icon(Rows3), body: <ConversationListSection /> },
+    { id: "sending", title: "Sending", scope: "browser", icon: icon(Send), body: <SendingSection /> },
+    { id: "direct-messages", title: "Direct messages", scope: "account", icon: icon(Send), body: <DirectSettings /> },
+    { id: "keyboard", title: "Keyboard", scope: "browser", icon: icon(Keyboard), body: <KeyboardSection /> },
+    { id: "notifications", title: "Notifications", scope: "browser", icon: icon(Bell), body: <NotificationsSection /> },
+    { id: "account", title: "Account", icon: icon(CircleUserRound), body: <AccountSection /> },
+    { id: "report", title: "Report a problem", short: "Report", description: "Tell the DM team what went wrong.", icon: icon(Bug), body: <ReportSection /> },
   ];
   const key = sections.map(section => section.id).join(" ");
   // The ids change only with the list of sections (the key), not with each render.
   const ids = useMemo(() => key.split(" "), [key]);
-  const { current, jump } = useSections(ids);
+  const current = useCurrentSection(ids);
+  const shown = sections.find(section => section.id === current) ?? sections[0];
 
-  // A link to a section moves the reading position (and the keyboard, so Tab continues there).
+  // A section's link opens it in place: the column starts at its top, and the keyboard moves to its title (so Tab
+  // continues there). The address changes with it, so the section can be linked to and Back goes to the one before.
   const onSectionLink = (id: string) => (event: MouseEvent<HTMLElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    window.history.replaceState(window.history.state, "", `#${id}`);
-    jump(id, event.detail === 0);
+    focusTitle.current = id;
+    if (id !== current) window.location.hash = id;
+    else document.getElementById(`${id}-title`)?.focus({ preventScroll: true });
+    // The page scrolls on a phone; on a wide screen only the section's column does.
+    document.getElementById(SCROLL)?.scrollTo({ top: 0 });
+    sectionsRef.current?.scrollTo({ top: 0 });
   };
+  const sectionsRef = useRef<HTMLDivElement>(null);
+  // Once the section asked for is drawn, its title takes the keyboard.
+  const focusTitle = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusTitle.current !== current) return;
+    focusTitle.current = null;
+    document.getElementById(`${current}-title`)?.focus({ preventScroll: true });
+  }, [current]);
 
   return (
     <div className={styles.page} id={SCROLL}>
       <div className={styles.layout}>
         <header className={styles.header}>
-          <Link href={inboxHref(view)} className={styles.back}><ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" /> Conversations</Link>
+          <ButtonLink href={inboxHref(view)} variant="ghost" size="sm" className={styles.back}><ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" /> Conversations</ButtonLink>
           <h1 className={styles.title}>Settings</h1>
-          <p className={styles.lede}>For this browser, and for the account you are signed in with.</p>
           <nav className={styles.jumps} aria-label="Settings sections">
             <ul role="list">
               {sections.map(section => (
                 <li key={section.id}>
-                  <a href={`#${section.id}`} aria-current={current === section.id ? "location" : undefined} onClick={onSectionLink(section.id)}>{section.short ?? section.title}</a>
+                  <ButtonLink href={`#${section.id}`} variant={current === section.id ? "soft" : "ghost"} size="sm" aria-current={current === section.id ? "page" : undefined} onClick={onSectionLink(section.id)}>{section.short ?? section.title}</ButtonLink>
                 </li>
               ))}
             </ul>
@@ -155,16 +122,20 @@ export function SettingsPage() {
             {sections.map(section => <NavItem key={section.id} href={`#${section.id}`} icon={section.icon} active={current === section.id}>{section.title}</NavItem>)}
           </NavList>
         </div>
-        <div className={styles.sections}>
-          {sections.map(section => (
-            <section key={section.id} id={section.id} className={styles.section} aria-labelledby={`${section.id}-title`}>
+        <div className={styles.sections} ref={sectionsRef}>
+          {shown ? (
+            <section key={shown.id} id={shown.id} className={styles.section} aria-labelledby={`${shown.id}-title`}>
               <div className={styles.sectionHead}>
-                <h2 id={`${section.id}-title`} className={styles.sectionTitle} tabIndex={-1}>{section.title}</h2>
-                <p className={styles.sectionDescription}>{section.description}</p>
+                <div className={styles.sectionTitleLine}>
+                  <h2 id={`${shown.id}-title`} className={styles.sectionTitle} tabIndex={-1}>{shown.title}</h2>
+                  {/* A tag, not a sentence: where the choices are kept is the one thing nobody can guess. */}
+                  {shown.scope ? <Badge size="sm" tone="neutral" title={SCOPE_TIPS[shown.scope]}>{shown.scope === "browser" ? "This browser" : "Your account"}</Badge> : null}
+                </div>
+                {shown.description ? <p className={styles.sectionDescription}>{shown.description}</p> : null}
               </div>
-              {section.body}
+              {shown.body}
             </section>
-          ))}
+          ) : null}
         </div>
       </div>
     </div>

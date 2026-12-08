@@ -12,7 +12,7 @@
  */
 import { useRef } from "react";
 import { ImagePlay, Link2, Paperclip, Plus } from "lucide-react";
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRoot, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRoot, DropdownMenuTrigger } from "@teamofsilicons/silicon-ui/dropdown-menu";
 import { useShortcutText } from "@/lib/shortcuts/react";
 import { IconAction } from "../common/icon-action";
 import styles from "./composer.module.css";

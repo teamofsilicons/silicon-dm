@@ -1,7 +1,7 @@
 /**
  * The signed-in chat around every page under it: the session is checked here on the server (no session: the hosted
  * sign-in, coming back to this page), the account, the first page of conversations and the invitations are read from
- * the service so the list paints with the page, where it stays, then the providers (query client, toasts, squircles, the session keeper) and the chat
+ * the service so the list paints with the page, where it stays, then the providers (query client, toasts, the session keeper) and the chat
  * (components/chat/shell/chat-app.tsx: sidebar, the page, details, ⌘K, the keyboard). It stays mounted while you move
  * between conversations and the settings.
  */

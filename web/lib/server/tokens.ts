@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { exchangeOnce } from "./code-exchange";
 import { createSession, endSession, locateSession } from "./refresh-state";
-import { basicAuth, callbackUrl, serverEnv } from "./env";
+import { callbackUrl, clientCredentials, serverEnv } from "./env";
 import { accountFrom, type StoredSession } from "./session";
 
 /** An OAuth answer from the token endpoint: tokens, or the RFC 6749 error. */
@@ -26,12 +26,13 @@ const NINE_HUNDRED_DAYS = 900 * 24 * 60 * 60 * 1000;
 
 async function tokenCall(form: Record<string, string>, headers: Record<string, string>, previous?: StoredSession): Promise<TokenResult> {
   const env = serverEnv();
+  const client = clientCredentials(env);
   let response: Response;
   try {
     response = await fetch(`${env.accountsApiUrl}/v1/oauth/token`, {
       method: "POST",
-      headers: { ...headers, Authorization: basicAuth(env), "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body: new URLSearchParams(form).toString(),
+      headers: { ...headers, ...client.headers, "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({ ...form, ...client.form }).toString(),
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });
@@ -77,6 +78,26 @@ export async function exchangeCode(code: string, verifier: string, headers: Reco
       const result = await tokenCall({ grant_type: "authorization_code", code, redirect_uri: callbackUrl(), code_verifier: verifier }, headers);
       return result.ok ? { ok: true, session: await createSession(result.session) } : result;
     }, session => refreshSession(session, headers));
+  } catch (error) {
+    console.error("Browser session storage failed", error instanceof Error ? error.name : "UnknownError");
+    return storageUnavailable();
+  }
+}
+
+/** The grant a device sign-in polls with (RFC 8628). */
+export const DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
+/**
+ * Polls once for a device sign-in (SIGN_IN=device) as DM's public client. Until the Carbon approves, the answer is the
+ * RFC 8628 error (`authorization_pending`, `slow_down`, `access_denied`, `expired_token`); approved, the tokens are saved
+ * as a durable session, exactly like a code exchange's. A device code works once, so a second poll after the tokens
+ * were issued is refused by Accounts rather than signing in twice.
+ */
+export async function pollDevice(deviceCode: string, headers: Record<string, string>): Promise<TokenResult> {
+  const result = await tokenCall({ grant_type: DEVICE_CODE_GRANT, device_code: deviceCode }, headers);
+  if (!result.ok) return result;
+  try {
+    return { ok: true, session: await createSession(result.session) };
   } catch (error) {
     console.error("Browser session storage failed", error instanceof Error ? error.name : "UnknownError");
     return storageUnavailable();
@@ -134,13 +155,14 @@ export function signInEnded(result: Extract<TokenResult, { ok: false }>): boolea
 /** Ends the sign-in at Silicon Accounts (best effort: the cookie is cleared either way). RFC 7009: 200 whatever happened. */
 export async function revokeSession(session: Pick<StoredSession, "rt"> & Partial<StoredSession>, headers: Record<string, string>): Promise<boolean> {
   const env = serverEnv();
+  const client = clientCredentials(env);
   // A failed durable sign-out must be retried; clearing only the cookie lets an in-flight response restore it.
   if (session.acct && session.re) await endSession(session as StoredSession);
   try {
     const response = await fetch(`${env.accountsApiUrl}/v1/oauth/revoke`, {
       method: "POST",
-      headers: { ...headers, Authorization: basicAuth(env), "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body: new URLSearchParams({ token: session.rt }).toString(),
+      headers: { ...headers, ...client.headers, "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({ token: session.rt, ...client.form }).toString(),
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });

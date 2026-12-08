@@ -8,11 +8,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { BottomSheet } from "@/components/silicon-ui/bottom-sheet/bottom-sheet";
-import { Drawer, DrawerContent } from "@/components/silicon-ui/drawer/drawer";
+import { BottomSheet } from "@teamofsilicons/silicon-ui/bottom-sheet";
+import { Drawer, DrawerContent } from "@teamofsilicons/silicon-ui/drawer";
 import { updateChatSettings, useChatSettings } from "@/lib/chat/settings";
 import { useShortcut } from "@/lib/shortcuts/react";
 import { useLayoutMode, type LayoutMode } from "./use-layout-mode";
+import { IconAction } from "../common/icon-action";
 import styles from "./shell.module.css";
 
 interface DetailsValue {
@@ -68,9 +69,7 @@ export function DetailsHost() {
       <aside className={styles.details} aria-labelledby="details-title">
         <header className={styles.detailsHead}>
           <h2 id="details-title" className={styles.detailsTitle}>{title}</h2>
-          <button type="button" data-sq="surface" className={styles.iconButton} onClick={() => setOpen(false)} aria-label="Close details">
-            <X size={18} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          <IconAction label="Close details" icon={<X strokeWidth={1.75} aria-hidden="true" />} onClick={() => setOpen(false)} />
         </header>
         <div className={styles.detailsBody} ref={setContainer} />
       </aside>

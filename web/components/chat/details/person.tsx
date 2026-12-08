@@ -8,9 +8,9 @@
  */
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Copy, Ellipsis, MessageCircle } from "lucide-react";
-import { ConfirmMorph, type ConfirmMorphState } from "@/components/silicon-ui/confirm-morph/confirm-morph";
-import { CopyButton } from "@/components/silicon-ui/copy-button/copy-button";
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
+import { ConfirmMorph, type ConfirmMorphState } from "@teamofsilicons/silicon-ui/confirm-morph";
+import { CopyButton } from "@teamofsilicons/silicon-ui/copy-button";
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@teamofsilicons/silicon-ui/dropdown-menu";
 import { KindMarker } from "@/components/foundation/account/account-chip";
 import { accountName, firstName, sameAccount } from "@/lib/chat/address";
 import { lastSeen } from "@/lib/chat/format";
@@ -25,6 +25,8 @@ import { UserRoundPlus } from "lucide-react";
 import { useStartConversation } from "../dialogs/open-conversation";
 import { useChat } from "../shell/chat-context";
 import { useDetails } from "../shell/details";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import common from "../common/common.module.css";
 import styles from "./details.module.css";
 
 /** Copies text and says so, or says why the browser did not let it. */
@@ -170,9 +172,9 @@ export function PersonRow({ account, presence, notes = [], custodian = null, act
       ) : actions.length ? (
         <DropdownMenuRoot onOpenChange={setAsking}>
           <DropdownMenuTrigger asChild>
-            <button ref={menuButton} type="button" className={styles.rowMenu} data-sq="surface" aria-label={`Actions for ${name}`} data-state={asking ? "open" : undefined}>
-              <Ellipsis size={16} strokeWidth={1.75} aria-hidden="true" />
-            </button>
+            <Button ref={menuButton} variant="ghost" size="sm" data-size="sm" className={common.iconAction} aria-label={`Actions for ${name}`} data-state={asking ? "open" : undefined}>
+              <Ellipsis strokeWidth={1.75} aria-hidden="true" />
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {actions.map(action => (

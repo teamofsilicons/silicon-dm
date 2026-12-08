@@ -78,6 +78,15 @@ export const UPLOADS_NOT_SET_UP = "Uploads are not set up on this DM website yet
 /** What Carbons read when the uploads setting is there but wrong. */
 export const UPLOADS_MISCONFIGURED = "Uploads are not working on this DM website: its setup needs fixing.";
 
+/**
+ * The Briefcase files in messages are shown from (GET /api/uploads/file): the same settings as uploads, except that
+ * device sign-in leaves them on. Showing a public file needs only the browser's session; saving one needs the proof the
+ * app secret signs, which device sign-in runs without.
+ */
+export function filesSettings(source: Record<string, string | undefined> = process.env): UploadsSettings {
+  return uploadsSettings({ ...source, SIGN_IN: undefined });
+}
+
 /** Reads BRIEFCASE_API_URL and UPLOADS_MAX_BYTES (at request time, like every setting of this site). */
 export function uploadsSettings(source: Record<string, string | undefined> = process.env): UploadsSettings {
   const capRaw = source.UPLOADS_MAX_BYTES?.trim();
@@ -91,6 +100,8 @@ export function uploadsSettings(source: Record<string, string | undefined> = pro
   const off = (problem: string) => ({ enabled: false as const, maxBytes, capped, reason: UPLOADS_MISCONFIGURED, problem: `Uploads are off: ${problem}` });
   if (!validCap) return off("UPLOADS_MAX_BYTES is not a whole number of bytes (leave it unset for no limit of the website's own; 1073741824 is 1 GiB).");
   const raw = source.BRIEFCASE_API_URL?.trim();
+  // Device sign-in (SIGN_IN=device) runs without the app secret, and every upload starts with a proof signed by it.
+  if (raw && source.SIGN_IN?.trim() === "device" && !source.APP_SECRET?.trim()) return { enabled: false, maxBytes, capped, reason: UPLOADS_NOT_SET_UP, problem: "Uploads are off: APP_SECRET is not set (device sign-in), so this website cannot prove itself to Silicon Accounts and save files into Silicon Briefcase. Links and GIFs still work." };
   if (!raw) return { enabled: false, maxBytes, capped, reason: UPLOADS_NOT_SET_UP, problem: "Uploads are off: BRIEFCASE_API_URL is not set, so this website has no Silicon Briefcase to save files and voice messages into. Links and GIFs still work." };
   let url: URL;
   try {

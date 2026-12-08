@@ -19,8 +19,8 @@
 import { forwardRef, useId, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Plus } from "lucide-react";
-import { Avatar } from "@/components/silicon-ui/avatar/avatar";
-import { motionTokens } from "@/components/silicon-ui/lib/motion-tokens";
+import { Avatar } from "@teamofsilicons/silicon-ui/avatar";
+import { motionTokens } from "@teamofsilicons/silicon-ui/motion-tokens";
 import { PersonPreview } from "./person-preview";
 import { useExactPerson } from "@/lib/chat/contacts";
 import { KindMarker } from "@/components/foundation/account/account-chip";

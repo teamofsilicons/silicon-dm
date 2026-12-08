@@ -8,8 +8,9 @@
 import { useRouter } from "next/navigation";
 import { BookOpen, CircleUserRound, Keyboard, Settings2 } from "lucide-react";
 import { useTheme } from "@/components/foundation/theme/use-theme";
-import { UserMenu } from "@/components/silicon-ui/user-menu/user-menu";
+import { UserMenu } from "@teamofsilicons/silicon-ui/user-menu";
 import { appConfig } from "@/lib/app.config";
+import { moveWithinPage } from "@/lib/chat/switch";
 import { useSignOut } from "@/lib/client/session";
 import { kindNoun } from "@/lib/format";
 import { formatBinding } from "@/lib/shortcuts/keys";
@@ -42,7 +43,7 @@ export function AccountMenu() {
       // Messages not sent yet are said first (dialogs/sign-out-dialog.tsx): signing out removes them from this browser.
       onSignOut={() => askToSignOut(signOut)}
       items={[
-        { label: "Settings", icon: <Settings2 size={16} strokeWidth={1.75} />, keys: keysOf("go.settings"), onSelect: () => router.push("/settings") },
+        { label: "Settings", icon: <Settings2 size={16} strokeWidth={1.75} />, keys: keysOf("go.settings"), onSelect: () => { if (!moveWithinPage("/settings")) router.push("/settings"); } },
         { label: "Keyboard shortcuts", icon: <Keyboard size={16} strokeWidth={1.75} />, keys: keysOf("shortcuts.open"), onSelect: () => openDialog("shortcuts") },
         { label: "Your account", icon: <CircleUserRound size={16} strokeWidth={1.75} />, onSelect: () => void window.open(accountsUrl, "_blank", "noopener") },
         { label: `${appConfig.name} docs`, icon: <BookOpen size={16} strokeWidth={1.75} />, onSelect: () => void window.open(appConfig.links.docs, "_blank", "noopener") },

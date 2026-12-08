@@ -28,7 +28,7 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd { margin: 0; }
-h1, h2, h3, h4, h5, h6 { font-weight: 500; text-wrap: balance; }
+h1, h2, h3, h4, h5, h6 { font-weight: var(--weight-medium); text-wrap: balance; }
 p { text-wrap: pretty; }
 ul[role="list"], ol[role="list"] { margin: 0; padding: 0; list-style: none; }
 img, picture, svg, video, canvas { display: block; max-width: 100%; }
@@ -42,9 +42,9 @@ a:not([data-variant]):hover { color: var(--accent-strong); }
    component's own focus rule for its links still wins. */
 :where(a:not([data-variant], [data-sq])):focus-visible {
   outline: none;
-  /* Silicon UI's keyboard ring (components/silicon-ui/foundation.css) wins over `outline: none`; this turns it off. */
+  /* Silicon UI's keyboard ring (its styles.css) wins over `outline: none`; this turns it off. */
   --focus-outline: transparent;
-  border-radius: 4px;
+  border-radius: var(--radius-detail);
   background: color-mix(in oklab, var(--accent) 12%, transparent);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 12%, transparent);
   color: var(--accent-strong);
@@ -53,7 +53,7 @@ a:not([data-variant]):hover { color: var(--accent-strong); }
   text-decoration-thickness: 2px;
 }
 code, kbd, samp, pre { font-family: var(--font-mono); font-size: .92em; letter-spacing: 0; }
-strong, b { font-weight: 500; }
+strong, b { font-weight: var(--weight-medium); }
 hr { height: 1px; margin: 0; border: 0; background: var(--border); }
 
 ::selection { background: var(--foreground); color: var(--background); }
@@ -92,9 +92,9 @@ hr { height: 1px; margin: 0; border: 0; background: var(--border); }
   --sq-r: var(--radius-control);
   --sq-fill: var(--foreground);
   position: fixed;
-  top: 12px;
-  left: 12px;
-  z-index: 200;
+  top: var(--space-group);
+  left: var(--space-group);
+  z-index: var(--layer-tooltip);
   padding: var(--space-2) var(--space-4);
   background: var(--sq-fill);
   color: var(--background);
@@ -121,7 +121,7 @@ pre[aria-label="Selectable source code"]:focus-visible { box-shadow: var(--focus
 /* Each still layer needs a name of its own (two elements with one name abort the transition). */
 [data-vt="sidebar"] { view-transition-name: kit-sidebar; }
 [data-vt="topbar"] { view-transition-name: kit-topbar; }
-::view-transition-group(kit-sidebar), ::view-transition-group(kit-topbar) { z-index: 100; animation: none; }
+::view-transition-group(kit-sidebar), ::view-transition-group(kit-topbar) { z-index: var(--layer-sticky); animation: none; }
 ::view-transition-old(kit-sidebar), ::view-transition-old(kit-topbar) { display: none; }
 ::view-transition-new(kit-sidebar), ::view-transition-new(kit-topbar) { animation: none; }
 
@@ -144,3 +144,11 @@ pre[aria-label="Selectable source code"]:focus-visible { box-shadow: var(--focus
 
 /* What only a browser without script needs; hidden once the boot script marks <html data-js>. */
 :root[data-js] [data-nojs-only] { display: none !important; }
+
+/*
+ * TEMPORARY, to try it here first: RadioCards' chosen-card ring as proposed in teamofsilicons/silicon-ui#73, 40% of
+ * --control-on in --border-strong instead of --control-on itself (the near-black line round a whole card outweighed the
+ * list; the filled circle and the card's fill already say which is chosen). Delete this rule when DM takes the Silicon UI
+ * release with #73. It reaches into the kit's module class (radio-cards-module__…__ring), which is why it must not stay.
+ */
+[role="radiogroup"][data-layout] > [class*="radio-cards-module"][class*="__ring"] { border-color: color-mix(in oklab, var(--control-on) 40%, var(--border-strong)); }

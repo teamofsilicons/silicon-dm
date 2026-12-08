@@ -6,10 +6,10 @@
  * browser's other tabs: lib/chat/news.ts), and once the conversation is on screen its message field has focus, so the
  * next key is the first word.
  */
-import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { conversationHref, decodeAddress } from "@/lib/chat/address";
+import { useGoToConversation } from "@/lib/chat/switch";
 import { createConversation } from "@/lib/chat/api";
 import { chatKeys } from "@/lib/chat/keys";
 import { announceConversationsChanged } from "@/lib/chat/news";
@@ -35,7 +35,7 @@ export function focusComposerWhenOpen(href: string): void {
 
 /** Puts a conversation the service just returned into the cache and opens it. */
 export function useOpenConversation(): (conversation: ConversationSummary) => void {
-  const router = useRouter();
+  const go = useGoToConversation();
   const queryClient = useQueryClient();
   const { me } = useChat();
   const account = me.account.uuid ?? me.account.id;
@@ -44,9 +44,9 @@ export function useOpenConversation(): (conversation: ConversationSummary) => vo
     void queryClient.invalidateQueries({ queryKey: chatKeys.conversations(null) });
     announceConversationsChanged(account);
     const href = conversationHref(conversation.id);
-    router.push(href);
+    go(href);
     focusComposerWhenOpen(href);
-  }, [queryClient, router, account]);
+  }, [queryClient, go, account]);
 }
 
 /** Starts (or finds) the conversation with these accounts and opens it; throws the service's error. */

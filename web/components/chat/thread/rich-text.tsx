@@ -11,7 +11,7 @@
 import { isValidElement, memo, useEffect, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { CopyButton } from "@/components/silicon-ui/copy-button/copy-button";
+import { CopyButton } from "@teamofsilicons/silicon-ui/copy-button";
 import type { Block } from "@/lib/chat/markdown";
 import { cutAtWord } from "./thread-model";
 import styles from "./thread.module.css";

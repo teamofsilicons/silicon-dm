@@ -1,0 +1,137 @@
+{
+  "app/global-error.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/composer/composer.tsx": {
+    "no-restricted-syntax": {
+      "count": 7
+    }
+  },
+  "components/chat/composer/gif-picker.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/composer/link-bar.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "components/chat/composer/tray-view.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "components/chat/contacts/address-book.tsx": {
+    "no-restricted-syntax": {
+      "count": 9
+    }
+  },
+  "components/chat/details/group-details.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/dialogs/account-picker.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/dialogs/invite-to-chat-dialog.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/dialogs/recipient-field.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/keyboard/cheatsheet.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/sidebar/conversations-pane.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/sidebar/new-menu.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "components/chat/sidebar/viewing-as.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/thread/account-card.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/thread/attachments.tsx": {
+    "no-restricted-syntax": {
+      "count": 6
+    }
+  },
+  "components/chat/thread/message-content.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "components/chat/thread/message-list.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/thread/message-row.tsx": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "components/chat/thread/rich-text.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/voice/composer-voice.tsx": {
+    "no-restricted-syntax": {
+      "count": 6
+    }
+  },
+  "components/chat/voice/listen-mode-toggle.tsx": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "components/chat/voice/player-ui.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/voice/voice-parts.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/chat/voice/voice-picker.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/foundation/account/account-chip.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "components/foundation/account/share-with-accounts.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}

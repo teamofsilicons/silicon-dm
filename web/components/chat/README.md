@@ -15,12 +15,24 @@ first (the Writings look with light, dark and system appearance).
 | `/invite/<id>` | Accepts an account-bound chat invitation and opens its conversation, preserving the address through sign-in and signup | `app/(workspace)/invite/[id]/page.tsx` → `dialogs/chat-invitation.tsx` |
 | `?for=si:x` | A custodian's read-only view of a Silicon's conversations (list and threads) | `shell/chat-context.tsx` (`view`, `perspective`, `readOnly`) |
 | `/c?new=1`, `/c?new=group` | Opens New conversation / New group | `shell/chat-app.tsx` (`DialogFromAddress`) |
-| `/settings#<section>` | Settings: `voice`, `listening`, `sending`, `keyboard`, `notifications`, `account`, `report`; `?silicon=si:x` puts that Silicon first in `#voice`. An address naming no section (`#reach`, which 0.17.0 and older linked to) opens at the top | `settings/settings-page.tsx` |
+| `/settings#<section>` | Settings: `voice` (`#listening` opens it too), `list`, `sending`, `direct-messages`, `keyboard`, `notifications`, `account`, `report`; `?silicon=si:x` puts that Silicon first in `#voice`. One section shows at a time, picked by the side nav (a line of names on narrow screens); an address naming no section (`#reach`, which 0.17.0 and older linked to) opens the first | `settings/settings-page.tsx` |
 | `/conversations…`, `/groups…` | Older addresses: redirect to the above | `app/conversations/**`, `app/groups/**` |
 
 The workspace layout (`app/(workspace)/layout.tsx`) checks the session on the server, reads `/api/v1/me`, the first
 page of conversations and the invitations so the list paints with the page (and nothing moves when they arrive), and
 mounts `<ChatApp>` once; it stays mounted while you move between conversations and the settings.
+
+**Switching conversations never waits on a server.** From one conversation to another in the same view, the address
+changes in place (`lib/chat/switch.ts`: `switchInPlace`, `useGoToConversation`, used by the rows, ⌥↑/⌥↓, the palette
+and New conversation), and the page reads its address from the URL (`addressFromPath`), not from the route. A router
+navigation there cost a round trip to this server before anything changed, and on every other switch Next rendered
+the workspace layout again (the link writes `:` readable, the route's parameter comes back as `%3A`, so the router
+saw a different page and refetched from the top: three calls to the DM service). The messages are there too: a row
+fetches its newest page when the pointer rests on it, the keyboard reaches it or it is pressed, and the list fetches
+the first eight conversations and the open one's neighbours ahead, two at a time while the page is idle
+(`hooks.ts` `prefetchMessages`, `useWarmConversations`). Messages stay in memory for half an hour once nothing shows
+them, kept current by the sync loop. With 300 ms to the service, a switch went from 0.6–0.9 s (first visit) and up
+to 0.4 s (going back) to under 0.1 s.
 
 ## The frame
 
@@ -283,8 +295,8 @@ a Carbon reads, in their words),
 `peaks.ts`, `wav.ts`, `lru.ts`. Components: `voice-parts.tsx` (`VoiceNote`, `SpeechMessage`, and re-exports),
 `player-ui.tsx`, `listen-mode-toggle.tsx` (`silicons`: Listen mode only where a Silicon takes part), `composer-voice.tsx`
 (the microphone and its recording bar, which shows the field's words: they go with the voice note as its caption),
-`voice-picker.tsx` (radio cards with ▶ samples, in a popover, or a bottom sheet under 768 px; `AccountVoiceRow`), `settings-parts.tsx` (Settings → Voice and
-Listening). `data-voice-ui` marks every voice surface. What the recorder, Listen mode and the player say goes through
+`voice-picker.tsx` (radio cards with ▶ samples, in a popover, or a bottom sheet under 768 px; `AccountVoiceRow`), `settings-parts.tsx` (Settings → Voice &
+listening: the listening rows, then one `AccountVoiceRow` per account with `person`, the account leading). `data-voice-ui` marks every voice surface. What the recorder, Listen mode and the player say goes through
 live regions that are always on the page (inserted with their words, a region is not read out).
 
 ### Details, dialogs, settings (`details/**`, `dialogs/**`, `settings/**`)
@@ -308,14 +320,13 @@ they name is in `docs/reference/cli.md`, which a CLI test keeps equal to the rea
 the website is `docs/start/website.md` (`dm docs website`): when a visible name or place changes, change it there and
 run `python3 scripts/sync-cli-docs.py` from the repository root.
 
-### Silicon UI (`components/silicon-ui/**`)
-Vendored from https://ui.teamofsilicons.com/r/<name>.json, each file's sha256 in `silicon-ui-registry.json`
-(`tests/kit-manifest.test.ts` checks every one). Compose the kit's parts rather than editing them; when a file must
-change, keep the edit small, record its new hash and a `local_edit` saying what and why (today: command-palette's
-ranking `filter`, draw-order rows and highlighted best match; dialog's focus brought into view; tooltip opening on
-keyboard focus only; user-menu's name and sheet; shortcut-recorder's "Esc" and its name while recording; json-viewer's
-tree item names and stable layout group; segmented-control's stable layout group; dropdown-menu's hints hidden on touch;
-hold-to-confirm's painted fill text; inline-edit's room for its actions; shortcut-recorder's one focus indicator).
+### Silicon UI (`@teamofsilicons/silicon-ui`)
+The npm package, pinned to one version in `package.json` (`tests/silicon-ui.test.ts` keeps it exact and keeps a
+vendored copy from coming back). Import each component from `@teamofsilicons/silicon-ui/<name>`; never copy, patch or
+restyle one (Silicon UI's rules; `pnpm lint` runs its guardrails and `silicon-ui-check`). The one temporary copy is the
+⌘K palette, `components/foundation/shell/command-palette/` (0.9.0 lacks `filter`, `onQueryChange` and `emptyLabel`).
+Until 2026-12-04 DM vendored the kit with local edits; `web/redesign/decisions.md` lists the ones 0.9.0 does not have
+yet and how they come back.
 Keyboard focus is one indicator that changes the control by at least 3:1 (`DESIGN.md`, Focus and accessibility): an
 accent edge inside the control (`box-shadow: var(--focus-edge)`, `--focus-edge-on-fill` on a filled one), a bordered
 control's own edge in accent, a field's ink edge, an underline, or Silicon UI's ring. Silicon UI draws its ring with

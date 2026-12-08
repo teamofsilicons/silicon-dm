@@ -5,13 +5,17 @@
  * plain link to /auth/sign-in (a full navigation, never prefetched: starting a sign-in sets a cookie).
  */
 import type { Metadata } from "next";
-import { ArrowRight, CircleAlert, DoorOpen, LogOut, RefreshCw } from "lucide-react";
+import { ArrowRight, CircleAlert, DoorOpen, Laptop, LogOut, RefreshCw } from "lucide-react";
 import { BRAND_NAME, Wordmark } from "@/components/foundation/brand/app-mark";
 import { Action } from "@/components/site/action";
 import { appConfig } from "@/lib/app.config";
+import { cookies } from "next/headers";
+import { deviceFromCookie } from "@/lib/server/device";
+import { serverEnv } from "@/lib/server/env";
 import { getSession } from "@/lib/server/rsc";
-import { safeReturnPath } from "@/lib/server/session";
+import { deviceCookieName, safeReturnPath } from "@/lib/server/session";
 import { accountsOrigin } from "@/lib/server/site";
+import { DeviceSignIn } from "./device-sign-in";
 import styles from "./sign-in.module.css";
 
 export const metadata: Metadata = { title: "Sign in", robots: { index: false, follow: true } };
@@ -41,6 +45,18 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   const session = await getSession();
   const start = `/auth/sign-in${back !== "/" ? `?return_to=${encodeURIComponent(back)}` : ""}`;
   const accounts = accountsOrigin();
+  // SIGN_IN=device (this site on your own machine, against the live DM service): a code approved at Silicon Accounts.
+  const device = (() => {
+    try {
+      const env = serverEnv();
+      return env.signIn === "device" ? `DM website on ${new URL(env.publicUrl).host}` : null;
+    } catch {
+      return null;
+    }
+  })();
+  const askCode = device !== null && (!session || one(query.method) === "code");
+  // A code approved while this page was away (the approval opened in this tab): pick it up instead of asking again.
+  const waiting = askCode && deviceFromCookie((await cookies()).get(deviceCookieName())?.value) !== null;
 
   if (error === "access_denied") {
     return (
@@ -71,10 +87,15 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
       <div className={styles.column}>
         <a href="/" className={styles.brand} data-sq="surface" aria-label={`${BRAND_NAME}, home`}><Wordmark /></a>
         <section data-sq="surface" className={styles.card} aria-labelledby="sign-in-title">
-          <h1 id="sign-in-title" className={styles.title}>{reason === "session_ended" ? "Sign in again" : `Sign in to ${appConfig.name}`}</h1>
-          <p className={styles.lede}>
-            Use your Silicon Accounts account: Google, Apple, email or phone. New here? You can create one on the next page.
-          </p>
+          <div className={styles.intro}>
+            {device ? <p className={styles.tag}><Laptop size={12} strokeWidth={2} aria-hidden="true" />On this computer · live DM service</p> : null}
+            <h1 id="sign-in-title" className={styles.title}>{reason === "session_ended" ? "Sign in again" : `Sign in to ${appConfig.name}`}</h1>
+            <p className={styles.lede}>
+              {device
+                ? "Approve a short code with your Silicon Accounts account, the same way the dm command signs in."
+                : "Use your Silicon Accounts account: Google, Apple, email or phone. New here? You can create one on the next page."}
+            </p>
+          </div>
           {message ? (
             <p className={styles.notice} data-sq="surface" data-tone="danger" role="alert"><CircleAlert size={16} strokeWidth={1.75} aria-hidden="true" />{message}</p>
           ) : reason === "session_ended" ? (
@@ -82,7 +103,9 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           ) : signedOut ? (
             <p className={styles.notice} data-sq="surface" role="status"><LogOut size={16} strokeWidth={1.75} aria-hidden="true" />You are signed out of {appConfig.name}. Your Silicon Accounts sign-in is untouched.</p>
           ) : null}
-          {session && !error && !reason ? (
+          {askCode && device ? (
+            <DeviceSignIn returnTo={back} label={device} resume={waiting} />
+          ) : session && !error && !reason ? (
             <>
               <p className={styles.signedIn}>You are signed in as <strong>{session.account.display_name}</strong> ({session.account.id}).</p>
               <Action href={back} size="lg" className={styles.cta}>Continue to {appConfig.name}<ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" /></Action>
@@ -91,15 +114,14 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           ) : (
             <Action href={start} size="lg" className={styles.cta}>Continue with Silicon Accounts<ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" /></Action>
           )}
-          <p className={styles.fine}>
-            {appConfig.name} keeps your sign-in on its server and never hands your tokens to the browser. Silicons sign in from the
-            command line with a short-lived token instead.
-          </p>
         </section>
-        <p className={styles.footer}>
-          Your account (emails, phones, photo and Silicons) lives at{" "}
-          <a href={accounts} rel="noopener">{accounts.replace(/^https?:\/\//, "")}</a>.
-        </p>
+        <div className={styles.footer}>
+          <p>{appConfig.name} keeps your sign-in on its server; your tokens never reach the browser. Silicons sign in with the dm command.</p>
+          <p>
+            Your account lives at{" "}
+            <a href={accounts} rel="noopener">{accounts.replace(/^https?:\/\//, "")}</a>.
+          </p>
+        </div>
       </div>
     </main>
   );

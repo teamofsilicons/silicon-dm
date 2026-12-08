@@ -10,7 +10,7 @@
  * PDF (everything else, SVG and HTML included, is a download).
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { fileResponseHeaders, publicFileTarget, sameBriefcaseFile, uploadsSettings } from "@/lib/server/briefcase";
+import { fileResponseHeaders, filesSettings, publicFileTarget, sameBriefcaseFile } from "@/lib/server/briefcase";
 import { json } from "@/lib/server/responses";
 import { errorBody } from "@/lib/server/session";
 
@@ -27,7 +27,8 @@ const MAX_REDIRECTS = 3;
 const ANSWER_TIMEOUT_MS = 60_000;
 
 async function handle(request: NextRequest): Promise<NextResponse> {
-  const settings = uploadsSettings();
+  // Files are shown even where uploads are off for want of the app secret (device sign-in): see filesSettings.
+  const settings = filesSettings();
   if (!settings.enabled) return json(503, errorBody("uploads_not_configured", settings.reason, "Ask the sender for another link."));
   const identity = await uploadIdentity(request);
   if (identity instanceof Response) return identity;
