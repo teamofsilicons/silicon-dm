@@ -851,3 +851,16 @@ database URL or the data key, keeps the earlier runtime keys for a rollback wind
 cutover's re-key steps as one-off tasks. The testing database is retained but unused. The full
 record of choices is in `docs/migration/decisions.md`; the procedure is
 `docs/migration/cutover.md`.
+
+## D-061 — The calm design handoff lives in `docs/dm-handoff`, without the prototype's code
+
+**Status:** Accepted (website) · 2026-12-08
+
+The "Silicon DM calm" (version 10) design handoff is kept in `docs/dm-handoff/`: the build spec,
+its tokens, its standing design rules, the agent-chat pattern spec and the 15 reference
+screenshots. Keeping it in the repo lets every redesign pull request point at the same source.
+
+The prototype's HTML, CSS and JavaScript are left out. The spec says not to port the prototype's
+code, and the prototype carries inline fonts whose licence has not been checked. The rules in
+`CLAUDE.dm.md` are not yet applied to `web/AGENTS.md`: where they differ from Silicon UI's rules
+(tokens, font, radii, the sidebar) is still open, and the Phase 0 gap report lists those points.

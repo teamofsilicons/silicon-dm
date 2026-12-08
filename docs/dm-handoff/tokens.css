@@ -1,0 +1,124 @@
+/* Silicon DM design tokens, from the latest prototype ("Silicon DM calm", version 10).
+   Map these onto the codebase's theme system if it has one; keep the names if it doesn't. */
+
+:root {
+  /* surfaces */
+  --canvas: #F2F1EE;        /* app background behind the cards */
+  --surface: #FFFFFF;       /* cards: centre, panel, popovers, message box */
+  --surface-2: #F7F6F3;     /* your message bubble, tiles, file viewer ground */
+  --surface-3: #EFEDE8;
+  --hover: #ECEAE5;
+  --press: #E6E3DD;
+  --line: #ECEAE6;          /* borders, dividers */
+  --line-2: #DFDDD7;        /* button and input borders */
+
+  /* text */
+  --ink: #1B1B19;
+  --ink-2: #44433E;
+  --muted: #6F6D66;
+  --faint: #9C9991;
+
+  /* meaning: only these two carry meaning in the thread */
+  --need: #B25A10;          /* orange: needs you */
+  --need-soft: #FFF5EA;
+  --need-line: #F5DFC6;
+  --si: #7457F2;            /* purple: a Silicon working now, looking in */
+  --si-soft: #F3F0FF;
+  --si-line: #E2DBFF;
+  --si-ink: #5A3FD6;        /* purple text */
+
+  /* used outside the thread only */
+  --accent: #3460F0;        /* editing your own message */
+  --accent-soft: #EEF2FE;
+  --good: #1A8A5A;
+  --good-soft: #EAF6EF;
+  --danger: #C93A2A;
+  --danger-soft: #FDEEEC;
+  --danger-line: #F3CFCA;
+  --mark: rgba(245, 192, 74, .42);   /* "what changed" highlight in the file viewer */
+  --change-bar: #E3B341;             /* thin bar under a changed slide thumbnail */
+  --scrim: rgba(24, 22, 18, .22);
+
+  /* elevation */
+  --shadow-card: 0 1px 2px rgba(24, 22, 18, .04);
+  --shadow-pop: 0 18px 40px -12px rgba(24, 22, 18, .22), 0 3px 10px rgba(24, 22, 18, .06);
+
+  /* type */
+  --font: "BDO Grotesk", "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --fs-xs: 11.5px;     /* times, counts, version chips */
+  --fs-sm: 12.5px;     /* meta, captions, section labels, small buttons */
+  --fs-ui: 13.5px;     /* interface text, names, card titles, comments */
+  --fs-read: 15px;     /* messages and the message box; line-height 1.6 (box 1.5) */
+  --fs-title: 20px;    /* panel titles (task title 19px) */
+  --fw-regular: 400;
+  --fw-medium: 500;
+
+  /* radii */
+  --r-card: 18px;      /* centre, panel, message box */
+  --r-pop: 14px;
+  --r-row: 13px;       /* sidebar rows */
+  --r-object: 12px;    /* thread objects, work block, receipts */
+  --r-btn: 10px;
+  --r-btn-sm: 9px;
+  --r-bubble: 18px;    /* your message bubble */
+  --r-silicon: 30%;    /* Silicon avatar; Carbon avatar is a circle */
+
+  /* layout */
+  --w-sidebar: 272px;
+  --w-panel: 352px;                 /* includes the 8px gap */
+  --w-panel-file: min(660px, 45vw);
+  --w-thread: 744px;
+  --w-composer: 696px;
+  --h-header: 64px;
+  --h-row: 56px;
+  --h-btn: 34px;
+  --h-btn-sm: 30px;
+  --h-live: 42px;
+
+  /* motion */
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --ease-io: cubic-bezier(.65, 0, .35, 1);
+  --spring: cubic-bezier(.34, 1.35, .64, 1);
+  --t-pop: .18s;
+  --t-rise: .34s;
+  --t-panel: .34s;
+  --t-fold: .45s;      /* folds: grid-template-rows 0fr -> 1fr */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --canvas: #0F0F0E; --surface: #191917; --surface-2: #1F1F1D; --surface-3: #262624; --hover: #222220; --press: #2C2C29;
+    --line: #2A2927; --line-2: #383733;
+    --ink: #F1F0EC; --ink-2: #D0CEC7; --muted: #A09D95; --faint: #7A7770;
+    --accent: #7D9BFF; --accent-soft: #1D2440;
+    --si: #A48FFF; --si-soft: #221D38; --si-line: #3A3160; --si-ink: #C7BAFF;
+    --need: #F0A35E; --need-soft: #2B2016; --need-line: #4A3520;
+    --good: #53C98F; --good-soft: #15281E;
+    --danger: #FF7B6A; --danger-soft: #321A17; --danger-line: #5A2A24;
+    --mark: rgba(240, 163, 94, .32); --change-bar: #B98A2B;
+    --scrim: rgba(0, 0, 0, .5);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, .3);
+    --shadow-pop: 0 18px 44px -10px rgba(0, 0, 0, .6), 0 3px 10px rgba(0, 0, 0, .4);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --canvas: #0F0F0E; --surface: #191917; --surface-2: #1F1F1D; --surface-3: #262624; --hover: #222220; --press: #2C2C29;
+  --line: #2A2927; --line-2: #383733;
+  --ink: #F1F0EC; --ink-2: #D0CEC7; --muted: #A09D95; --faint: #7A7770;
+  --accent: #7D9BFF; --accent-soft: #1D2440;
+  --si: #A48FFF; --si-soft: #221D38; --si-line: #3A3160; --si-ink: #C7BAFF;
+  --need: #F0A35E; --need-soft: #2B2016; --need-line: #4A3520;
+  --good: #53C98F; --good-soft: #15281E;
+  --danger: #FF7B6A; --danger-soft: #321A17; --danger-line: #5A2A24;
+  --mark: rgba(240, 163, 94, .32); --change-bar: #B98A2B;
+  --scrim: rgba(0, 0, 0, .5);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow-pop: 0 18px 44px -10px rgba(0, 0, 0, .6), 0 3px 10px rgba(0, 0, 0, .4);
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-pop: 0s; --t-rise: 0s; --t-panel: 0s; --t-fold: 0s; }
+}
