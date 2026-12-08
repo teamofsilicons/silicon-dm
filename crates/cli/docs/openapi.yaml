@@ -1465,7 +1465,7 @@ components:
         size: {type: integer, minimum: 0}
         width: {type: integer, minimum: 1, description: 'Pixel width; present with height for images, video and GIFs whose size is known.'}
         height: {type: integer, minimum: 1, description: 'Pixel height; present with width.'}
-        duration_milliseconds: {type: integer, minimum: 1, description: Playback length of video, audio and voice when known.}
+        duration_milliseconds: {type: integer, minimum: 1, description: 'Playback length of video, audio and voice when known.'}
         provider_id: {type: string, description: The GIF's provider id.}
         preview_url: {type: string, format: uri, description: A smaller GIF rendition.}
         title: {type: string, description: The GIF's title.}
