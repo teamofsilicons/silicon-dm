@@ -3,7 +3,7 @@
 DM's website is one chat app: the conversation list, a conversation, the details panel, the settings. This file is the
 map: how it is put together, how data flows, where each feature lives and where the next part plugs in, and how to test
 it. The product contract is `understanding/UNDERSTANDING.md` (never edit it). Read `web/AGENTS.md` and `web/DESIGN.md`
-first (the Writings look, light only).
+first (the Writings look with light, dark and system appearance).
 
 ## Routes
 
@@ -180,6 +180,12 @@ tooltip), `refocusIfLost` (where the keyboard goes when a question asked in plac
 focus fell to the page or stayed in the row).
 
 ### Thread (`thread/**`)
+
+`lib/chat/media.ts` distinguishes shared web pages from files in the service's attachment list. Pages show as
+clickable addresses, with a sender-provided title when present, and no download action. File MIME types, recognized
+file extensions, file sizes and Briefcase upload paths keep file/media rendering. Old messages and pending sends
+use the same classification; plain URLs in the text keep the markdown renderer's inline links.
+
 | File | What |
 | --- | --- |
 | `conversation-view.tsx` | Owns the conversation, its messages and the outbox; opens at the first unread. Provides `ThreadActions` (stable for the visit) and `ThreadPeople`. The offline banner, the load-failure state, the custodian view's note (it says whose messages may be deleted there). |
@@ -196,7 +202,7 @@ Rows carry `data-message-row`, `data-message-code`, `data-conversation`, `data-s
 named with its sender and time: the shortcuts, receipts, tests and agents rely on them.
 
 ### Composer and uploads (`composer/**`, `lib/upload/**`, `app/api/uploads/**`, `lib/server/briefcase.ts`)
-`composer.tsx`: the field (1–10 lines, "Message <name>"), Enter / ⇧Enter / ⌘Enter, reply and edit bars, ↑ edits, ⌘↑
+`composer.tsx`: the field (1–10 lines, "Message <name>"), Enter / ⇧Enter / ⌘Enter, reply and edit bars, ↑ edits, ⇧⌘.
 selects, the Esc chain, drafts (asked for only when the list says there is one: `draftHint`, `lib/chat/drafts.ts`), the
 outbox, typing activity. The tray (`tray.ts` pure, `tray-store.ts` one tray per
 account and conversation outside React, so uploads and a waiting send survive a change of conversation; `send-latch.ts`
@@ -372,3 +378,22 @@ over a control's own edge), `public`, `session`, `refresh`.
   the stand-ins' shared `/_faults`.
 - **Looking at it.** `node ../scripts/chat-stack/identities.mjs cookie ada` gives a website session cookie for any
   127.0.0.1 port; screenshots go to the ignored `screens/`.
+
+
+### Ting receiver sessions
+
+`lib/chat/ting-session.ts` owns the tab's cookie-authenticated Ting 0.4 connection,
+its ephemeral ID, identity checks and reconnection. `ChatRuntime` closes it on
+account change or unmount. `ting-status.ts` supplies Settings → Notifications.
+Only the configured `TING_BROWSER_ORIGIN` is permitted by CSP. Direct events
+wake `sync.ts` through `wakeFromTing`; that reader retains its cursor, ordered
+hydration and long poll for conversation events and recovery. A Ting event
+never directly changes message content or writes a read receipt.
+
+
+The browser receiver check uses the local Accounts/DM stack and a page-owned
+Ting socket: `E2E_TING=1 API_PORT=4747 E2E_PORT=4719 E2E_DIST_DIR=.next-e2e-ting-live pnpm exec playwright test --project=e2e e2e/ting-session.spec.ts`.
+The discovery adapter on 4747 only enables Ting in the test's `/me` response;
+4748 is intercepted inside that browser. This is protocol coverage, not a live
+Ting deployment claim. Every browser run has a private persistent refresh store
+under `web/.dev/`, so production-mode test servers can complete real sign-ins.

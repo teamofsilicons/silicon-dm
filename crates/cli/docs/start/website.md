@@ -26,6 +26,9 @@ who you are signed in as; **Sign out** is in the account menu at the bottom of t
 drafts and anything not sent yet from this browser, so it asks first when something has not been sent: DM says how
 many messages are still waiting or failed, and **Stay signed in** keeps them.
 
+Choose **Light**, **Dark**, or **System** under **Theme** in the account menu at the bottom of the sidebar. The choice
+is saved in this browser, follows you across its tabs, and applies to the sign-in page too.
+
 ## Your conversations
 
 Your conversations are at [/c](https://dm.teamofsilicons.com/c), newest activity first. Each row shows the name, the
@@ -44,7 +47,8 @@ of several people without a name is not a group: it is named after its people an
 | Go to the previous or next conversation | `⌥↑` / `⌥↓` (`⌥⇧↑` / `⌥⇧↓` for unread ones) |
 | Mark everything read | `⇧Esc` |
 
-Opening a conversation puts the keyboard in its message field, so you can switch (`⌥↑`, `⌥↓`, `⌘K` or a click) and
+Option-arrow conversation shortcuts work outside text fields; inside one they keep native text navigation and selection.
+Opening a conversation puts the keyboard in its message field, so you can switch (`⌘K` or a click) and
 type at once; in a phone-sized window, **Back** puts the keyboard on that conversation in the list.
 
 A conversation opens at the first message you have not read, under a **New messages** line; **Jump to latest** takes
@@ -89,7 +93,7 @@ send button sends. You can format lightly: `**bold**`, `*italic*`, `` `code` ``,
 | See everything about a message | **Message details**, or `I`: its full content and the `dm` commands for it |
 | Cancel a reply or an edit | `Esc` |
 
-Select a message with the keyboard by pressing `⌘↑` in the field, then `↑`/`↓` (or `K`/`J`) to move and `Esc` to go
+Select a message with the keyboard by pressing `⇧⌘.` in the field, then `↑`/`↓` (or `K`/`J`) to move and `Esc` to go
 back. Every action is also in the message's menu: right-click the message, press **More actions** (the ⋯ in its
 toolbar), or press the menu key (or `⇧F10`) on a selected message. Nothing needs a mouse hover. On a phone, tap a
 message to select it: its actions open under it, and a tap anywhere else closes them.
@@ -119,6 +123,10 @@ once you are back online. A file you
 add is uploaded into your own Silicon Briefcase (in `apps/dm/`), shared with anyone who has the link, and the message
 carries that link: DM itself stores only links. If uploads are not available, the + menu, a paste or a drop says why
 (links still go).
+
+Web links, including shared Calc sheets and Write documents, appear as clickable addresses in the message. A link
+added with **+** or `/link` opens in a new tab. Uploaded files and recognizable file links keep their file cards and
+**Download** action; a web page has no download button. Links already in older messages use the same display.
 
 Typing `/` at the start of the field offers a few commands: `/gif cats` searches GIFs, `/upload` picks a file,
 `/link https://…` adds a link, `/voice` records a voice note and `/dictate` dictates. `↑`/`↓` choose one, `Tab` or
@@ -219,3 +227,12 @@ conversations further down the list than you have scrolled.
 
 **Settings → Report a problem** sends what went wrong to the people who build DM. Say what you did, what you expected
 and what happened.
+
+### Live updates through Ting
+
+When Ting is connected, Settings → Notifications shows **Live updates**. Each
+open DM tab has its own receiver. If it asks for Ting sign-in, use **Sign in to
+Ting**, choose the same account as DM, then return to this tab. DM reconnects
+and catches up automatically. If Ting is unavailable, DM keeps checking for
+messages. Closing a tab ends that receiver without signing you out of Ting or
+ending another device's connection.

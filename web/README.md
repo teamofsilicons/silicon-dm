@@ -18,7 +18,7 @@ against Silicon Accounts' JWKS, and every write must come from this site's own p
 | `GET`/`HEAD /api/uploads/file?url=` | The only way a browser loads Briefcase's bytes: the configured Briefcase's public files only, inline only for pictures, audio, video and PDF (everything else is a download), always nosniff and a sandbox CSP |
 | `/llms.txt`, `/llms-full.txt`, `/robots.txt`, `/sitemap.xml` | For Silicons and crawlers (`lib/agent/files.ts`) |
 
-Every page gets a fresh CSP nonce (`proxy.ts`): scripts from this site only, `connect-src 'self'`, no framing, and the
+Every page gets a fresh CSP nonce (`proxy.ts`): scripts from this site only, `connect-src 'self'` plus the optional exact Ting receiver origin, no framing, and the
 microphone allowed for this site alone. The website records no telemetry, and tells the DM service so on every call.
 
 ## Run locally
@@ -61,6 +61,12 @@ upload scopes.
 
 ## Verification
 
+The callback saves an encrypted claim before exchanging its single-use code. Concurrent callbacks and retries read
+the saved result from the same durable store as refreshes, including across processes and restarts. HEAD and prefetch
+requests do not exchange codes. If an exchange is interrupted before its result is saved, start a new sign-in;
+replaying an uncertain code could revoke the session Accounts already issued. Replayed callbacks resolve the current
+session state and cannot restore a signed-out session.
+
 ```sh
 pnpm typecheck
 pnpm lint
@@ -91,3 +97,30 @@ host, the settings, stopping, rolling back and the checks after a deployment.
 Register the production `PUBLIC_URL/auth/callback` before switching traffic. Keep one website build and secret per
 deployment. Sign-in redirects, refreshed sessions, writes, uploads and sign-out must be checked on the deployed origin;
 deploying is a deliberate step a Carbon takes (`../docs/operations/deployment.md`), never part of these tests.
+
+## Durable browser sessions
+
+`lib/server/refresh-store.ts` and `refresh-state.ts` hold the current session and a random refresh operation key before
+calling Accounts. A compare-and-set update prevents late responses from overwriting newer tokens or a saved sign-out.
+Existing sealed cookies are adopted atomically. Cookies remain HttpOnly and encrypted; server state is encrypted with
+`SESSION_SECRET`, with a separate purpose for each record. Keep that secret stable across deployments.
+
+Production requires either `REFRESH_STATE_TABLE` plus `REFRESH_STATE_REGION` (DynamoDB, consistent reads and conditional
+writes), or `REFRESH_STATE_PATH` on a durable, private local volume shared by all web processes on one host. Vercel
+requires DynamoDB; `REFRESH_STATE_ROLE_ARN` selects an app-specific Vercel OIDC role with GetItem/PutItem permissions.
+EC2 can use its instance role. Never share a development store with production. Development defaults to
+`.dev/refresh-state.sqlite`; its parent directory and database are private. Configure DynamoDB TTL on `expires`.
+
+Storage failures, transport failures, 5xx and recovery conflicts preserve the session and return a retryable error.
+Recovered absolute access-token expiry is respected, including zero remaining lifetime: the successor is saved before
+rotating again. Only a definitive `invalid_grant` ends the sign-in. Sign-out is saved before the cookie is cleared.
+Tests in `tests/refresh-recovery.test.ts` cover competing refreshes, process restart, lost replies, expired recovery,
+stale cookies, storage failure and sign-out racing a refresh. All replicas must use this protocol before traffic is
+switched; do not roll back to the old token-refresh code once these sessions are in use.
+
+
+Ting 0.4 receivers: set `TING_BROWSER_ORIGIN` to the Ting cookie origin and allow
+this website's `PUBLIC_URL` in Ting. The account UUID is checked before and after
+the socket opens; Settings → Notifications offers Ting sign-in if needed.
+The direct socket wakes the existing DM sync reader and never sends read ACKs.
+See `docs/reference/ting.md` for account-wide delivery, recovery and rollout.
