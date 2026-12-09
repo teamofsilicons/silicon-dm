@@ -18,6 +18,9 @@ GRANT EXECUTE ON FUNCTION dm_private.assert_message_content(uuid) TO :"runtime_r
 GRANT EXECUTE ON FUNCTION dm_private.assert_message_outbox_complete(uuid) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION dm_private.assert_bundle_shape(uuid) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION dm_private.assert_draft_attachment_limit(uuid, dm.actor_kind, text) TO :"runtime_role";
+-- The message_history triggers of 0056 call these on every edit and tombstone.
+GRANT EXECUTE ON FUNCTION dm_private.without_media_metadata(jsonb) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION dm_private.history_media_metadata_only(dm.message_history, dm.message_history) TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA dm TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON dm.direct_preferences, dm.chat_requests TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON dm.chat_invitations TO :"runtime_role";
