@@ -306,7 +306,7 @@ export const AccountPicker = forwardRef<AccountPickerHandle, AccountPickerProps>
             {option.kind === "typed" ? (
               <span className={styles.typedMark} data-sq="surface" aria-hidden="true"><Plus size={14} strokeWidth={2} /></span>
             ) : (
-              <Avatar name={accountName(option.account).replace(/^(c|si):/, "")} src={option.account.pfp_url} size="sm" className={styles.optionAvatar} aria-hidden="true" />
+              <Avatar name={accountName(option.account).replace(/^(c|si):/, "")} src={option.account.pfp_url} size="sm" className={styles.optionAvatar} data-kind={option.account.type} aria-hidden="true" />
             )}
             <span className={styles.optionText}>
               <span className={styles.optionName}>{option.kind === "typed" ? `Add ${option.account.id}` : accountName(option.account)}</span>

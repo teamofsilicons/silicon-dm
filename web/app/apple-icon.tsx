@@ -7,6 +7,7 @@ export const contentType = "image/png";
 
 export default function AppleIcon() {
   return new ImageResponse(
+    // eslint-disable-next-line @next/next/no-img-element -- ImageResponse renders plain elements to a PNG; next/image cannot run here.
     <img src={svgDataUri(markSvg())} width={180} height={180} alt="" />,
     size,
   );

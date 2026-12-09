@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Faces in the chat: an account's profile photo (initials while it loads or when there is none) as a 30 % squircle,
- * with a presence dot when it is known, and a group's mark from its name. Built on Silicon UI's Avatar; the sizes the
- * chat needs (40 px rows, 32 px headers, 28 px bubbles) are set here.
+ * Faces in the chat: an account's profile photo (initials while it loads or when there is none), a circle for a Carbon
+ * and a 30 % squircle for a Silicon (data-kind; the shapes are in styles/tokens.css), with a presence dot when it is
+ * known, and a group's mark from its name, a squircle too. Built on Silicon UI's Avatar; the sizes the chat needs
+ * (40 px rows, 32 px headers, 28 px bubbles) are set here.
  */
 import { Avatar } from "@teamofsilicons/silicon-ui/avatar";
 import { accountName } from "@/lib/chat/address";
@@ -45,7 +46,7 @@ export function AccountAvatar({ account, size = "row", presence, className, deco
 
 /** A group's face: the initials of its name on the beige of the current item. */
 export function GroupAvatar({ name, pictureUrl, size = "row", className, decorative }: FaceProps & { name: string; pictureUrl?: string }) {
-  return <Avatar name={name} src={pictureUrl && isBriefcaseFile(pictureUrl) ? displayUrl(pictureUrl) : undefined} size={BASE[size]} className={[styles.face, styles.groupFace, className].filter(Boolean).join(" ")} data-size={size} aria-hidden={decorative ? true : undefined} />;
+  return <Avatar name={name} src={pictureUrl && isBriefcaseFile(pictureUrl) ? displayUrl(pictureUrl) : undefined} size={BASE[size]} className={[styles.face, styles.groupFace, className].filter(Boolean).join(" ")} data-size={size} data-kind="group" aria-hidden={decorative ? true : undefined} />;
 }
 
 /** The face of a conversation: the group's, or the one other account's. */

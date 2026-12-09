@@ -7,8 +7,10 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-const WEB = new URL("..", import.meta.url).pathname;
+// fileURLToPath, not URL.pathname: on Windows .pathname is "/C:/…", which join() turns into a path that never exists.
+const WEB = fileURLToPath(new URL("..", import.meta.url));
 
 test("Silicon UI is the npm package, pinned exactly, with no vendored copy beside it", () => {
   const pkg = JSON.parse(readFileSync(join(WEB, "package.json"), "utf8")) as { dependencies: Record<string, string> };

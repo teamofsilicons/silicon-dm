@@ -35,7 +35,8 @@ Format: `- <decision>. Why: <reason>. (YYYY-MM-DD)`
 - **Light, Dark and System stay.** lib/theme.ts sets `<html data-theme>`, which is what Silicon UI's dark reads.
   (2026-12-04)
 - **Profile photos stay 30 % squircles** (`--avatar-radius`, `--avatar-corner-shape`). Why: DM's own choice, set
-  through Silicon UI's tokens; open for Anil to change. (2026-12-04)
+  through Silicon UI's tokens; open for Anil to change. (2026-12-04) On Niladri's version, Carbons' photos are circles
+  (below, 2026-12-09).
 - **Squircles are native only.** DM's own `[data-sq]` surfaces draw through `corner-shape` (styles/squircle.css, as the
   store's); the script that painted an SVG fallback (lib/squircle) is gone, so browsers without `corner-shape` get round
   corners, as Silicon UI's own components do there. (2026-12-04)
@@ -53,3 +54,17 @@ Format: `- <decision>. Why: <reason>. (YYYY-MM-DD)`
   name carries initials only when drawn, its sheet without aria-modal (axe), and its keys at full contrast (axe, 1.4.3).
   ("Esc" as Escape's name is in 0.9.0.) The e2e axe checks will likely fail on some of these. The account site met the
   same and sent its patch upstream (Silicon UI 0.5.0, PR #41).
+
+## Niladri's version (branch `explore/calm-compact`)
+- **Start from `compact`, not from `explore/calm`.** Why: since `explore/calm` branched (2026-10-12), main replaced the
+  conversation screens its calm look was built on (components/product and components/calm → components/chat), so a
+  merge would mean rebuilding them anyway (30 files clash with compact, 34 with main). `compact` already has the newer
+  chat (uploads, GIFs, mentions, voice, contacts), this Settings and device sign-in. `explore/calm` (0913566, local
+  only) stays as the reference; each calm choice to carry over is decided on its own and recorded here. (2026-12-09)
+- **A Carbon's photo is a circle; a Silicon's and a group's a 30 % squircle.** Replaces "Profile photos stay 30 %
+  squircles" above. Why: Niladri's calm design (DM-SPEC "Avatars": the shape is the main way to tell Silicons and
+  people apart, with no badge). How: `--avatar-radius` / `--avatar-corner-shape` in styles/tokens.css default to the
+  circle and `[data-kind="silicon"]`, `[data-kind="group"]` set the squircle; every face DM draws says its kind
+  (AccountAvatar, GroupAvatar, AccountChip, the account picker). The circle is the default because the account menu
+  draws the signed-in Carbon in a floating panel outside the page, where no `data-kind` reaches, and only Carbons sign
+  in to the website. Groups keep Anil's squircle: the calm spec does not shape them. (2026-12-09)

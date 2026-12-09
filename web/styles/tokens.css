@@ -45,7 +45,15 @@
   --topbar-height: 64px;
   /* The app's mark is drawn in ink, as every Silicon site draws its own. */
   --app-accent: var(--foreground);
-  /* Profile photos are 30 % squircles (Silicon UI's Avatar, AvatarGroup and UserMenu read these). */
+  /* Profile photos (Silicon UI's Avatar, AvatarGroup and UserMenu read these): a Carbon's is a circle and a Silicon's a
+     30 % squircle, so the shape alone says which is which, with no badge (Niladri's calm design, 2026-12-09). The circle
+     is the default because the account menu draws the signed-in Carbon in a panel outside the page, where no data-kind
+     reaches; every other face says its kind, and the rule below gives Silicons and groups the squircle. */
+  --avatar-radius: var(--radius-full);
+  --avatar-corner-shape: round;
+}
+
+[data-kind="silicon"], [data-kind="group"] {
   --avatar-radius: 30%;
   --avatar-corner-shape: squircle;
 }

@@ -68,8 +68,9 @@ The 4 px scale (`--space-1` 4 … `--space-24` 96 px), nothing in between.
 Silicon UI's components draw their own squircle corners (its `--corner-shape`, from `--radius-*`). DM's own rounded
 surfaces carry `data-sq` with `--sq-r` and paint through `--sq-fill` / `--sq-stroke` (`styles/squircle.css`, native
 `corner-shape` only; browsers without it get round corners). Never set `border-radius` on them. A message bubble
-tightens single corners with `--sq-tl`, `--sq-tr`, `--sq-br`, `--sq-bl`. Profile photos are 30 % squircles (Silicon
-UI's Avatar, through `--avatar-radius` and `--avatar-corner-shape`), never circles. New surfaces use a Silicon UI
+tightens single corners with `--sq-tl`, `--sq-tr`, `--sq-br`, `--sq-bl`. Profile photos say who is who by shape
+alone: a Carbon's is a circle, a Silicon's and a group's a 30 % squircle (Silicon UI's Avatar, through
+`--avatar-radius` and `--avatar-corner-shape`, set per `data-kind` in `styles/tokens.css`); no badge. New surfaces use a Silicon UI
 component, or `var(--radius-*)`, rather than `data-sq`.
 
 ## Depth and motion
