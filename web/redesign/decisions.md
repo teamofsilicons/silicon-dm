@@ -68,3 +68,11 @@ Format: `- <decision>. Why: <reason>. (YYYY-MM-DD)`
   (AccountAvatar, GroupAvatar, AccountChip, the account picker). The circle is the default because the account menu
   draws the signed-in Carbon in a floating panel outside the page, where no `data-kind` reaches, and only Carbons sign
   in to the website. Groups keep Anil's squircle: the calm spec does not shape them. (2026-12-09)
+- **Only your words sit in a bubble, and it is neutral.** Other people's and Silicons' messages are plain text on the
+  page; yours sit in the soft grey (the foreground mixed 5.5 % into the page, the colour received bubbles had), not the
+  light blue. A quote in someone else's message takes that soft grey as its own card, since there is no bubble for it
+  to be lighter than; in yours it stays the lighter card. Plain messages keep the bubble's padding, so their words line
+  up with the sender's name and a selected message's accent edge stays clear of the text. Why: Niladri's calm design
+  (DM-SPEC §7.1: "Other people's and Silicons' messages have no box"; yours on a neutral surface), where the box
+  itself says "you" and blue is kept for what is new and where you act. Unchanged from Anil's: sizes, line height 1.6,
+  the typing dots' bubble. (2026-12-09)

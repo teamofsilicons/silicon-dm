@@ -1,7 +1,7 @@
 /*
- * The thread, in the Writings look (spec §6.4): a column of about 760 px on warm paper; others' bubbles on the warm
- * panel colour, yours on the accent's faint tint, ink text in both; squircles with a tighter corner where a run of one
- * sender continues; no shadows on bubbles; hairline dividers; blue only for what is new and where you act.
+ * The thread: a column of about 760 px; other people's and Silicons' words on the page with no box, yours in a soft
+ * neutral bubble (Niladri's calm design, 2026-12-09), ink text in both; squircles with a tighter corner where a run of
+ * one sender continues; no shadows on bubbles; hairline dividers; blue only for what is new and where you act.
  */
 .thread { display: flex; height: 100%; min-height: 0; flex-direction: column; }
 
@@ -111,10 +111,15 @@
 .bubble {
   --sq-r: 18px;
   position: relative;
-  /* Mixed from the page rather than the kit's --surface-muted / --accent-subtle, which sit about 3% off the page and
-     made bubbles hard to tell from it. Mixing keeps Light and Dark in step with the theme. */
-  --bubble-theirs: color-mix(in oklab, var(--foreground) 5.5%, var(--background));
-  --bubble-mine: color-mix(in oklab, var(--accent) 10%, var(--background));
+  /* Calm bubbles (Niladri's version, DM-SPEC §7.1): only your words sit in a bubble, so the box itself says "you";
+     other people's and Silicons' are plain text on the page (their face and name say who). The soft grey is mixed from
+     the page rather than the kit's --surface-muted, which sits about 3% off the page and was hard to tell from it;
+     mixing keeps Light and Dark in step with the theme. It stays neutral: blue is kept for what is new and where you
+     act. The padding stays on plain messages too, so their words line up with the sender's name and a selected or
+     jumped-to message still draws its edge clear of the text. */
+  --bubble-soft: color-mix(in oklab, var(--foreground) 5.5%, var(--background));
+  --bubble-theirs: transparent;
+  --bubble-mine: var(--bubble-soft);
   --sq-fill: var(--bubble-theirs);
   --sq-stroke: transparent;
   min-width: 0;
@@ -260,6 +265,9 @@
 /* Lighter than the bubble it sits in, so the quoted message reads as a separate card and its words keep contrast. */
 .quote { --sq-r: 10px; --sq-fill: color-mix(in oklab, var(--background) 60%, transparent); display: flex; width: 100%; min-width: 0; align-items: flex-start; gap: 8px; margin-bottom: 6px; border: 0; padding: 6px 10px; background: var(--sq-fill); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .quote:hover, .quote:focus-visible { --sq-fill: color-mix(in oklab, var(--background) 85%, transparent); outline: none !important; --focus-outline: transparent; }
+/* In someone else's message there is no bubble to be lighter than, so the quote takes the soft grey card itself. */
+.message:not([data-mine]) .quote { --sq-fill: var(--bubble-soft); }
+.message:not([data-mine]) .quote:hover, .message:not([data-mine]) .quote:focus-visible { --sq-fill: color-mix(in oklab, var(--foreground) 9%, var(--background)); }
 /* An accent edge all round inside the quote (a bar on its left alone changed a sliver of it). */
 .quote:focus-visible { box-shadow: var(--focus-edge); }
 .quoteIcon { flex: none; margin-top: 3px; color: var(--accent); }

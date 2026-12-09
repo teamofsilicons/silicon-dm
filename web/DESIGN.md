@@ -50,8 +50,10 @@ The 4 px scale (`--space-1` 4 … `--space-24` 96 px), nothing in between.
   details panel 340 px. From 768 to 1099 px the details are a drawer; under 768 one pane (the list or the thread) with
   the details in a bottom sheet and the composer docked at the bottom with safe areas. The frame never scrolls; the
   list, the thread and the settings scroll on their own; nothing scrolls sideways except code.
-- **Messages**: grouped by sender within 5 minutes; others' bubbles on `--surface-muted`, yours on `--accent-subtle`,
-  ink text, squircles (18 px, tighter corners where a run continues), no shadows, at most about 72 % of the column.
+- **Messages**: grouped by sender within 5 minutes; other people's and Silicons' words on the page with no box (their
+  face and name say who; a quote in them is a soft grey card), yours in a soft neutral bubble (the foreground mixed
+  5.5 % into the page), ink text, squircles (18 px, tighter corners where a run continues), no shadows, at most about
+  72 % of the column.
 - **Rows** (conversations, people, shortcuts): about 56–64 px, no box, a hairline between; actions are quiet
   words or a ⋯ menu, and a question (Remove Bo?) takes its own line when asked.
 - **Settings**: one column of sections, rows of label and description with the control at the end; a nav list beside
