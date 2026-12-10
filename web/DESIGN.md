@@ -8,6 +8,10 @@ telemetry** (every call the website's server makes to the DM service sends the s
 `styles/tokens.css`; this page is the reasoning and the rules for what you add. It moved off its own warm-paper look on
 2026-12-04 (`redesign/decisions.md`); parts below that name that look's details are rewritten as each area moves.
 
+**Niladri's version** (branch `explore/calm-compact`) brings back the calm design's warm paper on top of that look: a warm
+canvas (#F2F1EE; #0F0F0E at night) around a white page box (#191917 at night), warm greys and a warm near-black ink. It
+warms Silicon UI's own greys in `styles/tokens.css` (the kit's lightness steps kept), so every kit part follows.
+
 ## Principles
 
 1. **One calm column.** Content first, chrome quiet. No dividing lines between sections: space separates them. No
@@ -28,7 +32,9 @@ Use Silicon UI's semantic tokens, never hex values: `--background`, `--surface`,
 (`--text-faint` never for text); `--border`, `--border-subtle`, `--border-strong`; `--accent`, `--accent-ink`,
 `--accent-subtle` (links, focus, selected); `--primary` (the filled button: ink); `--success`, `--warning`, `--danger`;
 the tone tokens `--tone-*` for chips. Silicon UI checks every text token at 4.5:1 on its surfaces in both themes. DM
-adds only its chart series (`--series-1` … `--series-4`) and its focus edges (`--focus-edge`).
+adds only its chart series (`--series-1` … `--series-4`) and its focus edges (`--focus-edge`). On Niladri's version DM also
+sets the warm paper's values for those same tokens (above); muted text is one step darker than the kit's, so it stays at
+4.5:1 on the warmer fills.
 
 ## Type
 
@@ -49,13 +55,20 @@ The 4 px scale (`--space-1` 4 … `--space-24` 96 px), nothing in between.
 - **The chat frame** (`components/chat/shell`): sidebar 312 px | the thread, a centred column of about 760 px | the
   details panel 340 px. From 768 to 1099 px the details are a drawer; under 768 one pane (the list or the thread) with
   the details in a bottom sheet and the composer docked at the bottom with safe areas. The frame never scrolls; the
-  list, the thread and the settings scroll on their own; nothing scrolls sideways except code.
+  list, the thread and the settings scroll on their own; nothing scrolls sideways except code. Wherever the sidebar
+  shows, the list sits on `--canvas` and the page and the details panel are boxes with `--page-line` and
+  `--radius-container`, as Silicon UI's AppShell draws its page box; viewing a Silicon's conversations edges the page box
+  in the Silicon violet (`--tone-violet-tint`).
 - **Messages**: grouped by sender within 5 minutes; other people's and Silicons' words on the page with no box (their
   face and name say who; a quote in them is a soft grey card), yours in a soft neutral bubble (the foreground mixed
   5.5 % into the page), ink text, squircles (18 px, tighter corners where a run continues), no shadows, at most about
   72 % of the column.
 - **Rows** (conversations, people, shortcuts): about 56–64 px, no box, a hairline between; actions are quiet
-  words or a ⋯ menu, and a question (Remove Bo?) takes its own line when asked.
+  words or a ⋯ menu, and a question (Remove Bo?) takes its own line when asked. The open conversation is a white card
+  with the page's hairline on the canvas.
+- **The conversation list** is in three sections that fold: Silicons (by name, the ones you look after first), Groups
+  and People (newest first). A heading is a quiet ghost button with a chevron; a folded one says how many of its
+  conversations are unread; its + (start one) shows on hover and keyboard focus, always on touch screens.
 - **Settings**: one column of sections, rows of label and description with the control at the end; a nav list beside
   the column at 1100 px and wider, a wrapping line of section links narrower.
 - **Toasts** stay off what you work with: in the sidebar's column above the account bar when the sidebar shows, above

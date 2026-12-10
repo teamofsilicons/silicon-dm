@@ -12,6 +12,7 @@ import { useGoToConversation } from "@/lib/chat/switch";
 import { unreadOf } from "@/lib/chat/cache";
 import { loadConversationsUntil, useConversations, useLoadEverything } from "@/lib/chat/hooks";
 import { markAllRead } from "@/lib/chat/receipts";
+import { inSectionOrder } from "@/lib/chat/sections";
 import { useSignOut } from "@/lib/client/session";
 import { toggleCommandPalette, useCommandPaletteQuery, useRegisterCommands, type ShellCommand } from "@/lib/commands";
 import { notify } from "@/lib/notify";
@@ -78,21 +79,23 @@ export function GlobalCommands() {
   const go = useGoToConversation();
 
   /**
-   * The next or previous (unread) conversation from the open one, in list order. Forward, the conversations further down
-   * the list are loaded before it starts again from the top; back to the very end for an unread one, all of them are.
+   * The next or previous (unread) conversation from the open one, in the order the sidebar shows them (its sections:
+   * Silicons, Groups, People; lib/chat/sections.ts). Forward, the conversations further down the list are loaded before
+   * it starts again from the top; back to the very end for an unread one, all of them are.
    */
   const step = useCallback(async (direction: 1 | -1, unreadOnly: boolean) => {
     const fits = (candidate: ConversationSummary) => candidate.id !== openAddress && (!unreadOnly || unreadOf(candidate, perspective) > 0);
     const at = (rows: ConversationSummary[]) => rows.findIndex(item => item.id === openAddress);
-    let rows = items;
-    if (direction === 1 && !rows.slice(at(rows) + 1).some(fits)) rows = await loadConversationsUntil(list, loaded => loaded.slice(at(loaded) + 1).some(fits));
-    if (direction === -1 && unreadOnly && !rows.slice(0, Math.max(at(rows), 0)).some(fits)) rows = await loadConversationsUntil(list, () => false);
+    const ordered = (loaded: ConversationSummary[]) => inSectionOrder(loaded, perspective, view ? [] : me.custodian_of);
+    let rows = ordered(items);
+    if (direction === 1 && !rows.slice(at(rows) + 1).some(fits)) rows = ordered(await loadConversationsUntil(list, loaded => { const inOrder = ordered(loaded); return inOrder.slice(at(inOrder) + 1).some(fits); }));
+    if (direction === -1 && unreadOnly && !rows.slice(0, Math.max(at(rows), 0)).some(fits)) rows = ordered(await loadConversationsUntil(list, () => false));
     const i = at(rows);
     const order = direction === 1 ? [...rows.slice(i + 1), ...rows.slice(0, Math.max(i, 0))] : [...rows.slice(0, Math.max(i, 0)).reverse(), ...rows.slice(i + 1).reverse()];
     const next = order.find(fits);
     if (next) go(conversationHref(next.id, { view }));
     else if (unreadOnly) notify.info("Nothing unread", "Every conversation is read.");
-  }, [items, list, openAddress, perspective, view, go]);
+  }, [items, list, openAddress, perspective, view, me.custodian_of, go]);
 
   /** Every conversation read, the ones further down the list too (they are loaded first). */
   const markEverythingRead = useCallback(async () => {

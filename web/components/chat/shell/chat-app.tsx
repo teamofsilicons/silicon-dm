@@ -20,7 +20,7 @@ import { ShortcutsProvider } from "@/lib/shortcuts/react";
 import { ChatDialogs } from "../dialogs/chat-dialogs";
 import { openDialog } from "../dialogs/store";
 import { ConversationsPane } from "../sidebar/conversations-pane";
-import { ChatProvider } from "./chat-context";
+import { ChatProvider, useChat } from "./chat-context";
 import { ChatRuntime } from "./chat-runtime";
 import { DetailsHost, DetailsProvider } from "./details";
 import { GlobalCommands } from "./global-commands";
@@ -68,8 +68,10 @@ function ChatFrame({ children }: { children: ReactNode }) {
   // under the thread. The server and the first render keep both, so the page paints right at every width.
   const hydrated = useHydrated();
   const narrow = useLayoutMode() === "narrow";
+  // A custodian looking at a Silicon's conversations: the page box takes the Silicon colour (shell.module.css).
+  const { view } = useChat();
   return (
-    <div className={styles.app} data-route={routeOf(pathname)}>
+    <div className={styles.app} data-route={routeOf(pathname)} data-view={view ? "" : undefined}>
       <a className="skip-link" data-sq="surface" href="#main">Skip to content</a>
       <div className={styles.sidebar}>
         {hydrated && narrow ? null : <ConversationsPane />}

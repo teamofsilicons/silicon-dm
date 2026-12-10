@@ -1,6 +1,6 @@
 /*
- * The conversation list, in the Writings look: warm paper, hairlines instead of boxes, the open conversation on beige,
- * blue only for what is new (the unread count) and where you act.
+ * The conversation list: hairlines instead of boxes, blue only for what is new (the unread count) and where you act. On
+ * Niladri's version it sits on the warm canvas in three sections (the calm sidebar, at the end of this file).
  */
 .pane { display: flex; height: 100%; min-height: 0; flex-direction: column; background: var(--background); }
 
@@ -254,3 +254,27 @@
 
 .sections { display:flex; gap:1.15rem; padding:0 1rem .45rem; font-size:.8125rem; }
 .sections a { color:inherit; text-underline-offset: .25em; }
+
+/* ── Niladri's version: the calm sidebar (2026-12-10) ─────────────────────────────────────────────────────────────────
+   In the sidebar the list sits on the canvas (shell.module.css), the open conversation is a white card with the page's
+   hairline, and the conversations are in three sections (Silicons, Groups, People) whose quiet headings fold them, each
+   with a + that shows on hover or keyboard focus (always on touch screens). */
+.pane[data-pane="sidebar"] { background: transparent; }
+.pane[data-pane="sidebar"] .list .row.row[aria-current="page"]:not(:focus-visible) { --sq-fill: var(--background); --sq-stroke: var(--page-line); }
+
+.sectionList { display: grid; gap: var(--space-group); }
+.section { min-width: 0; }
+.sectionHead { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: var(--space-tight); padding-bottom: var(--space-tight); }
+.sectionToggle.sectionToggle { min-width: 0; }
+.chevron { flex: none; transition: transform var(--duration-fast) var(--ease-standard); }
+.sectionToggle[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+.sectionSummary { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sectionAdd.sectionAdd { opacity: 0; transition: opacity var(--duration-fast) var(--ease-standard); }
+.sectionHead:hover .sectionAdd, .sectionHead:focus-within .sectionAdd { opacity: 1; }
+@media (hover: none) { .sectionAdd.sectionAdd { opacity: 1; } }
+.sectionEmpty { padding: var(--space-related) var(--space-group); color: var(--text-muted); font-size: var(--text-sm); }
+.rosterGap { height: var(--space-related); }
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron, .sectionAdd.sectionAdd { transition: none; }
+}

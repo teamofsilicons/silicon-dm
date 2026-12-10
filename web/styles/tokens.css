@@ -4,10 +4,66 @@
  * Silicon UI 0.9.0 ships the TOS look as its defaults, as on Silicon Accounts and the Apps store: the colours (a #FCFCFC
  * page, the text ladder, TOS blue for links and focus, near-black filled buttons), light and dark (lib/theme.ts sets
  * <html data-theme>, from the Carbon's Light, Dark or System choice), Allo at roundness 20 (app/fonts.ts loads it),
- * squircle corners and the compact density. So no colour, face or size of the look is set here (2026-12-04, branch
- * compact; DM's warm paper, blue primary, BDO Grotesk, Hedvig serif and Geist Pixel are gone). What stays is DM's own:
- * its layout, its focus edges, its charts and the names older rules still read.
+ * squircle corners and the compact density. So no face or size of the look is set here (2026-12-04, branch compact;
+ * DM's blue primary, BDO Grotesk, Hedvig serif and Geist Pixel are gone). What stays is DM's own: its layout, its focus
+ * edges, its charts and the names older rules still read.
+ *
+ * Niladri's version (branch explore/calm-compact, 2026-12-10) adds one thing to the look: the calm design's warm paper
+ * (the next two blocks). It warms Silicon UI's own greys instead of painting over its components, so every kit part
+ * follows, and it keeps the kit's lightness steps, so the contrast the kit was tuned for holds.
  */
+
+/* Warm paper, light. The calm design's canvas, hover and press are Silicon UI's --neutral-2, -3 and -4 roles (the canvas
+   around the page box, a muted fill, and that fill's hover and press), so they take those places; the rest of the ramp
+   keeps the kit's lightness with a touch of warm hue (85°). The page box is white, the ink warm near-black. Muted text is
+   one step darker than the kit's, so it stays at 4.5:1 on the warmer fills (4.78 on a muted fill, 5.09 on the canvas). */
+:root {
+  --neutral-1: oklch(99% .002 85);
+  --neutral-2: #F2F1EE;
+  --neutral-3: #ECEAE5;
+  --neutral-4: #E6E3DD;
+  --neutral-5: oklch(84% .006 85);
+  --neutral-6: oklch(72% .007 85);
+  --neutral-7: oklch(59% .007 85);
+  --neutral-8: oklch(46% .007 85);
+  --neutral-9: oklch(34% .006 85);
+  --neutral-10: oklch(23% .005 85);
+  --neutral-11: oklch(15% .004 85);
+  --background: #FFFFFF;
+  --foreground: #1B1B19;
+  --text-soft: oklch(33% .006 85);
+  --text-secondary: oklch(43.5% .007 85);
+  --text-muted: oklch(51% .007 85);
+  --border: oklch(93.5% .005 85);
+  --border-subtle: oklch(96.5% .004 85);
+  --border-strong: oklch(82% .006 85);
+  --canvas: var(--neutral-2);
+  --page-line: oklch(92.8% .006 85);
+  --control-track: oklch(89.5% .005 85);
+  --control-track-hover: oklch(86% .005 85);
+}
+
+/* Warm paper, dark: the same paper at night, a warm near-black, never a cool navy. Unlike the kit's dark (where the
+   canvas is the page), the canvas sits a step below the page box, so the frame reads in dark too. */
+:root[data-theme="dark"] {
+  --canvas: #0F0F0E;
+  --background: #191917;
+  --surface: oklch(21.5% .004 85);
+  --surface-raised: oklch(24% .004 85);
+  --surface-muted: oklch(26% .005 85);
+  --surface-pressed: oklch(30% .005 85);
+  --foreground: #F1F0EC;
+  --text-soft: oklch(86% .006 85);
+  --text-secondary: oklch(77% .007 85);
+  --text-muted: oklch(64% .007 85);
+  --text-faint: oklch(42% .006 85);
+  --border: oklch(29% .005 85);
+  --border-subtle: oklch(25% .004 85);
+  --border-strong: oklch(40% .005 85);
+  --page-line: var(--border);
+  --control-track: oklch(33% .005 85);
+  --control-track-hover: oklch(37% .005 85);
+}
 :root {
   /* Keyboard focus drawn inside a control's own shape (DESIGN.md, Focus and accessibility): 2 px of accent, which
      changes the pixels it covers by 3:1 or more on the page and on every quiet fill; on a filled control, a light ring

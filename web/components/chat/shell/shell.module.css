@@ -2,6 +2,11 @@
  * The chat's frame (spec §6.3): sidebar 312 px | thread | details 340 px on wide screens, sidebar | thread from 768 px
  * (details in a drawer), and one pane on phones (the list or the thread; details in a bottom sheet). The frame is the
  * window's height; the list, the thread and the panel each scroll on their own, so nothing scrolls sideways.
+ *
+ * Niladri's version (the calm frame, 2026-12-10): wherever the sidebar shows, the list sits on the warm canvas and the
+ * page is a white box with the page's hairline, as Silicon UI's AppShell draws its page box (--canvas, --page-line,
+ * --radius-container, the same gap and padding). The details panel is a box of its own beside it. On phones there is
+ * one pane and no frame.
  */
 /* The frame is exactly the window's height and clips, so the document never has anything to scroll (Silicon UI's rule:
    the frame holds still, and silicon-ui-check fails overflow on html or body). */
@@ -21,16 +26,24 @@
   grid-template-rows: minmax(0, 1fr);
 }
 
-.sidebar { display: flex; min-width: 0; min-height: 0; flex-direction: column; border-right: 1px solid var(--border-subtle); }
+.sidebar { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
 
-.main { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: clip; outline: none; }
+.main { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: clip; outline: none; background: var(--background); }
 
-.details { display: flex; width: var(--details); min-height: 0; flex-direction: column; border-left: 1px solid var(--border-subtle); background: var(--background); }
+.details { display: flex; width: var(--details); min-height: 0; flex-direction: column; overflow: clip; background: var(--background); }
 .detailsHead { display: flex; height: var(--topbar-height); flex: none; align-items: center; justify-content: space-between; gap: var(--space-3); border-bottom: 1px solid var(--border-subtle); padding: 0 var(--space-3) 0 var(--space-5); }
 .detailsTitle { font-size: var(--text-base); font-weight: 500; }
 .detailsBody { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-2) var(--space-5) var(--space-6); }
 .detailsDrawer.detailsDrawer { width: min(380px, calc(100vw - 48px)); }
 
+/* The calm frame: the canvas around, the page (and the details panel) in boxes. */
+@media (min-width: 768px) {
+  .app { gap: var(--space-related); padding: var(--space-related); background: var(--canvas); }
+  .main, .details { border: 1px solid var(--page-line); border-radius: var(--radius-container); corner-shape: var(--corner-shape); }
+  /* Viewing a Silicon's conversations (?for=si:x), read only: the page box takes the Silicon colour, so where you are
+     looking is clear at a glance (the calm design's "looking in"). */
+  .app[data-view] .main { border-color: var(--tone-violet-tint); box-shadow: 0 0 0 var(--space-hair) var(--tone-violet-tint); }
+}
 
 @media (max-width: 1099px) {
   .app { grid-template-columns: var(--sidebar) minmax(0, 1fr); }

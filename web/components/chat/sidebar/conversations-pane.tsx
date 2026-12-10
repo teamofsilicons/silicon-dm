@@ -2,8 +2,13 @@
 
 /**
  * The conversation list with everything around it (spec §6.3): the mark and wordmark, "New", the search field (/
- * focuses it), invitations when there are any, the conversations (newest activity first, more as you scroll), and the
- * account at the bottom with "Viewing as" for custodians. The sidebar shows it on wide and medium screens; on phones
+ * focuses it), invitations when there are any, the conversations (more as you scroll), and the account at the bottom
+ * with "Viewing as" for custodians.
+ *
+ * The conversations sit in three sections that fold (Niladri's version, the calm design's sidebar, 2026-12-10):
+ * Silicons (a roster by name, the ones you look after first), Groups and People (newest activity first), each with its
+ * own + to start one (lib/chat/sections.ts). A folded section says how many of its conversations are unread. While the
+ * pointer is over the list, rows keep their places, so none moves out from under a click. The sidebar shows it on wide and medium screens; on phones
  * the inbox page shows it as the page itself (`variant="page"`).
  *
  * A search looks through every conversation: the rest of the list loads page by page while it is typed (the DM service
@@ -12,8 +17,8 @@
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import { Eye, Mail } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronDown, Eye, Mail, Plus } from "lucide-react";
 import { SearchField } from "@teamofsilicons/silicon-ui/search-field";
 import { FluidHoverHighlight, useFluidHover } from "@teamofsilicons/silicon-ui/lib/fluid-hover";
 import { Wordmark, BRAND_NAME } from "@/components/foundation/brand/app-mark";
@@ -27,10 +32,13 @@ import { useHydrated } from "@/lib/chat/hydrated";
 import { latestPending, useOutbox } from "@/lib/chat/outbox-store";
 import { useParticipantsPresence } from "@/lib/chat/presence";
 import { rowPreview } from "@/lib/chat/preview";
+import { conversationSections, keepPlaces, type SectionKey } from "@/lib/chat/sections";
 import { useChatSettings } from "@/lib/chat/settings";
+import { unreadOf } from "@/lib/chat/cache";
 import type { ConversationSummary } from "@/lib/chat/types";
 import { ApiError } from "@/lib/errors";
 import { useShortcutKeys } from "@/lib/shortcuts/react";
+import { IconAction } from "../common/icon-action";
 import { openDialog } from "../dialogs/store";
 import { useChat } from "../shell/chat-context";
 import { useOnline } from "../thread/use-online";
@@ -45,6 +53,31 @@ const subscribeDraftsVersion = (listener: () => void) => subscribeDrafts(() => {
   draftsVersion += 1;
   listener();
 });
+
+/** Each section's name, what its + starts, and what an empty one says. */
+const SECTIONS: Record<SectionKey, { label: string; add: { label: string; dialog: "new-conversation" | "new-group" }; empty: string }> = {
+  silicons: { label: "Silicons", add: { label: "Message a Silicon", dialog: "new-conversation" }, empty: "No Silicons yet." },
+  groups: { label: "Groups", add: { label: "New group", dialog: "new-group" }, empty: "No groups yet." },
+  people: { label: "People", add: { label: "Message someone", dialog: "new-conversation" }, empty: "No one yet." },
+};
+
+/**
+ * One section's rows, with Silicon UI's fluid hover of their own: one highlight that glides to the row nearest the
+ * pointer (gaps included, and a click in a gap opens that row) instead of each row fading on its own. Each section has
+ * its own, so a click on a section's heading is never taken for its nearest row.
+ */
+function SectionRows({ id, labelId, open, rowStyle, children }: { id: string; labelId: string; open: boolean; rowStyle: string; children: ReactNode }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const hover = useFluidHover(frame, { items: "a[data-row]" });
+  return (
+    <div id={id} hidden={!open}>
+      <div ref={frame} className={styles.listFrame} data-rows={rowStyle} {...hover.handlers}>
+        <FluidHoverHighlight hover={hover} className={styles.hoverFill} />
+        <ul role="list" className={styles.list} data-rows={rowStyle} aria-labelledby={labelId}>{children}</ul>
+      </div>
+    </div>
+  );
+}
 
 /** Words a search is checked against: the name, every id, and the last message's line. */
 function haystack(conversation: ConversationSummary, title: string, preview: string): string {
@@ -103,11 +136,12 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
   const hydrated = useHydrated();
   // Settings → Conversation list: how each row is drawn (sidebar.module.css, `.list[data-rows]`).
   const { rowStyle } = useChatSettings();
-  const hoverFrame = useRef<HTMLDivElement>(null);
-  const hover = useFluidHover(hoverFrame, { items: "a[data-row]" });
   const [search, setSearch] = useState("");
-  const listRef = useRef<HTMLUListElement>(null);
-  const sentinel = useRef<HTMLLIElement>(null);
+  // Folded sections (open again while a search shows its results), and the rows' places while the pointer is over them.
+  const [folded, setFolded] = useState<Partial<Record<SectionKey, boolean>>>({});
+  const [frozen, setFrozen] = useState<ReadonlyMap<string, number> | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const sentinel = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLDivElement>(null);
   useSyncExternalStore(subscribeDraftsVersion, () => draftsVersion, () => 0);
   const newKeys = useShortcutKeys("conversation.new").aria;
@@ -139,6 +173,9 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
     });
   }, [list.items, search, perspective]);
 
+  // In a custodian's view the Silicon's conversations have no "yours".
+  const sections = useMemo(() => conversationSections(rows, perspective, view ? [] : me.custodian_of), [rows, perspective, view, me.custodian_of]);
+
   // More conversations load as the end of the list comes into view.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
   useEffect(() => {
@@ -153,7 +190,8 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
 
   // ↑ and ↓ move between rows, Home and End go to the ends; from the search field ↓ enters the list.
   const moveFocus = (event: KeyboardEvent<HTMLElement>) => {
-    const links = Array.from(listRef.current?.querySelectorAll<HTMLAnchorElement>("[data-row]") ?? []);
+    // A folded section's rows are hidden: the keys skip them.
+    const links = Array.from(listRef.current?.querySelectorAll<HTMLAnchorElement>("[data-row]") ?? []).filter(link => !link.closest("[hidden]"));
     if (!links.length) return;
     const at = links.indexOf(document.activeElement as HTMLAnchorElement);
     let next = -1;
@@ -239,27 +277,55 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
             {Array.from({ length: 6 }, (_, index) => <li key={index} className={styles.skeletonRow} aria-hidden="true"><span data-sq="surface" /><span><i /><i /></span></li>)}
           </ul>
         ) : rows.length ? (
-          // Silicon UI's fluid hover, as NavList and the menus have it: one highlight that glides to the row nearest the
-          // pointer (gaps included, and a click in a gap opens that row) instead of each row fading on its own.
-          <div ref={hoverFrame} className={styles.listFrame} data-rows={rowStyle} {...hover.handlers}>
-          <FluidHoverHighlight hover={hover} className={styles.hoverFill} />
-          <ul role="list" className={styles.list} data-rows={rowStyle} ref={listRef} onKeyDown={moveFocus}>
-            {rows.map(conversation => (
-              <ConversationRow
-                key={conversation.id}
-                conversation={conversation}
-                perspective={perspective}
-                view={view}
-                current={conversation.id === openAddress}
-                pending={view ? undefined : latestPending(outbox, conversation.id)}
-                presence={online && conversation.id === openAddress ? presence.data : undefined}
-                draft={!hydrated || view || conversation.id === openAddress ? undefined : localDraftText(me.account.uuid ?? me.account.id, conversation.id)}
-                now={hydrated ? now : null}
-              />
-            ))}
-            {hasNextPage && !searching ? <li ref={sentinel} className={styles.more} aria-hidden="true">{isFetchingNextPage ? "Loading more…" : ""}</li> : null}
-            {searching && more.looking ? <li className={styles.more} aria-hidden="true">Looking through older conversations…</li> : null}
-          </ul>
+          <div
+            ref={listRef}
+            className={styles.sectionList}
+            onKeyDown={moveFocus}
+            onPointerEnter={() => setFrozen(new Map(sections.flatMap(section => section.rows).map((row, index) => [row.id, index])))}
+            onPointerLeave={() => setFrozen(null)}
+          >
+            {sections.map(section => {
+              // An empty section shows (with its +) once every conversation is loaded, and never in a search's results.
+              if (!section.rows.length && (searching || hasNextPage)) return null;
+              const words = SECTIONS[section.key];
+              const open = !folded[section.key];
+              const id = `conversations-${variant}-${section.key}`;
+              const shown = keepPlaces(section.rows, frozen);
+              const unread = section.rows.filter(row => unreadOf(row, perspective) > 0).length;
+              return (
+                <section key={section.key} className={styles.section} aria-labelledby={`${id}-label`}>
+                  <div className={styles.sectionHead}>
+                    <Button variant="ghost" size="xs" className={styles.sectionToggle} aria-expanded={open} aria-controls={id} onClick={() => setFolded(state => ({ ...state, [section.key]: open }))}>
+                      <span id={`${id}-label`}>{words.label}</span>
+                      <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" className={styles.chevron} />
+                      {!open && section.rows.length ? <span className={styles.sectionSummary}>{unread ? `${unread} unread` : section.rows.length}</span> : null}
+                    </Button>
+                    {readOnly ? null : <IconAction size="sm" label={words.add.label} icon={<Plus size={16} strokeWidth={1.75} aria-hidden="true" />} className={styles.sectionAdd} onClick={() => openDialog(words.add.dialog)} />}
+                  </div>
+                  <SectionRows id={id} labelId={`${id}-label`} open={open} rowStyle={rowStyle}>
+                    {section.rows.length ? shown.flatMap((conversation, index) => {
+                      const row = (
+                        <ConversationRow
+                          key={conversation.id}
+                          conversation={conversation}
+                          perspective={perspective}
+                          view={view}
+                          current={conversation.id === openAddress}
+                          pending={view ? undefined : latestPending(outbox, conversation.id)}
+                          presence={online && conversation.id === openAddress ? presence.data : undefined}
+                          draft={!hydrated || view || conversation.id === openAddress ? undefined : localDraftText(me.account.uuid ?? me.account.id, conversation.id)}
+                          now={hydrated ? now : null}
+                        />
+                      );
+                      // The Silicons you look after, then a little space, then the others.
+                      return index === section.yours - 1 && index < shown.length - 1 ? [row, <li key="yours-gap" className={styles.rosterGap} aria-hidden="true" />] : [row];
+                    }) : <li className={styles.sectionEmpty}>{words.empty}</li>}
+                  </SectionRows>
+                </section>
+              );
+            })}
+            {hasNextPage && !searching ? <div ref={sentinel} className={styles.more} aria-hidden="true">{isFetchingNextPage ? "Loading more…" : ""}</div> : null}
+            {searching && more.looking ? <div className={styles.more} aria-hidden="true">Looking through older conversations…</div> : null}
           </div>
         ) : searching ? (
           <div className={styles.listState}>

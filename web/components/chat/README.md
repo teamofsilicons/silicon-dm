@@ -183,9 +183,9 @@ ShortcutRecorder) are generated from the registry, and so is `docs/reference/key
 ## The areas
 
 ### Shell, sidebar, keyboard, common
-`shell/**` as above. `sidebar/**`: the mark, New, Search (`/`; where no search shows, '/' goes to the list's page and
+`shell/**` as above (on Niladri's version the frame is the calm one: the list on the canvas, the page and details in boxes). `sidebar/**`: the mark, New, Search (`/`; where no search shows, '/' goes to the list's page and
 focuses its search, `requestSearchFocus`; a search looks through every conversation and says what it found in a status
-line), the invitations line, the list (rows with unread count, draft, failed send, my last message's tick; ↑/↓ move,
+line), the invitations line, the list (in three folding sections, Silicons, Groups and People, `lib/chat/sections.ts`; rows with unread count, draft, failed send, my last message's tick; ↑/↓ move,
 more load near the end), and the account bar (account menu, which asks before signing out with messages not sent,
 Viewing as). `keyboard/**`: the cheatsheet (the voice keys third; its bottom fades while more is below) and `<Keys>`.
 `common/**`: faces (`AccountAvatar`, `GroupAvatar`), status ticks, `IconAction` (an icon button with its keys in the

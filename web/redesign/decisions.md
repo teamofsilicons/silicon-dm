@@ -76,3 +76,35 @@ Format: `- <decision>. Why: <reason>. (YYYY-MM-DD)`
   (DM-SPEC §7.1: "Other people's and Silicons' messages have no box"; yours on a neutral surface), where the box
   itself says "you" and blue is kept for what is new and where you act. Unchanged from Anil's: sizes, line height 1.6,
   the typing dots' bubble. (2026-12-09)
+- **What else from `explore/calm` comes over: the look, the frame and the sections; the rest is already here.** Niladri
+  asked (2026-12-10) for the earlier exploration's changes on this branch. Compared item by item with D-062 to D-064 on
+  `explore/calm`, `compact` already has, often more fully, the group invitations in the sidebar, "(n) DM" in the tab
+  title, the "To" picker, files as cards (with real uploads), quote jumps, the "New" line, the jump count, "last seen"
+  and typing in the header, drafts that save themselves, deleting asked in place, the box ready to type in, Silicon UI
+  from npm, Allo and the chips. Those keep Anil's versions. Brought over: the three items below. (2026-12-10)
+- **Warm paper, light and dark.** Reverses "DM's warm paper … gone" above, on this branch only. Why: the calm design's
+  palette (DM-SPEC tokens: canvas #F2F1EE, a white page, warm greys, ink #1B1B19; at night #0F0F0E and #191917). How:
+  styles/tokens.css warms Silicon UI's own greys instead of overriding components: the calm canvas, hover and press are
+  the kit's `--neutral-2/3/4` roles, the rest of the ramp and the text ladder keep the kit's lightness with a warm hue
+  (oklch, 85°), and `--background` is white. Muted text is one step darker than the kit's (51 % lightness), which keeps
+  4.78:1 on a muted fill and 5.09:1 on the canvas (the kit's own value fell to 4.49:1 on the warmer fill). Accent and
+  status colours are the kit's: TOS blue already matches the calm accent. (2026-12-10)
+- **The calm frame: the list on the canvas, the page in a box.** Why: DM-SPEC §3, the sidebar on the canvas beside a
+  white centre card. How: shell.module.css draws it the way Silicon UI's AppShell draws its page box (`--canvas`,
+  `--page-line`, `--radius-container`, the same gap and padding), from 768 px where the sidebar shows; the details panel
+  is a box of its own; phones keep one pane with no frame. The open conversation in the list is a white card with the
+  page's hairline. Viewing a Silicon's conversations edges the page box in the Silicon violet (the calm "looking in").
+  Not taken from the calm spec: its 18 px card corner and card shadow (DESIGN.md: borders, not shadows; Silicon UI's
+  container corner instead). AppShell itself is not used: the chat's three-column frame with the details panel has no
+  place in it yet (redesign/priorities.md, Next 1). (2026-12-10)
+- **The conversation list in three sections: Silicons, Groups, People.** Why: the calm design's sidebar, where the
+  kind of conversation is where it sits. How: lib/chat/sections.ts (tested in tests/chat-sections.test.ts) sorts the
+  loaded list: Silicons are a roster by name with the ones you look after first (`custodian_of`, or the Silicon naming
+  you as its custodian) and a little space after them; Groups (and conversations of several) and People keep the
+  newest-first order. Each section folds with a heading (Silicon UI's ghost Button, `aria-expanded`), says "2 unread"
+  when folded, and has a + (IconAction: Message a Silicon, New group, Message someone) shown on hover and keyboard
+  focus, always on touch screens. ⌥↑ / ⌥↓ follow this order. While the pointer is over the list, rows keep their
+  places. The + for Silicons and People opens the same New conversation dialog (it has no filter by kind). Search,
+  ↑/↓, the fluid hover (one per section, so a heading is never taken for a row) and loading more as you scroll work as
+  before. Not used: Silicon UI's NavSection, whose rows are its own NavItems and whose marker would follow the
+  conversation rows' `aria-current`. Left out: the calm sidebar's unread dot instead of the count. (2026-12-10)
