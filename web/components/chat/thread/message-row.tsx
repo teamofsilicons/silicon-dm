@@ -16,7 +16,7 @@
  * (account-card.tsx).
  */
 import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent } from "react";
-import { CornerUpLeft, Ellipsis, Headphones, Pause, Pencil, RotateCw, X } from "lucide-react";
+import { CornerUpLeft, Ellipsis, Headphones, Pause, Pencil, RotateCw, SmilePlus, X } from "lucide-react";
 import { ConfirmMorph } from "@/components/silicon-ui/confirm-morph/confirm-morph";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/silicon-ui/popover/popover";
 import { accountName, isiOf } from "@/lib/chat/address";
@@ -34,6 +34,7 @@ import { VoiceNote } from "../voice/voice-parts";
 import { AccountTrigger } from "./account-card";
 import { Attachments, GifView } from "./attachments";
 import { MessageContent, ReplyQuote } from "./message-content";
+import { pointOf, Reactions } from "./reactions";
 import { RichText } from "./rich-text";
 import { applyRowTabbing } from "./row-focus";
 import { emojiOnly, estimateBubbleHeight, messageLabel, pendingMedia, plainFailure, routingOf, sameMessageVersion, toolbarPlacement, type Box, type ToolbarPlace } from "./thread-model";
@@ -230,6 +231,7 @@ function Toolbar({ message, mine, name, showTime, selected }: { message: Message
     // aria-live="off": it comes and goes with the message in use, inside the log, which must read out only new messages.
     <div ref={self} className={styles.toolbar} data-sq="surface" data-held={held ? "" : undefined} role="toolbar" aria-label={`Actions for ${name}'s message`} aria-live="off">
       {showTime ? <time className={styles.toolbarTime} dateTime={message.created_at} title={fullTime(message.created_at)}>{clockTime(message.created_at)}</time> : null}
+      {actions.readOnly || !actions.reactions ? null : <IconAction size="sm" label="Add a reaction" icon={<SmilePlus aria-hidden="true" />} onClick={event => actions.pickReaction(message, pointOf(event))} tooltipSide="top" aria-haspopup="dialog" />}
       {actions.readOnly ? null : <IconAction size="sm" label="Reply" shortcut="message.reply" icon={<CornerUpLeft aria-hidden="true" />} onClick={() => actions.reply(message)} tooltipSide="top" />}
       {mine && !actions.readOnly && canEditHere(message) ? <IconAction size="sm" label="Edit" shortcut="message.edit" icon={<Pencil aria-hidden="true" />} onClick={() => actions.edit(message)} tooltipSide="top" /> : null}
       {listenable ? (
@@ -330,7 +332,7 @@ export const MessageRow = memo(function MessageRow({ message, first, last, group
   const shape = useMemo(() => {
     const media = messageMedia(message).attachments;
     const plain = !message.reply && !message.speech && !message.voice && message.bundle?.role !== "display";
-    const emoji = plain && !media.length && !message.gif ? emojiOnly(message.message) : 0;
+    const emoji = plain && !media.length && !message.gif ? emojiOnly(message.message, message.custom_emojis) : 0;
     const visual = media.length > 0 && media.every(item => item.kind === "image" || item.kind === "video");
     const mediaOnly = plain && !message.message && ((visual && !message.gif) || (!media.length && !!message.gif));
     return { emoji, kind: deleted ? "deleted" : emoji ? "emoji" : mediaOnly ? "media" : "text", height: estimateBubbleHeight(message) };
@@ -410,6 +412,7 @@ export const MessageRow = memo(function MessageRow({ message, first, last, group
           </div>
           {active ? <Toolbar message={message} mine={mine} name={name} showTime={!(last || stateShown)} selected={use === "selected"} /> : null}
         </div>
+        <Reactions message={message} mine={mine} />
         {last || confirming || marked || stateShown ? <Meta message={message} mine={mine} state={state} full={last || confirming || stateShown} /> : null}
         {confirming ? <DeleteQuestion ref={confirmRef} message={message} mine={mine} deleted={deleted} onCancel={() => row.current?.focus({ preventScroll: true })} /> : null}
       </div>

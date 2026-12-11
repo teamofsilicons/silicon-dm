@@ -313,6 +313,7 @@ impl PostgresStore {
             messages.push(map_message(record, attachment_records, gif, bundle)?);
         }
         self.apply_latest_revisions(&ids, &mut messages).await?;
+        self.apply_emoji(&ids, &mut messages).await?;
         Ok(messages)
     }
 
@@ -416,6 +417,8 @@ fn map_message(
         read_at: record.read_at,
         failure_reason: record.failure_reason,
         via_app: record.via_app,
+        reactions: Vec::new(),
+        custom_emojis: Vec::new(),
     })
 }
 

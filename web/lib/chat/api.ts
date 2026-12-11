@@ -13,6 +13,7 @@ import type {
   AccountVoice,
   ChatInvitation,
   Activity,
+  CustomEmoji,
   BundleDetail,
   ConversationSummary,
   Draft,
@@ -157,6 +158,30 @@ export const receiptsUpTo = (address: string, upTo: string, status: "read" | "de
 
 export const getBundle = (address: string, bundle: string, view?: string | null) =>
   dm<BundleDetail>(`${conversationPath(address)}/bundles/${seg(bundle)}`, { query: forQuery(view) });
+
+/**
+ * Adds your reaction: a Unicode emoji, or `:name:` for a custom one (yours, or the picture `imageUrl` of one already on
+ * the message). Answers the message with its reactions; adding one you already have changes nothing.
+ */
+export const react = (address: string, code: string, emoji: string, imageUrl?: string | null) =>
+  dm<Message>(`${messagePath(address, code)}/reactions`, { method: "PUT", body: { type: "reaction.add", data: { emoji, ...(imageUrl ? { image_url: imageUrl } : {}) } }, idempotencyKey: true });
+
+/** Takes your reaction away (one you do not have changes nothing). */
+export const unreact = (address: string, code: string, emoji: string) =>
+  dm<Message>(`${messagePath(address, code)}/reactions`, { method: "DELETE", query: { emoji }, idempotencyKey: true });
+
+/* Custom emoji ------------------------------------------------------------------------------------------------------ */
+
+export const listCustomEmoji = (signal?: AbortSignal) => dm<{ items: CustomEmoji[] }>("/api/v1/emojis", { signal });
+
+/**
+ * Adds a picture to your emoji under `name`. A name you already use for another picture gets the first free number
+ * (`party1`, `party2`…), and a picture you already have answers the one you have: read the name from the answer.
+ */
+export const addCustomEmoji = (name: string, imageUrl: string) =>
+  dm<CustomEmoji>("/api/v1/emojis", { method: "POST", body: { type: "emoji.add", data: { name, image_url: imageUrl } }, idempotencyKey: true });
+
+export const removeCustomEmoji = (name: string) => dm<null>(`/api/v1/emojis/${seg(name)}`, { method: "DELETE", idempotencyKey: true });
 
 /* Drafts ------------------------------------------------------------------------------------------------------------ */
 

@@ -26,7 +26,7 @@
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, Clock, CornerUpLeft, Pencil, Plus, X } from "lucide-react";
+import { ArrowUp, Check, Clock, CornerUpLeft, Pencil, Plus, Smile, X } from "lucide-react";
 import { accountName, conversationHref, sameAccount } from "@/lib/chat/address";
 import { editMessage } from "@/lib/chat/api";
 import { replaceMessage, upsertMessage, type MessagePages } from "@/lib/chat/cache";
@@ -53,6 +53,7 @@ import { ComposerVoice } from "../voice/voice-parts";
 import { AttachMenu } from "./attach-menu";
 import { DropOverlay } from "./drop-overlay";
 import { planDrop, type DropQuestion } from "./drop-plan";
+import { EmojiPicker, EmojiTrigger } from "../emoji/emoji-picker";
 import { GifAnchor, GifPicker } from "./gif-picker";
 import { LinkBar } from "./link-bar";
 import { filesToAttach } from "./paste";
@@ -191,6 +192,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const [editText, setEditText] = useState("");
   const [link, setLink] = useState<{ prefill: string } | null>(null);
   const [gif, setGif] = useState<{ query: string } | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [notice, setNotice] = useState<Saying | null>(null);
   /** A drop of folders with many files waits for a yes (a folder's contents were never seen); `after`: said once answered. */
   const [question, setQuestion] = useState<(DropQuestion & { after: string[] }) | null>(null);
@@ -728,6 +730,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             </div>
           </GifAnchor>
           <ComposerActions side="end">
+            <EmojiPicker open={emojiOpen} onOpenChange={setEmojiOpen} side="top" align="end" onClosed={focus} onPick={pick => {
+              setEmojiOpen(false);
+              insertText(pick.emoji);
+            }}>
+              <EmojiTrigger asChild>
+                <IconAction label="Add an emoji" icon={<Smile strokeWidth={1.75} aria-hidden="true" />} tooltipSide="top" aria-haspopup="dialog" />
+              </EmojiTrigger>
+            </EmojiPicker>
             <ComposerVoice bridge={bridge} />
           </ComposerActions>
         </div>

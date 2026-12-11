@@ -15,7 +15,7 @@ import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from "@t
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { labeledChat, labeledGroup, labeledMessage, useBook } from "./contacts";
 import { ApiError } from "@/lib/errors";
-import { getConversation, getGroup, getMe, getContracts, listConversations, listInvitations, listMessages, listChatInvitations } from "./api";
+import { getConversation, getGroup, getMe, getContracts, listConversations, listCustomEmoji, listInvitations, listMessages, listChatInvitations } from "./api";
 import { mergeListHead, mergeNewestMessages, messagesOldestFirst, summariesOf, type ConversationPages, type MessagePages } from "./cache";
 import { useConversationEvents } from "./features";
 import { chatKeys } from "./keys";
@@ -31,6 +31,16 @@ export function useChatInvitations(enabled = true) {
   const query = useQuery({ queryKey: chatKeys.chatInvitations, queryFn: ({ signal }) => listChatInvitations(signal),
     enabled: enabled && supported, refetchInterval: 15_000, staleTime: 10_000, meta: { toast: false } });
   return { ...query, supported };
+}
+/** Whether the service takes reactions and custom emoji (DM 0.18 announces both in its contracts). */
+export function useEmojiOffered(): boolean {
+  const contracts = useQuery({ queryKey: ["dm", "contracts"], queryFn: ({ signal }) => getContracts(signal), staleTime: 300_000 });
+  return !!contracts.data?.features?.reactions;
+}
+
+/** Your custom emoji, for the picker and Settings (asked for only where `enabled`). */
+export function useCustomEmoji(enabled = true) {
+  return useQuery({ queryKey: chatKeys.emojis, queryFn: ({ signal }) => listCustomEmoji(signal), enabled, staleTime: 60_000, meta: { toast: false } });
 }
 const SAFETY_REFRESH_MS = 60_000;
 /** The whole list is asked for again this often (a conversation gone without an event, an account's new id further down). */

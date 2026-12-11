@@ -6,7 +6,7 @@
  * keys. Focus goes back to the message when it closes.
  */
 import { useEffect, useRef } from "react";
-import { Braces, Copy, CornerUpLeft, Headphones, Link2, Pause, Pencil, Trash2 } from "lucide-react";
+import { Braces, Copy, CornerUpLeft, Headphones, Link2, Pause, Pencil, SmilePlus, Trash2 } from "lucide-react";
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
 import { canEditHere } from "@/lib/chat/compose";
 import type { Message } from "@/lib/chat/types";
@@ -35,6 +35,8 @@ export function MessageMenu({ state, onClose }: { state: MenuState | null; onClo
   useLayer(!!state);
   // The menu closes (state null) before its focus is handed back, so the message it was for is kept here.
   const openedFor = useRef<string | null>(null);
+  // An action that opens a layer of its own (the emoji picker) runs once the menu has closed, so that layer keeps the keyboard.
+  const next = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (message) openedFor.current = message["message-id"];
   }, [message]);
@@ -55,9 +57,18 @@ export function MessageMenu({ state, onClose }: { state: MenuState | null; onClo
       <DropdownMenuTrigger asChild>
         <span className={styles.menuAnchor} style={{ left: state?.x ?? 0, top: state?.y ?? 0 }} aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="bottom" onCloseAutoFocus={event => { event.preventDefault(); returnFocus(); }} aria-label="Message actions">
+      <DropdownMenuContent align="start" side="bottom" onCloseAutoFocus={event => {
+        event.preventDefault();
+        const run = next.current;
+        next.current = null;
+        if (run) run();
+        else returnFocus();
+      }} aria-label="Message actions">
         {message && !deleted ? (
           <>
+            {actions.readOnly || !actions.reactions || !state ? null : (
+              <DropdownMenuItem icon={<SmilePlus size={16} strokeWidth={1.75} />} onSelect={() => { next.current = () => actions.pickReaction(message, { x: state.x, y: state.y }); }}>Add a reaction…</DropdownMenuItem>
+            )}
             {actions.readOnly ? null : <DropdownMenuItem icon={<CornerUpLeft size={16} strokeWidth={1.75} />} shortcut={keys("message.reply")} onSelect={() => actions.reply(message)}>Reply</DropdownMenuItem>}
             {mine && !actions.readOnly && canEditHere(message) ? <DropdownMenuItem icon={<Pencil size={16} strokeWidth={1.75} />} shortcut={keys("message.edit")} onSelect={() => actions.edit(message)}>Edit</DropdownMenuItem> : null}
             <DropdownMenuItem icon={<Copy size={16} strokeWidth={1.75} />} shortcut={keys("message.copy")} onSelect={() => actions.copyText(message)}>Copy text</DropdownMenuItem>

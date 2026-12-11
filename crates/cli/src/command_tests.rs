@@ -40,6 +40,21 @@ fn documented_forms_parse() -> Result<()> {
         vec!["dm", "inbox", "--from", "beginning"],
         vec!["dm", "config", "telemetry", "false"],
         vec!["dm", "report", "replay failed"],
+        vec!["dm", "messages", "react", "c:ada", "00a", "👍🏽"],
+        vec![
+            "dm",
+            "messages",
+            "react",
+            "c:ada",
+            "00a",
+            ":s2:",
+            "--image-url",
+            "https://files.example/s2.png",
+        ],
+        vec!["dm", "messages", "unreact", "c:ada", "00a", ":s2:"],
+        vec!["dm", "emojis", "list"],
+        vec!["dm", "emojis", "add", "S2", "https://files.example/s2.png"],
+        vec!["dm", "emojis", "remove", ":s2:"],
         vec!["dm", "voices", "list"],
         vec!["dm", "voices", "show"],
         vec!["dm", "voices", "show", "si:scout"],
@@ -159,6 +174,8 @@ fn removed_forms_do_not_parse() {
         vec!["dm", "speech", "render"],
         vec!["dm", "speech", "transcribe"],
         vec!["dm", "messages", "listen", "c:ada"],
+        vec!["dm", "messages", "react", "c:ada", "00a"],
+        vec!["dm", "emojis", "add", "s2"],
     ] {
         assert!(Cli::try_parse_from(&args).is_err(), "{args:?} parsed");
     }

@@ -11,6 +11,7 @@
  * changes with presence polls, so only those parts read it.
  */
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
+import type { EmojiPick } from "@/lib/chat/emoji";
 import type { AccountRef, ConversationSummary, Message, Presence } from "@/lib/chat/types";
 
 export interface ThreadActions {
@@ -40,6 +41,12 @@ export interface ThreadActions {
   openMenu: (message: Message, at: { x: number; y: number }) => void;
   /** Scrolls to a message (loading older pages when needed) and highlights it. */
   jumpTo: (code: string) => void;
+  /** Whether the service takes reactions (DM 0.18); against an older one none are offered. */
+  reactions: boolean;
+  /** Adds your reaction, or takes it away when you have reacted with that emoji already. */
+  toggleReaction: (message: Message, pick: EmojiPick) => void;
+  /** Opens the emoji picker to react to a message, at a point (the toolbar's button, the menu, the reactions' +). */
+  pickReaction: (message: Message, at: { x: number; y: number }) => void;
   /** Plays or pauses a message in its sender's voice (lib/voice). */
   listen: (message: Message) => void;
   /** Opens your direct conversation with an account (the account card's "Message"). */

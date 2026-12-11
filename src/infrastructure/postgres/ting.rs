@@ -21,6 +21,8 @@ use crate::{
 pub struct TingDeliveryContext {
     /// Configured DM application ID, used as the registered type prefix.
     pub app_id: String,
+    /// The website, for the link in a reaction notice (`DM_WEB_URL`).
+    pub web_url: url::Url,
 }
 
 /// One exclusively leased, proof-ready Ting request.
@@ -60,6 +62,10 @@ struct HandoffRecord {
     routing_address: Option<String>,
     request_body: Option<String>,
     attempt_count: i64,
+    /// The emoji of a `reaction.added` notice; its reactor is the originator.
+    reaction: Option<String>,
+    originator_name: Option<String>,
+    originator_public_id: Option<String>,
 }
 
 /// Discards one claim call may record before it returns (empty) to the worker.
@@ -123,9 +129,11 @@ impl PostgresStore {
                 a.current_id AS target_public_id,
                 h.originator_kind::text AS originator_kind,h.originator_id,
                 h.conversation_id,h.public_conversation_id,h.message_sequence,h.delivery_sequence,
-                h.event,h.routing_address,h.request_body,h.attempt_count
+                h.event,h.routing_address,h.request_body,h.attempt_count,h.reaction,
+                o.display_name AS originator_name,o.current_id AS originator_public_id
             FROM ting_handoffs h
             LEFT JOIN accounts a ON a.uuid = h.target_id
+            LEFT JOIN accounts o ON o.uuid = h.originator_id
             WHERE h.accepted_at IS NULL AND h.discarded_at IS NULL {lane}
                 AND h.next_attempt_at<=clock_timestamp()
                 AND (h.lease_id IS NULL OR h.lease_expires_at<=clock_timestamp())
@@ -486,7 +494,7 @@ impl PostgresStore {
 impl TingDeliveryContext {
     fn validate(&self) -> AppResult<()> {
         validate_text(&self.app_id, "Ting producer app ID")?;
-        if self.app_id.len() + ".sync.changed".len() > 255 {
+        if self.app_id.len() + ".reactionAdded".len() > 255 {
             return Err(AppError::validation("Ting type exceeds 255 bytes"));
         }
         Ok(())
@@ -502,7 +510,11 @@ fn is_prepared_before_cutover(body: &str) -> bool {
 }
 
 fn prepared_body(record: &HandoffRecord, context: &TingDeliveryContext) -> AppResult<String> {
-    let event_type = format!("{}.syncChanged", context.app_id);
+    let event_type = if record.reaction.is_some() {
+        format!("{}.reactionAdded", context.app_id)
+    } else {
+        format!("{}.syncChanged", context.app_id)
+    };
     if let Some(body) = &record.request_body {
         let parsed: Value = serde_json::from_str(body).map_err(AppError::internal)?;
         if parsed["type"] != event_type
@@ -528,18 +540,38 @@ fn prepared_body(record: &HandoffRecord, context: &TingDeliveryContext) -> AppRe
             metadata["isi"] = json!(isi);
         }
     }
+    let mut data = json!({
+        "schema_version": 2,
+        "event": record.event,
+        "conversation_id": record.public_conversation_id,
+        "message_id": message_id,
+        "delivery_id": record.delivery_id,
+        "delivery_sequence": record.delivery_sequence,
+    });
+    if let Some(emoji) = &record.reaction {
+        // Ting's inbox shows `text` and links `url`; the message itself stays in DM.
+        let reactor = record.originator_public_id.as_deref();
+        let name = record
+            .originator_name
+            .as_deref()
+            .or(reactor)
+            .unwrap_or("Someone");
+        let mut url = context.web_url.clone();
+        url.path_segments_mut()
+            .map_err(|()| AppError::internal(anyhow::anyhow!("DM_WEB_URL cannot take a path")))?
+            .pop_if_empty()
+            .extend(["c", &record.public_conversation_id]);
+        url.set_fragment(Some(&message_id));
+        data["emoji"] = json!(emoji);
+        data["reactor"] = json!(reactor);
+        data["text"] = json!(format!("{name} reacted {emoji} to your message"));
+        data["url"] = json!(url);
+    }
     serde_json::to_string(&json!({
         "type": event_type,
         "for": record.target_id,
         "key": record.delivery_id,
-        "data": {
-            "schema_version": 2,
-            "event": record.event,
-            "conversation_id": record.public_conversation_id,
-            "message_id": message_id,
-            "delivery_id": record.delivery_id,
-            "delivery_sequence": record.delivery_sequence,
-        },
+        "data": data,
         "metadata": metadata,
     }))
     .map_err(AppError::internal)

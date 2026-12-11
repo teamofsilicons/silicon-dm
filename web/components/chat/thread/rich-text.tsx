@@ -8,11 +8,14 @@
  * Very long messages (the service allows 100 million characters) show their first part with a way to show the rest,
  * so one message cannot stall the thread.
  */
-import { isValidElement, memo, useEffect, useRef, useState } from "react";
+import { isValidElement, memo, useEffect, useMemo, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CopyButton } from "@/components/silicon-ui/copy-button/copy-button";
+import { splitCustomEmoji } from "@/lib/chat/emoji";
 import type { Block } from "@/lib/chat/markdown";
+import type { MessageEmoji } from "@/lib/chat/types";
+import { CustomEmojiView } from "../emoji/custom-emoji";
 import { cutAtWord } from "./thread-model";
 import styles from "./thread.module.css";
 
@@ -70,7 +73,41 @@ function webUrl(value: string): string | undefined {
   } catch { return undefined; }
 }
 
+/** The part of a Markdown tree this file walks: text, and nodes that hold others (code and inline code hold none). */
+interface TreeNode {
+  type: string;
+  value?: string;
+  children?: TreeNode[];
+  data?: { hName: string; hProperties: Record<string, string> };
+}
+
+/**
+ * Turns each `:name:` in the words (never in code) that the message carries a picture for into a custom emoji: a span
+ * the `span` component below draws as the picture.
+ */
+function remarkCustomEmoji(emojis: MessageEmoji[]) {
+  const walk = (node: TreeNode) => {
+    if (!node.children) return;
+    node.children = node.children.flatMap(child => {
+      if (child.type !== "text" || !child.value) {
+        walk(child);
+        return [child];
+      }
+      return splitCustomEmoji(child.value, emojis).map(part => (typeof part === "string"
+        ? { type: "text", value: part }
+        : { type: "customEmoji", data: { hName: "span", hProperties: { dataCustomEmoji: part.name, dataSrc: part.image_url } } }));
+    });
+  };
+  return () => (tree: unknown) => walk(tree as TreeNode);
+}
+
 const markdownComponents: Components = {
+  // Only custom emoji are spans (raw HTML in a message stays text).
+  span: ({ node, children }) => {
+    const name = node?.properties?.dataCustomEmoji;
+    const src = node?.properties?.dataSrc;
+    return typeof name === "string" && typeof src === "string" ? <CustomEmojiView emoji={{ name, image_url: src }} /> : <span>{children}</span>;
+  },
   p: ({ children }) => <p className={styles.paragraph}>{children}</p>,
   a: ({ href, children }) => href ? <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={styles.link}>{children}</a> : <>{children}</>,
   img: ({ src, alt }) => typeof src === "string" && src ? <a href={src} target="_blank" rel="noopener noreferrer nofollow" className={styles.link}>{alt || "Open image"}</a> : <>{alt}</>,
@@ -87,13 +124,14 @@ const markdownComponents: Components = {
   table: ({ children }) => <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Message table"><table className={styles.markdownTable}>{children}</table></div>,
 };
 
-export const RichText = memo(function RichText({ text }: { text: string }) {
+export const RichText = memo(function RichText({ text, emojis }: { text: string; emojis?: MessageEmoji[] }) {
   const [all, setAll] = useState(false);
   const long = text.length > SHOWN_AT_FIRST && !all;
   const shown = long ? cutAtWord(text, SHOWN_AT_FIRST) : text;
+  const plugins = useMemo(() => (emojis?.length ? [remarkGfm, remarkCustomEmoji(emojis)] : [remarkGfm]), [emojis]);
   return (
     <div className={styles.richText}>
-      <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents} urlTransform={value => webUrl(value)}>{shown}</Markdown>
+      <Markdown remarkPlugins={plugins} components={markdownComponents} urlTransform={value => webUrl(value)}>{shown}</Markdown>
       {long ? (
         <button type="button" className={styles.showAll} onClick={() => setAll(true)}>
           Show the whole message ({text.length.toLocaleString("en-US")} characters)

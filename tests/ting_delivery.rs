@@ -15,7 +15,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use silicon_dm::{
     infrastructure::{
@@ -648,6 +648,88 @@ async fn prepared_legacy_handoffs_keep_their_original_bytes_after_upgrade() -> R
             .sent()
             .iter()
             .any(|(_, body)| body["type"] == "dm.sync.changed")
+    );
+    app.close().await
+}
+
+#[tokio::test]
+async fn a_reaction_by_someone_else_reaches_the_author_as_a_notice_of_its_own()
+-> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let (ada, bob, _) = people(&app).await;
+    let (ada_token, bob_token) = (app.accounts.token(&ada), app.accounts.token(&bob));
+    expect_status(
+        &app.post(
+            "/api/v1/messages",
+            &ada_token,
+            json!({"recipient_id": "c:bob", "message": "ship it"}),
+        )
+        .await?,
+        StatusCode::ACCEPTED,
+    )?;
+    let reactions = "/api/v1/conversations/c:ada::c:bob/messages/000/reactions";
+    // Bob's 👍 (twice), Ada's 🔥 on her own message, then Bob takes his off.
+    for (token, emoji) in [(&bob_token, "👍"), (&bob_token, "👍"), (&ada_token, "🔥")] {
+        let reacted = app
+            .call(
+                Method::PUT,
+                reactions,
+                Some(token),
+                Some(json!({"emoji": emoji})),
+                &[],
+            )
+            .await?;
+        expect_status(&reacted, StatusCode::OK)?;
+    }
+    let off = app
+        .call(
+            Method::DELETE,
+            &format!("{reactions}?emoji=%F0%9F%91%8D"),
+            Some(&bob_token),
+            None,
+            &[],
+        )
+        .await?;
+    expect_status(&off, StatusCode::OK)?;
+
+    let recording = Recording::accepting();
+    let worker = TingDeliveryWorker::new(app.state.clone(), Some(recording.clone()));
+    for _ in 0..20 {
+        if worker.process_once().await? == 0 {
+            break;
+        }
+    }
+    let sent = recording.sent();
+    let notices: Vec<_> = sent
+        .iter()
+        .filter(|(_, body)| body["type"] == "dm.reactionAdded")
+        .collect();
+    assert_eq!(
+        notices.len(),
+        1,
+        "only Bob's first 👍 tells Ada; repeating it, her own 🔥 and taking it off do not: {notices:?}"
+    );
+    let (target, notice) = notices[0];
+    assert_eq!(target, "a8K");
+    assert_eq!(notice["for"], "a8K");
+    assert_eq!(notice["key"], notice["data"]["delivery_id"]);
+    assert_eq!(notice["data"]["schema_version"], 2);
+    assert_eq!(notice["data"]["event"], "reaction.added");
+    assert_eq!(notice["data"]["conversation_id"], "c:ada::c:bob");
+    assert_eq!(notice["data"]["message_id"], "000");
+    assert_eq!(notice["data"]["emoji"], "👍");
+    assert_eq!(notice["data"]["reactor"], "c:bob");
+    assert_eq!(notice["data"]["text"], "bob reacted 👍 to your message");
+    assert_eq!(
+        notice["data"]["url"],
+        "http://127.0.0.1:4120/c/c:ada::c:bob#000"
+    );
+    assert!(
+        sent.iter().any(|(target, body)| target == "a8K"
+            && body["type"] == "dm.syncChanged"
+            && body["data"]["event"] == "message.updated"
+            && body["key"] != notice["key"]),
+        "Ada still gets the message.updated reference, under its own key"
     );
     app.close().await
 }

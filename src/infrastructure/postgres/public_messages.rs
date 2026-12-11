@@ -444,6 +444,8 @@ fn quote(original: &Value) -> Value {
     json!({"message-id":silicon_dm_protocol::message_code(original["sequence"].as_i64().unwrap_or(0)), "sender":original["sender"], "content": if original["deleted_at"].is_null() { reply_content(original) } else { Value::Null }})
 }
 
+// One whitelist of every field a message shows, kept together so nothing slips out unlisted.
+#[allow(clippy::too_many_lines)]
 fn public_message(value: &mut Value, facts: &Facts) -> AppResult<()> {
     let sequence = value["sequence"].as_i64().ok_or(AppError::NotFound)?;
     let conversation = value["conversation_id"]
@@ -537,8 +539,10 @@ fn public_message(value: &mut Value, facts: &Facts) -> AppResult<()> {
     if let Some(app) = value.get("via_app").filter(|app| app.is_string()) {
         output["via_app"] = app.clone();
     }
-    // Transport fields are moved into the envelope by the realtime adapter.
+    // When present: reactions and custom emoji (DM 0.18), and the realtime adapter's transport.
     for key in [
+        "reactions",
+        "custom_emojis",
         "delivery_id",
         "delivery_sequence",
         "actor_id",

@@ -21,5 +21,7 @@ export const chatKeys = {
   group: (id: string, view?: string | null) => ["dm", "group", id, viewKey(view)] as const,
   gifs: (kind: "trending" | "recent" | "search", query = "") => ["dm", "gifs", kind, query] as const,
   voices: ["dm", "voices"] as const,
+  /** Your custom emoji (the same on every view: a custodian's view never reacts). */
+  emojis: ["dm", "emojis"] as const,
   voice: (account: string) => ["dm", "voice", account] as const,
 };

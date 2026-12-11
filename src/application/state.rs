@@ -35,6 +35,7 @@ impl AppState {
     pub fn ting_delivery_context(&self) -> crate::infrastructure::postgres::TingDeliveryContext {
         crate::infrastructure::postgres::TingDeliveryContext {
             app_id: self.settings.accounts.app_id.clone(),
+            web_url: self.settings.web_url.clone(),
         }
     }
 

@@ -41,6 +41,7 @@ tags:
   - {name: Drafts, description: Private cross-device drafts}
   - {name: Presence, description: Availability and transient activity}
   - {name: GIFs, description: Giphy discovery and recent history}
+  - {name: Emoji, description: 'Reactions on messages, and each account''s own custom emoji'}
   - {name: Voices, description: 'The voices accounts speak in, each account''s voice, choosing and resetting it'}
   - {name: Speech, description: 'Listening to messages, rendering scripts and transcribing audio (Deepgram, server side)'}
   - {name: Delivery, description: 'Sync feed (long-poll) and, when configured, Ting delivery'}
@@ -1275,6 +1276,71 @@ paths:
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
+  /api/v1/emojis:
+    get:
+      operationId: listCustomEmoji
+      tags: [Emoji]
+      summary: Your custom emoji, oldest first.
+      responses:
+        '200':
+          description: Your collection.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type, data]
+                properties:
+                  type: {type: string, const: emojis}
+                  data: {$ref: '#/components/schemas/CustomEmojiList'}
+              example: {type: emojis, data: {items: [{id: 0192a7c4-5c9e-7d41-9a52-6f1f6d0b7e21, name: party_parrot, image_url: 'https://dm.teamofsilicons.com/api/uploads/file?id=0192a7c4', created_at: '2026-12-11T10:00:00Z'}]}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      operationId: addCustomEmoji
+      tags: [Emoji]
+      summary: Add a custom emoji to your collection, or save one you saw (idempotent by itself).
+      description: >-
+        The name is 2 to 32 letters a–z, digits and `_` (any case; it is kept lowercase), and
+        is what you type between colons to send it. When your collection already has the name,
+        the first free number is added (`party`, then `party1`, `party2`…); the answer says
+        the name it got. A picture your collection already has answers that emoji (200) instead
+        of adding it twice; a new one is 201. At most 500 per account (409 `emoji_limit`).
+      parameters:
+        - {$ref: '#/components/parameters/OptionalIdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, data]
+              properties:
+                type: {type: string, const: emoji.add}
+                data: {$ref: '#/components/schemas/CustomEmojiInput'}
+            example: {type: emoji.add, data: {name: party_parrot, image_url: 'https://dm.teamofsilicons.com/api/uploads/file?id=0192a7c4'}}
+      responses:
+        '200': {$ref: '#/components/responses/CustomEmojiResult'}
+        '201': {$ref: '#/components/responses/CustomEmojiResult'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/v1/emojis/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        description: The emoji's name, with or without colons.
+        schema: {type: string, pattern: '^:?[A-Za-z0-9_]{2,32}:?$'}
+        example: party_parrot
+    delete:
+      operationId: removeCustomEmoji
+      tags: [Emoji]
+      summary: Take a custom emoji out of your collection (204).
+      description: Messages and reactions that show it keep their picture.
+      responses:
+        '204': {description: Removed.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
   /api/v1/contracts:
     get:
       operationId: describeContracts
@@ -1711,6 +1777,66 @@ paths:
                   properties:
                     status: {type: string, enum: [delivered, read]}
                     device_id: {$ref: '#/components/schemas/DeviceId'}
+      responses:
+        '200': {$ref: '#/components/responses/MessageResult'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/v1/conversations/{conversation_id}/messages/{message_id}/reactions:
+    parameters:
+      - {$ref: '#/components/parameters/ConversationId'}
+      - {$ref: '#/components/parameters/MessageId'}
+    put:
+      operationId: addReaction
+      tags: [Emoji]
+      summary: React to a message with an emoji (participants; idempotent by itself).
+      description: >-
+        `emoji` is one Unicode emoji (any: skin tones, flags, keycaps and ZWJ sequences too)
+        or a custom emoji's `:name:`. A `:name:` alone is the emoji of that name in your own
+        collection (404 when you have none); with `image_url` it is that picture, such as the
+        one of a reaction or message you saw, so you can add yourself to it. Reacting again
+        with the same emoji changes nothing. A message carries at most 20 different reactions
+        (409 `reaction_limit`; joining one it has is still fine); a deleted message takes none
+        (409 `conflict`). The message is delivered again to everyone in the conversation, as an
+        edit is (Ting event `message.updated`), and the answer is the message with its
+        `reactions`.
+      parameters:
+        - {$ref: '#/components/parameters/OptionalIdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, data]
+              properties:
+                type: {type: string, const: reaction.add}
+                data: {$ref: '#/components/schemas/ReactionInput'}
+            examples:
+              unicode: {value: {type: reaction.add, data: {emoji: 👍}}}
+              own_custom: {value: {type: reaction.add, data: {emoji: ':party_parrot:'}}}
+              join_custom: {value: {type: reaction.add, data: {emoji: ':party_parrot:', image_url: 'https://dm.teamofsilicons.com/api/uploads/file?id=0192a7c4'}}}
+      responses:
+        '200': {$ref: '#/components/responses/MessageResult'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeReaction
+      tags: [Emoji]
+      summary: Take your reaction off a message (idempotent by itself).
+      description: >-
+        Taking off a reaction you do not have changes nothing. The message is delivered again
+        to everyone when it changes.
+      parameters:
+        - name: emoji
+          in: query
+          required: true
+          description: The emoji to take off, URL-encoded (`%F0%9F%91%8D` for 👍), or `:name:`.
+          schema: {type: string, maxLength: 64}
+          examples: {unicode: {value: 👍}, custom: {value: ':party_parrot:'}}
+        - {$ref: '#/components/parameters/OptionalIdempotencyKey'}
       responses:
         '200': {$ref: '#/components/responses/MessageResult'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -2699,6 +2825,17 @@ components:
             properties:
               type: {type: string}
               data: {$ref: '#/components/schemas/Message'}
+    CustomEmojiResult:
+      description: The custom emoji, with the name it got.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [type, data]
+            properties:
+              type: {type: string, const: emoji}
+              data: {$ref: '#/components/schemas/CustomEmoji'}
+          example: {type: emoji, data: {id: 0192a7c4-5c9e-7d41-9a52-6f1f6d0b7e21, name: party_parrot1, image_url: 'https://dm.teamofsilicons.com/api/uploads/file?id=0192a7c4', created_at: '2026-12-11T10:00:00Z'}}
     DraftResult:
       description: The draft.
       content:
@@ -3336,6 +3473,50 @@ components:
             - {$ref: '#/components/schemas/RenderedSpeech'}
             - {type: 'null'}
         metadata: {type: object, additionalProperties: true, description: 'The sender''s metadata, exactly as sent; `{}` on a tombstone.'}
+        reactions: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/Reaction'}, description: 'DM 0.18: the emoji participants reacted with, first reaction first; absent when there are none, and on a tombstone.'}
+        custom_emojis: {type: array, items: {$ref: '#/components/schemas/MessageEmoji'}, description: 'DM 0.18: the sender''s custom emoji the text names as `:name:` (in any case), with their pictures as they were when sent; show the picture in place of each `:name:`. Absent when there are none.'}
+    Reaction:
+      type: object
+      required: [emoji, count, accounts]
+      properties:
+        emoji: {type: string, maxLength: 64, description: 'One Unicode emoji, or `:name:` for a custom one.', examples: [👍, ':party_parrot:']}
+        image_url: {type: string, format: uri, description: A custom emoji's picture; absent for a Unicode emoji.}
+        count: {type: integer, minimum: 1}
+        accounts: {type: array, items: {$ref: '#/components/schemas/AccountRef'}, description: 'Who reacted with it, earliest first.'}
+    ReactionInput:
+      type: object
+      additionalProperties: false
+      required: [emoji]
+      properties:
+        emoji: {type: string, maxLength: 64, description: 'One Unicode emoji, or `:name:` for a custom one.'}
+        image_url: {type: string, format: uri, maxLength: 2048, description: 'For `:name:` only: the picture (https), such as the one of a reaction you saw. Without it, the emoji of that name in your own collection.'}
+        replace: {type: boolean, default: false, description: 'Make this your only reaction on the message: your other reactions there come off in the same change. For interfaces that show one reaction per person.'}
+    MessageEmoji:
+      type: object
+      required: [name, image_url]
+      properties:
+        name: {type: string, pattern: '^[a-z0-9_]{2,32}$'}
+        image_url: {type: string, format: uri}
+    CustomEmoji:
+      type: object
+      required: [id, name, image_url, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, pattern: '^[a-z0-9_]{2,32}$', description: 'Typed between colons to send it (`:party_parrot:`).'}
+        image_url: {type: string, format: uri}
+        created_at: {type: string, format: date-time}
+    CustomEmojiInput:
+      type: object
+      additionalProperties: false
+      required: [name, image_url]
+      properties:
+        name: {type: string, pattern: '^:?[A-Za-z0-9_]{2,32}:?$', description: 'The name wanted; a number is added when you have it already.'}
+        image_url: {type: string, format: uri, maxLength: 2048, pattern: '^https://'}
+    CustomEmojiList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, maxItems: 500, items: {$ref: '#/components/schemas/CustomEmoji'}}
     MessageHistoryEntry:
       type: object
       required: [message, attachments, voice_transcript, reply, created_at]

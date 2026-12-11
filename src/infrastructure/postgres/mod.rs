@@ -9,6 +9,7 @@ mod conversations;
 mod delivery;
 mod directory;
 mod drafts;
+mod emoji;
 mod group_ids;
 pub(crate) mod groups;
 mod http_presence;

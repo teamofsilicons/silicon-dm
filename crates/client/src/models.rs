@@ -453,6 +453,44 @@ pub struct Message {
     /// message was not routed (or the service is older than DM 0.17). Unlike
     /// `content.recipient_id`, which names the group in a group, it is always the route.
     pub routed_to: Option<String>,
+    /// The emoji participants reacted with, first reaction first (DM 0.18; none on a
+    /// tombstone).
+    pub reactions: Vec<Reaction>,
+    /// The sender's custom emoji the text names as `:name:`, with their pictures (DM 0.18).
+    pub custom_emojis: Vec<MessageEmoji>,
+}
+/// One emoji on a message and who reacted with it (DM 0.18).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Reaction {
+    /// One Unicode emoji, or `:name:` for a custom one.
+    pub emoji: String,
+    /// A custom emoji's picture; `None` for a Unicode emoji.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+    pub count: u64,
+    /// Who reacted with it, first first.
+    #[serde(default)]
+    pub accounts: Vec<Actor>,
+}
+/// A custom emoji a message's text names (`:name:`), as its sender had it then (DM 0.18).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MessageEmoji {
+    pub name: String,
+    pub image_url: String,
+}
+/// A custom emoji in an account's own collection (DM 0.18).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CustomEmoji {
+    pub id: String,
+    /// Typed between colons to send it (`party_parrot` → `:party_parrot:`).
+    pub name: String,
+    pub image_url: String,
+    pub created_at: String,
+}
+/// An account's custom emoji, oldest first.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CustomEmojiList {
+    pub items: Vec<CustomEmoji>,
 }
 #[derive(Deserialize)]
 #[serde(remote = "Message")]
@@ -498,6 +536,10 @@ struct MessageWire {
     pub speech: Option<Speech>,
     #[serde(default)]
     pub routed_to: Option<String>,
+    #[serde(default)]
+    pub reactions: Vec<Reaction>,
+    #[serde(default)]
+    pub custom_emojis: Vec<MessageEmoji>,
 }
 /// A rendered field read leniently: a shape this release does not know leaves it empty instead
 /// of making the whole message unreadable.
@@ -583,6 +625,13 @@ impl Serialize for Message {
         value["speech"] = shown(serde_json::to_value(&self.speech).unwrap_or_default());
         value["routed_to"] = serde_json::to_value(&self.routed_to).unwrap_or_default();
         value["metadata"] = Value::Object(self.content.metadata.clone());
+        // DM 0.18, shown only when there are any, as the service does.
+        if !deleted && !self.reactions.is_empty() {
+            value["reactions"] = serde_json::to_value(&self.reactions).unwrap_or_default();
+        }
+        if !deleted && !self.custom_emojis.is_empty() {
+            value["custom_emojis"] = serde_json::to_value(&self.custom_emojis).unwrap_or_default();
+        }
         value.serialize(serializer)
     }
 }

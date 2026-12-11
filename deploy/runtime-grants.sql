@@ -18,12 +18,18 @@ GRANT EXECUTE ON FUNCTION dm_private.assert_message_content(uuid) TO :"runtime_r
 GRANT EXECUTE ON FUNCTION dm_private.assert_message_outbox_complete(uuid) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION dm_private.assert_bundle_shape(uuid) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION dm_private.assert_draft_attachment_limit(uuid, dm.actor_kind, text) TO :"runtime_role";
+-- The message_history triggers of 0056 call these on every edit and tombstone.
+GRANT EXECUTE ON FUNCTION dm_private.without_media_metadata(jsonb) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION dm_private.history_media_metadata_only(dm.message_history, dm.message_history) TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA dm TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON dm.direct_preferences, dm.chat_requests TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON dm.chat_invitations TO :"runtime_role";
 -- Named for review: the voice, speech and read-position tables of 0043 (covered above too).
 GRANT SELECT, INSERT, UPDATE, DELETE ON dm.account_voices, dm.speech_audio, dm.speech_renders,
     dm.speech_usage, dm.conversation_read_states TO :"runtime_role";
+-- Named for review: the reaction and custom emoji tables of 0057 (covered above too).
+GRANT SELECT, INSERT, UPDATE, DELETE ON dm.custom_emojis, dm.message_reactions,
+    dm.message_custom_emojis TO :"runtime_role";
 -- Historical Hook sources remain owner-readable for retention and audit, but
 -- the API/worker role has no product path that may read or mutate them.
 REVOKE ALL PRIVILEGES ON TABLE dm.system_events FROM :"runtime_role";

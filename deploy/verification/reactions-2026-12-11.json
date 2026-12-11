@@ -1,0 +1,34 @@
+{
+  "date": "2026-12-11",
+  "source_revision": "d8f599ca0d11edaa042c641551b2950e116ba709",
+  "version": "0.18.0",
+  "pull_request": "https://github.com/teamofsilicons/silicon-dm/pull/29",
+  "image_build": "https://github.com/teamofsilicons/silicon-dm/actions/runs/48830984932",
+  "service_image": "sha256:0fac4ef0f4e107312bbae1effd80ee49b778f40a65ab42f0b0295cf78724d918",
+  "website_image": "sha256:0ac82114837cdb4c41bfbb05b555e014c27892c486d5036d8218b42f029644ae",
+  "previous_service_image": "sha256:7f5af14a943570b42bf8207309c1c370a097c5fc687bceb83ee969cae8061472",
+  "previous_website_image": "sha256:6d8bdd0864495ec426a07421e31e40d63b53f5244d4de52a542f2d78faf2de21",
+  "migration": 57,
+  "database_snapshot": "dm-pre-reactions-20261211",
+  "snapshot_available_before_upgrade": true,
+  "service_backup": "/opt/silicon-accounts-apps/dm/best-chat-upgrade-20261211T170409Z",
+  "previous_website_container": "dm-accounts-web-before-1797008695",
+  "checks": {
+    "public_live": 204,
+    "public_ready": 204,
+    "website": 200,
+    "service_version": "0.18.0",
+    "contracts_announce": ["reactions", "custom_emojis"],
+    "emojis_route_unauthenticated": 401,
+    "runtime_grants": "SELECT, INSERT and DELETE on dm.custom_emojis, dm.message_reactions and dm.message_custom_emojis",
+    "speech_enabled": true,
+    "api_errors_after_upgrade": 0
+  },
+  "validation": {
+    "ci": "passed on d8f599c (Rust quality gate, web, dependency policy, deployment configuration, documentation site, release image smoke test, Silicon Apps packaging)",
+    "chat_stack_browser": "reactions from chips, the toolbar and the picker; toggling off; Settings > Emoji by link and by PNG upload with numbering; saving a custom emoji from a message; :name: from the composer",
+    "authenticated_live_check": "not run: the shared identity's DM home is served by another running relay"
+  },
+  "cli_published": false,
+  "pr_merged": false
+}

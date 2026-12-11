@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-11",
+  "source_revision": "985bc8734e151236047ee41398095a422ee9d8af",
+  "version": "0.18.0",
+  "change": "reaction notices to the message's author (Ting dm.reactionAdded) and reaction replace",
+  "pull_request": "https://github.com/teamofsilicons/silicon-dm/pull/29",
+  "image_build": "https://github.com/teamofsilicons/silicon-dm/actions/runs/48834527509",
+  "service_image": "sha256:58bf3a228409c8ec4850d39dc179133dc06453ed8eef4ffbbab85904dd3b432e",
+  "website_image": "sha256:973351e6ade161c415280d3ebbdb81741ba8fa0372f67c87d27341da6641f2f0",
+  "previous_service_image": "sha256:0fac4ef0f4e107312bbae1effd80ee49b778f40a65ab42f0b0295cf78724d918",
+  "previous_website_image": "sha256:0ac82114837cdb4c41bfbb05b555e014c27892c486d5036d8218b42f029644ae",
+  "migration": 58,
+  "database_snapshot": "dm-pre-reaction-tings-20261211",
+  "snapshot_available_before_upgrade": true,
+  "service_backup": "/opt/silicon-accounts-apps/dm/best-chat-upgrade-20261211T175418Z",
+  "previous_website_container": "dm-accounts-web-before-1797011698",
+  "ting_type": {
+    "type": "dm.reactionAdded",
+    "registered_at": "https://ting.teamofsilicons.com (the same Ting as DM_TING_URL, backend.ting.teamofsilicons.com)",
+    "schema": "deploy/ting-reaction-added.schema.json",
+    "defaults": {
+      "carbon": "allowed",
+      "silicon": "allowed"
+    }
+  },
+  "checks": {
+    "public_live": 204,
+    "public_ready": 204,
+    "website": 200,
+    "service_version": "0.18.0",
+    "contracts_reactions_notice": true,
+    "ting_handoffs_reaction_column": "text, with ting_handoffs_reaction and the widened ting_handoffs_event_check",
+    "runtime_grants_ting_handoffs": "SELECT, INSERT, UPDATE",
+    "api_and_worker_errors_after_upgrade": 0,
+    "reaction_notices_sent": "none yet: no reactions on production at the time of the check"
+  },
+  "validation": {
+    "ci": "passed on 985bc87 (push run; the pull request run passed after rerunning an unrelated read-race test)",
+    "tests": "tests/ting_delivery.rs a_reaction_by_someone_else_reaches_the_author_as_a_notice_of_its_own"
+  },
+  "pr_merged": false,
+  "cli_release": {
+    "tag": "v0.18.0 (985bc87)",
+    "release_workflow": "https://github.com/teamofsilicons/silicon-dm/actions/runs/48841300044",
+    "workflow_note": "linux-x86_64 failed once in crates/cli/tests/receive.rs inbox_watch_streams_until_stopped (SIGTERM exit) and macos-aarch64 was never given a runner; both passed on rerun",
+    "silicon_apps_packages": {
+      "linux-x86_64": "04b1da87-7525-4845-b7c1-5b76021ce8dc",
+      "linux-aarch64": "574c9e91-608e-4259-82bd-610815f5b6d3",
+      "windows-x86_64": "ba21620b-dbb6-4267-a829-57381e32181e",
+      "windows-aarch64": "a299393e-bd95-4167-89fa-5a63390655ec",
+      "macos-x86_64": "1b70f444-16e5-48fc-83c5-2c1d3a5f8bca",
+      "macos-aarch64": "be4163fc-e7a9-4ff8-925c-15fa00538441"
+    },
+    "platform_checks": "Linux validated by Silicon Apps workers; Windows and macOS uploaded with --confirm-platform-checks after the release workflow ran --help, accounts --json and login status --json on each native runner",
+    "development_release": "a810b419-eb97-48c8-9c03-2d5227997458",
+    "production_release": "a6059b55-37a2-4241-98f8-69958fba0154",
+    "installed_check": "silicon-apps install dm in an empty home installs dm 0.18.0 (macos-aarch64)"
+  },
+  "docs_site": "https://docs.dm.teamofsilicons.com (Vercel silicon-dm-docs, production; reference/ting and start/interfaces show dm.reactionAdded)",
+  "crates_published": false,
+  "crates_note": "silicon-dm-protocol and silicon-dm-client 0.18.0 not published: no crates.io credentials on the deploying machine"
+}
