@@ -117,6 +117,10 @@ pub struct ReactionInput {
     /// it, `:name:` is the emoji of that name in your own collection.
     #[serde(default)]
     pub image_url: Option<Url>,
+    /// Make this the account's only reaction on the message: its other reactions there come
+    /// off in the same change. For interfaces that show one reaction per person.
+    #[serde(default)]
+    pub replace: bool,
 }
 
 /// A custom emoji: a picture an account keeps under a name.

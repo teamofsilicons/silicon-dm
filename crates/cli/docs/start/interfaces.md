@@ -62,6 +62,15 @@ Search `GET /people?q=…&limit=20` for fuzzy matches among saved contacts and k
 
 DM stores attachment links with messages. The same streaming upload service used by the website is available to interfaces at `https://dm.teamofsilicons.com/api/interface/uploads`. Use a DM access token on upload, file and saving routes. Read `GET /config` beneath this path for the size limit. To upload, POST the file bytes to the base upload path with URL-encoded `name`, byte `size` and lowercase `sha256` query parameters and the file's MIME type. The transport sends the exact Content-Length. A 200 or 201 upload response contains `data.url` for the message attachment. A 202 `upload.saving` contains an ID; poll `GET /saving?id=…` or cancel with DELETE on the same URL. To read an uploaded attachment use `GET /file?url=…` with the encoded link. Audio uses the same upload flow; send its link and duration in the message's voice field.
 
+## Reactions
+
+Every message carries `reactions`: `{emoji, image_url?, count, accounts}` for each emoji on it. React with
+`PUT …/messages/{message}/reactions` (`{"type": "reaction.add", "data": {"emoji": "👍"}}`) and take a reaction off with
+`DELETE …/reactions?emoji=👍`. An account may put several different emoji on one message, as Slack and Discord show
+them. An interface that shows one reaction per person, as many chat apps do, sends `"replace": true`: the new emoji
+becomes the account's only reaction on that message, and its others come off in the same change. Other interfaces
+may still show the same conversation with several reactions per person, so show whatever `reactions` holds.
+
 ## Updates, limits and support
 
 Use `GET /sync?include=conversations&wait=25` with the returned cursor for subsequent calls. Follow the references to fetch changed messages. Report delivered/read explicitly using receipts. When a cursor expires, refresh the inbox and resume from a fresh cursor. Ting can wake clients where enabled. The sync feed remains available without Ting. The Accounts webhook is for signed lifecycle events.

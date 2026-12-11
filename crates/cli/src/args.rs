@@ -802,7 +802,7 @@ pub enum Messages {
     },
     /// React to a message with an emoji: any Unicode emoji, or a custom emoji's :name:.
     #[command(
-        after_help = "Reacting again with the same emoji changes nothing; everyone in the conversation sees the message again with its reactions ({\"emoji\",\"image_url\"?,\"count\",\"accounts\"}). A :name: is the custom emoji of that name in your collection (dm emojis list); --image-url reacts with the picture of one you saw instead (a reaction's or a message's custom_emojis), to add yourself to it. A message carries at most 20 different reactions.\nEXAMPLES\n  dm messages react c:ada 00a 👍\n  dm messages react g:product-design 01f 🇮🇳\n  dm messages react c:ada 00a :party_parrot:\n  dm messages react c:ada 00a :s2: --image-url https://…/s2.png\nNEXT: dm messages unreact c:ada 00a 👍; dm messages show c:ada 00a"
+        after_help = "Reacting again with the same emoji changes nothing; everyone in the conversation sees the message again with its reactions ({\"emoji\",\"image_url\"?,\"count\",\"accounts\"}). A :name: is the custom emoji of that name in your collection (dm emojis list); --image-url reacts with the picture of one you saw instead (a reaction's or a message's custom_emojis), to add yourself to it. A message carries at most 20 different reactions. --replace makes it your only reaction there (your others come off in the same change).\nEXAMPLES\n  dm messages react c:ada 00a 👍\n  dm messages react c:ada 00a ❤️ --replace    your one reaction on it\n  dm messages react g:product-design 01f 🇮🇳\n  dm messages react c:ada 00a :party_parrot:\n  dm messages react c:ada 00a :s2: --image-url https://…/s2.png\nNEXT: dm messages unreact c:ada 00a 👍; dm messages show c:ada 00a"
     )]
     React {
         #[arg(help = CONVERSATION)]
@@ -814,6 +814,9 @@ pub enum Messages {
         /// For a :name: you do not have: the picture of the one you saw.
         #[arg(long, value_name = "URL")]
         image_url: Option<String>,
+        /// Make this your only reaction on the message: your others there come off.
+        #[arg(long)]
+        replace: bool,
     },
     /// Take your reaction off a message.
     #[command(

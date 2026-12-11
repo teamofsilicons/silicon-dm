@@ -1115,6 +1115,7 @@ impl Client {
         message: impl std::fmt::Display,
         emoji: &str,
         image_url: Option<&str>,
+        replace: bool,
     ) -> Result<Message> {
         let message = message.to_string();
         validate_message_reference(&message)?;
@@ -1123,6 +1124,9 @@ impl Client {
         let mut data = json!({"emoji": emoji});
         if let Some(url) = image_url {
             data["image_url"] = json!(url);
+        }
+        if replace {
+            data["replace"] = json!(true);
         }
         self.json(
             self.request(

@@ -3490,6 +3490,7 @@ components:
       properties:
         emoji: {type: string, maxLength: 64, description: 'One Unicode emoji, or `:name:` for a custom one.'}
         image_url: {type: string, format: uri, maxLength: 2048, description: 'For `:name:` only: the picture (https), such as the one of a reaction you saw. Without it, the emoji of that name in your own collection.'}
+        replace: {type: boolean, default: false, description: 'Make this your only reaction on the message: your other reactions there come off in the same change. For interfaces that show one reaction per person.'}
     MessageEmoji:
       type: object
       required: [name, image_url]

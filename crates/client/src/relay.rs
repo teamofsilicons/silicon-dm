@@ -253,6 +253,9 @@ pub enum Operation {
         emoji: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         image_url: Option<String>,
+        /// Make it the account's only reaction on the message.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        replace: bool,
     },
     /// Takes a reaction off (DM 0.18).
     Unreact {
@@ -685,9 +688,16 @@ impl Operation {
                 message_id,
                 emoji,
                 image_url,
+                replace,
             } => serde_json::to_value(
                 client
-                    .react(conversation_id, message_id, emoji, image_url.as_deref())
+                    .react(
+                        conversation_id,
+                        message_id,
+                        emoji,
+                        image_url.as_deref(),
+                        *replace,
+                    )
                     .await?,
             )?,
             Self::Unreact {

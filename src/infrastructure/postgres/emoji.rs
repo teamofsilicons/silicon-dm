@@ -158,6 +158,7 @@ impl PostgresStore {
         input: ReactionInput,
     ) -> AppResult<Message> {
         let (emoji, custom) = reaction_key(&input.emoji)?;
+        let replace = input.replace;
         let image_url: Option<Url> = match (custom, input.image_url) {
             (false, Some(_)) => {
                 return Err(AppError::invalid(
@@ -189,6 +190,20 @@ impl PostgresStore {
             )
             .with_hint("React to another message, or send a new one."));
         }
+        // Replacing takes the account's other reactions off first, so the limit counts what stays.
+        let replaced = if replace {
+            sqlx::query(
+                "DELETE FROM message_reactions WHERE message_id=$1 AND account_uuid=$2 AND emoji<>$3",
+            )
+            .bind(message)
+            .bind(actor.id.as_str())
+            .bind(&emoji)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+        } else {
+            0
+        };
         let kinds: Vec<(String, Option<String>)> = sqlx::query_as(
             "SELECT DISTINCT emoji, image_url FROM message_reactions WHERE message_id=$1",
         )
@@ -224,7 +239,7 @@ impl PostgresStore {
         .await
         .map_err(super::map_constraint_error)?
         .rows_affected();
-        if added > 0 {
+        if added > 0 || replaced > 0 {
             ting_originator_in(&mut tx, &partition, actor).await?;
             redeliver_message_in(&mut tx, &partition, conversation, message).await?;
         }

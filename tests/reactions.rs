@@ -247,6 +247,50 @@ async fn a_message_takes_twenty_different_reactions() -> Result<(), BoxError> {
 }
 
 #[tokio::test]
+async fn one_account_reacts_several_times_or_replaces_its_reaction() -> Result<(), BoxError> {
+    let People { app, ada, bob, .. } = people().await?;
+    let message = code(&send(&app, &ada, "pick one").await?);
+    for one in ["👍", "🔥"] {
+        expect_status(
+            &react(&app, &bob, &message, json!({"emoji": one})).await?,
+            StatusCode::OK,
+        )?;
+    }
+    expect_status(
+        &react(&app, &ada, &message, json!({"emoji": "👍"})).await?,
+        StatusCode::OK,
+    )?;
+    // Replacing takes off only Bob's others; Ada keeps her 👍.
+    let (status, replaced) = react(
+        &app,
+        &bob,
+        &message,
+        json!({"emoji": "❤️", "replace": true}),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{replaced}");
+    let held: Vec<(String, u64)> = reactions(&replaced)
+        .into_iter()
+        .map(|(emoji, count, _)| (emoji, count))
+        .collect();
+    assert_eq!(
+        held,
+        [("👍".to_owned(), 1), ("❤️".to_owned(), 1)],
+        "{replaced}"
+    );
+    // Replacing with the one it already has keeps just that one.
+    let (_, again) = react(
+        &app,
+        &bob,
+        &message,
+        json!({"emoji": "❤️", "replace": true}),
+    )
+    .await?;
+    assert_eq!(reactions(&again).len(), 2, "{again}");
+    Ok(())
+}
+
+#[tokio::test]
 async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result<(), BoxError> {
     let People { app, ada, bob, .. } = people().await?;
     let picture = "https://example.com/s2.png";

@@ -932,11 +932,13 @@ async fn relay_command(
                 message,
                 emoji,
                 image_url,
+                replace,
             } => Operation::React {
                 conversation_id: conversation,
                 message_id: message,
                 emoji,
                 image_url,
+                replace,
             },
             Messages::Unreact {
                 conversation,
