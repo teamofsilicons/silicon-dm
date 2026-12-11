@@ -3482,7 +3482,7 @@ components:
         emoji: {type: string, maxLength: 64, description: 'One Unicode emoji, or `:name:` for a custom one.', examples: [👍, ':party_parrot:']}
         image_url: {type: string, format: uri, description: A custom emoji's picture; absent for a Unicode emoji.}
         count: {type: integer, minimum: 1}
-        accounts: {type: array, items: {$ref: '#/components/schemas/AccountRef'}, description: Who reacted with it, first first.}
+        accounts: {type: array, items: {$ref: '#/components/schemas/AccountRef'}, description: 'Who reacted with it, earliest first.'}
     ReactionInput:
       type: object
       additionalProperties: false
