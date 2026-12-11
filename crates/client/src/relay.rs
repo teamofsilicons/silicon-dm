@@ -245,6 +245,32 @@ pub enum Operation {
     ResetVoice {
         account: String,
     },
+    /// Adds a reaction (DM 0.18): one Unicode emoji, or a custom emoji's `:name:` (with the
+    /// picture `image_url` of one seen, else from the account's own collection).
+    React {
+        conversation_id: String,
+        message_id: String,
+        emoji: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        image_url: Option<String>,
+    },
+    /// Takes a reaction off (DM 0.18).
+    Unreact {
+        conversation_id: String,
+        message_id: String,
+        emoji: String,
+    },
+    /// The account's custom emoji (DM 0.18).
+    ListCustomEmoji,
+    /// Adds a custom emoji, or saves one seen (DM 0.18); a taken name gets a number.
+    AddCustomEmoji {
+        name: String,
+        image_url: String,
+    },
+    /// Takes a custom emoji out of the account's collection (DM 0.18).
+    RemoveCustomEmoji {
+        name: String,
+    },
 }
 impl Operation {
     /// The operation that sends `message`: `send_spoken_message` when it has speech,
@@ -322,6 +348,10 @@ impl Operation {
                 | Self::SendRichMessage { .. }
                 | Self::EditRichMessage { .. }
                 | Self::ReceiptsUpTo { .. }
+                | Self::React { .. }
+                | Self::Unreact { .. }
+                | Self::AddCustomEmoji { .. }
+                | Self::RemoveCustomEmoji { .. }
                 | Self::SetVoice { .. }
                 | Self::ResetVoice { .. }
                 | Self::CreateGroup { .. }
@@ -649,6 +679,29 @@ impl Operation {
             } => serde_json::to_value(client.set_voice(account, voice, idempotency_key).await?)?,
             Self::ResetVoice { account } => {
                 serde_json::to_value(client.reset_voice(account).await?)?
+            }
+            Self::React {
+                conversation_id,
+                message_id,
+                emoji,
+                image_url,
+            } => serde_json::to_value(
+                client
+                    .react(conversation_id, message_id, emoji, image_url.as_deref())
+                    .await?,
+            )?,
+            Self::Unreact {
+                conversation_id,
+                message_id,
+                emoji,
+            } => serde_json::to_value(client.unreact(conversation_id, message_id, emoji).await?)?,
+            Self::ListCustomEmoji => serde_json::to_value(client.custom_emojis().await?)?,
+            Self::AddCustomEmoji { name, image_url } => {
+                serde_json::to_value(client.add_custom_emoji(name, image_url).await?)?
+            }
+            Self::RemoveCustomEmoji { name } => {
+                client.remove_custom_emoji(name).await?;
+                json!({"removed": true, "name": name.trim_matches(':')})
             }
         })
     }

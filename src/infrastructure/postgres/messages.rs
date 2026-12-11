@@ -778,6 +778,8 @@ pub(crate) async fn insert_message_in(
         .await
         .map_err(map_constraint_error)?;
     }
+    super::emoji::record_message_emoji_in(transaction, message_id, sender, content.text.as_deref())
+        .await?;
     sqlx::query(
         r#"
         UPDATE conversations

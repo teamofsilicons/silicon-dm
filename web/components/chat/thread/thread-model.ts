@@ -9,12 +9,13 @@
 import { accountName, custodianFromRef, firstName, sameAccount, shellQuote } from "@/lib/chat/address";
 import { ApiError, unreachableWords as nothingAnswered } from "@/lib/errors";
 import { compareCodes } from "@/lib/chat/codes";
+import { splitCustomEmoji } from "@/lib/chat/emoji";
 import { plainPreview } from "@/lib/chat/markdown";
 import { messageMedia, type MediaKind } from "@/lib/chat/media";
 import { messageGist, spokenWords } from "@/lib/chat/preview";
 import type { OutboxItem } from "@/lib/chat/outbox";
 import { layoutCommand } from "../details/cli";
-import type { AccountRef, Activity, AttachmentDetail, ConversationSummary, Gif, Message, MessageCreate, VoiceNote } from "@/lib/chat/types";
+import type { AccountRef, Activity, AttachmentDetail, ConversationSummary, Gif, Message, MessageCreate, MessageEmoji, VoiceNote } from "@/lib/chat/types";
 
 type Who = Pick<AccountRef, "id" | "uuid">;
 
@@ -144,7 +145,10 @@ export function sameMessageVersion(a: Message, b: Message): boolean {
     a.sender.id === b.sender.id &&
     a.sender.display_name === b.sender.display_name &&
     a.sender.pfp_url === b.sender.pfp_url &&
-    a.sender.deleted === b.sender.deleted
+    a.sender.deleted === b.sender.deleted &&
+    // Small lists (twenty kinds of reaction at most), compared only between two copies of one row.
+    JSON.stringify(a.reactions ?? []) === JSON.stringify(b.reactions ?? []) &&
+    JSON.stringify(a.custom_emojis ?? []) === JSON.stringify(b.custom_emojis ?? [])
   );
 }
 
@@ -188,9 +192,13 @@ export function arrivedSends(items: Array<Pick<OutboxItem, "key" | "createdAt" |
 const EMOJI = /^(?:\p{Regional_Indicator}{2}|[#*0-9]️?⃣|\p{Extended_Pictographic}[︎️]?\p{Emoji_Modifier}?(?:‍\p{Extended_Pictographic}[︎️]?\p{Emoji_Modifier}?)*(?:\uDB40[\uDC20-\uDC7F]+)?)$/u;
 const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("en", { granularity: "grapheme" }) : null;
 
-/** How many emoji a message is made of when it is only emoji (1 to 3, shown large, as chat apps do), else 0. */
-export function emojiOnly(text: string | null | undefined): number {
-  const value = text?.trim();
+/**
+ * How many emoji a message is made of when it is only emoji (1 to 3, shown large, as chat apps do), else 0. The custom
+ * emoji it carries count as one each (`custom`: the message's `custom_emojis`).
+ */
+export function emojiOnly(text: string | null | undefined, custom?: MessageEmoji[]): number {
+  // Each custom emoji stands in as one Unicode emoji, so the count below treats both alike.
+  const value = (custom?.length && text ? splitCustomEmoji(text, custom).map(part => (typeof part === "string" ? part : " \u{1F600} ")).join("") : text)?.trim();
   if (!value || value.length > 64 || !segmenter) return 0;
   let count = 0;
   for (const { segment } of segmenter.segment(value)) {

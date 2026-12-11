@@ -268,6 +268,12 @@ pub struct Message {
     /// example `interface`); absent when the sender sent it itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_app: Option<String>,
+    /// Emoji the participants reacted with, oldest first; none on a deleted message.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reactions: Vec<super::Reaction>,
+    /// The sender's custom emoji the text names as `:name:`, as they were when sent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_emojis: Vec<super::MessageEmoji>,
 }
 
 /// Cursor-paginated messages.

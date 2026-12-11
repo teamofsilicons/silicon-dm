@@ -1105,6 +1105,79 @@ impl Client {
         )
         .await
     }
+    /// Reacts to a message (DM 0.18): `emoji` is one Unicode emoji, or a custom emoji's
+    /// `:name:`, from your own collection or, with `image_url`, the picture of one you saw (a
+    /// reaction's or a message's). Reacting again with the same emoji changes nothing. The
+    /// answer is the message with its `reactions`.
+    pub async fn react(
+        &self,
+        conversation: impl std::fmt::Display,
+        message: impl std::fmt::Display,
+        emoji: &str,
+        image_url: Option<&str>,
+    ) -> Result<Message> {
+        let message = message.to_string();
+        validate_message_reference(&message)?;
+        let conversation = conversation.to_string();
+        validate_conversation_id(&conversation)?;
+        let mut data = json!({"emoji": emoji});
+        if let Some(url) = image_url {
+            data["image_url"] = json!(url);
+        }
+        self.json(
+            self.request(
+                Method::PUT,
+                &format!("conversations/{conversation}/messages/{message}/reactions"),
+            )?
+            .json(&data),
+        )
+        .await
+    }
+    /// Takes your reaction off a message (DM 0.18); one you do not have changes nothing.
+    pub async fn unreact(
+        &self,
+        conversation: impl std::fmt::Display,
+        message: impl std::fmt::Display,
+        emoji: &str,
+    ) -> Result<Message> {
+        let message = message.to_string();
+        validate_message_reference(&message)?;
+        let conversation = conversation.to_string();
+        validate_conversation_id(&conversation)?;
+        self.json(
+            self.request(
+                Method::DELETE,
+                &format!("conversations/{conversation}/messages/{message}/reactions"),
+            )?
+            .query(&[("emoji", emoji)]),
+        )
+        .await
+    }
+    /// Your custom emoji, oldest first (DM 0.18).
+    pub async fn custom_emojis(&self) -> Result<CustomEmojiList> {
+        self.json(self.request(Method::GET, "emojis")?).await
+    }
+    /// Adds a custom emoji to your collection, or saves one you saw: `name` (2 to 32 of a–z,
+    /// 0–9 and `_`, any case) gets a number when you have it already (`party1`, `party2`…), so
+    /// read the name it got from the answer. A picture you already have answers that emoji.
+    pub async fn add_custom_emoji(&self, name: &str, image_url: &str) -> Result<CustomEmoji> {
+        self.json(
+            self.request(Method::POST, "emojis")?
+                .json(&json!({"name": name, "image_url": image_url})),
+        )
+        .await
+    }
+    /// Takes a custom emoji out of your collection; messages that show it keep its picture.
+    pub async fn remove_custom_emoji(&self, name: &str) -> Result<()> {
+        let name = name.trim_matches(':');
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(Error::Configuration(format!(
+                "{name} is not a custom emoji name: 2 to 32 letters, digits and _."
+            )));
+        }
+        self.empty(self.request(Method::DELETE, &format!("emojis/{name}"))?)
+            .await
+    }
     pub async fn record_receipt(
         &self,
         conversation: impl std::fmt::Display,

@@ -16,10 +16,11 @@ import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { ButtonLink } from "@/components/foundation/button-link";
 import { Button } from "@/components/silicon-ui/button/button";
 import { accountName, conversationHref, conversationKind, conversationTitle, directParticipants, inboxHref, isGroupAddress, messageUrl, otherParticipants, sameAccount, type ConversationKind } from "@/lib/chat/address";
-import { deleteMessage } from "@/lib/chat/api";
+import { deleteMessage, react, unreact } from "@/lib/chat/api";
+import { reactedBy, withReaction } from "@/lib/chat/emoji";
 import { draftHint, type DraftHint } from "@/lib/chat/drafts";
-import { replaceMessage, upsertMessage, type MessagePages } from "@/lib/chat/cache";
-import { OLDER_PAGE_LIMIT, useConversation, useMessages } from "@/lib/chat/hooks";
+import { findMessage, replaceMessage, upsertMessage, type MessagePages } from "@/lib/chat/cache";
+import { OLDER_PAGE_LIMIT, useConversation, useEmojiOffered, useMessages } from "@/lib/chat/hooks";
 import { chatKeys } from "@/lib/chat/keys";
 import { discardSend, retrySend, useConversationOutbox } from "@/lib/chat/outbox-store";
 import { useParticipantsPresence } from "@/lib/chat/presence";
@@ -39,6 +40,7 @@ import { DetailsPortal } from "../shell/details";
 import { MessageDetailsDialog } from "./message-details-dialog";
 import { MessageList, type MessageListHandle } from "./message-list";
 import { MessageMenu, type MenuState } from "./message-menu";
+import { ReactionPicker, type ReactionTarget } from "./reactions";
 import { ThreadBeginning } from "./thread-beginning";
 import { ThreadHeader } from "./thread-header";
 import { conversationPhrase, custodianOf, findFirstUnread, plainFailure, unreadBeyondLoaded, unreadWithinReach, viewedName, type Busy, type FirstUnread } from "./thread-model";
@@ -88,6 +90,8 @@ export function ConversationView({ address }: { address: string }) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [detailsFor, setDetailsFor] = useState<Message | null>(null);
+  const [reacting, setReacting] = useState<ReactionTarget | null>(null);
+  const reactions = useEmojiOffered();
   useShortcutScope("thread", true);
 
   const guess = useMemo(() => fromAddress(address, perspective), [address, perspective]);
@@ -221,6 +225,22 @@ export function ConversationView({ address }: { address: string }) {
         window.history.replaceState(window.history.state, "", `${conversationHref(address, { view })}#${code}`);
         list.current?.jumpTo(code);
       },
+      reactions,
+      // Shown at once, then the service's answer takes its place (or the change is undone, and the reason said).
+      toggleReaction: (message, pick) => {
+        const code = message["message-id"];
+        const now = findMessage(queryClient.getQueryData<MessagePages>(messagesKey), code) ?? message;
+        const had = (now.reactions ?? []).some(reaction => reaction.emoji === pick.emoji && reactedBy(reaction, perspective));
+        queryClient.setQueryData<MessagePages>(messagesKey, data => replaceMessage(data, withReaction(now, perspective, pick, !had)));
+        (had ? unreact(address, code, pick.emoji) : react(address, code, pick.emoji, pick.imageUrl))
+          .then(updated => applyMessage(queryClient, perspective, updated))
+          .catch(failure => {
+            const current = findMessage(queryClient.getQueryData<MessagePages>(messagesKey), code);
+            if (current) queryClient.setQueryData<MessagePages>(messagesKey, data => replaceMessage(data, withReaction(current, perspective, pick, had)));
+            notify.error(plainFailure(failure), had ? "Your reaction was not taken away" : "Your reaction was not added");
+          });
+      },
+      pickReaction: (message, at) => setReacting({ message, ...at }),
       listen: message => toggleListen(address, message),
       // The same path as New conversation: into the cache, opened, its message field ready for the first word.
       openDirect: account => {
@@ -232,7 +252,7 @@ export function ConversationView({ address }: { address: string }) {
       focusComposer: () => composer.current?.focus(),
       layers,
     };
-  }, [address, view, readOnly, perspective, me.account, queryClient, startConversation, layers]);
+  }, [address, view, readOnly, perspective, me.account, queryClient, startConversation, layers, reactions]);
 
   const people = useMemo<ThreadPeople>(() => ({
     conversation,
@@ -339,6 +359,7 @@ export function ConversationView({ address }: { address: string }) {
           <Composer ref={composer} address={address} name={name} messages={thread.messages} me={perspective} groupMembers={conversation?.group ? conversation.participants : undefined} disabledReason={disabledReason} draftHint={hint} onSent={onSent} onSelectLast={onSelectLast} onLeave={onLeave} />
         </section>
         <MessageMenu state={menu} onClose={() => setMenu(null)} />
+        <ReactionPicker target={reacting} onClose={() => setReacting(null)} />
         <MessageDetailsDialog message={detailsFor} address={address} view={view} where={where} onClose={() => setDetailsFor(null)} />
         <DetailsPortal title={isGroupAddress(address) ? "Group details" : "Details"}>
           <DetailsPanel conversation={conversation} address={address} presence={presence} />

@@ -7,7 +7,7 @@ use axum::{
     extract::DefaultBodyLimit,
     http::{HeaderName, Method, StatusCode, Uri, header},
     response::Response,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 use tower::ServiceBuilder;
 use tower_http::{
@@ -161,6 +161,12 @@ fn build_api_router(state: AppState) -> Router {
             "/conversations/{conversation_id}/messages/{message_id}/receipts",
             post(handlers::record_message_receipt),
         )
+        .route(
+            "/conversations/{conversation_id}/messages/{message_id}/reactions",
+            put(super::emoji::react).delete(super::emoji::unreact),
+        )
+        .route("/emojis", get(super::emoji::list).post(super::emoji::add))
+        .route("/emojis/{name}", delete(super::emoji::remove))
         .route(
             "/conversations/{conversation_id}/bundles",
             post(handlers::create_message_bundle),

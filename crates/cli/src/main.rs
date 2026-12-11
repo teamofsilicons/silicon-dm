@@ -927,6 +927,26 @@ async fn relay_command(
                 message_id: message,
                 idempotency_key: key,
             },
+            Messages::React {
+                conversation,
+                message,
+                emoji,
+                image_url,
+            } => Operation::React {
+                conversation_id: conversation,
+                message_id: message,
+                emoji,
+                image_url,
+            },
+            Messages::Unreact {
+                conversation,
+                message,
+                emoji,
+            } => Operation::Unreact {
+                conversation_id: conversation,
+                message_id: message,
+                emoji,
+            },
             Messages::Listen { .. } | Messages::Transcribe { .. } => {
                 bail!("dm messages listen and transcribe do not use the relay")
             }
@@ -1057,6 +1077,11 @@ async fn relay_command(
             Gifs::Trending => Operation::TrendingGifs,
             Gifs::Search { query } => Operation::SearchGifs { query },
             Gifs::Recent => Operation::RecentGifs,
+        },
+        Command::Emojis { command } => match command {
+            Emojis::List => Operation::ListCustomEmoji,
+            Emojis::Add { name, image_url } => Operation::AddCustomEmoji { name, image_url },
+            Emojis::Remove { name } => Operation::RemoveCustomEmoji { name },
         },
         _ => bail!("unsupported command"),
     };

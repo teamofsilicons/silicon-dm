@@ -1,21 +1,22 @@
 "use client";
 
 /**
- * Settings (G S): Voice, Listening, Sending, Keyboard, Notifications, Account and Report a problem, in one calm
- * column. On wide screens Silicon UI's nav list sits beside it and follows the reading position; narrower, a line of
+ * Settings (G S): Voice, Listening, Sending, Direct messages, Emoji, Keyboard, Notifications, Account and Report a
+ * problem, in one calm column. On wide screens Silicon UI's nav list sits beside it and follows the reading position; narrower, a line of
  * the sections' names sits under the title (no sideways scrolling). Every section has an address (`/settings#keyboard`),
  * so the palette, the keyboard (G V) and links go straight to one. An address that names no section (`#reach`, which
  * DM 0.17.0 and older linked to) opens the page at its top.
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { ArrowLeft, Bell, Bug, CircleUserRound, Headphones, Keyboard, Send, Volume2 } from "lucide-react";
+import { ArrowLeft, Bell, Bug, CircleUserRound, Headphones, Keyboard, Send, Smile, Volume2 } from "lucide-react";
 import { NavItem, NavList } from "@/components/silicon-ui/nav-list/nav-list";
 import { inboxHref } from "@/lib/chat/address";
 import { useTitle } from "@/lib/chat/title";
 import { ListeningSettings, VoiceSettings } from "../voice/settings-parts";
 import { useChat } from "../shell/chat-context";
 import { DirectSettings } from "../contacts/requests";
+import { EmojiSettings } from "../emoji/emoji-settings";
 import { KeyboardSection } from "./keyboard-section";
 import { AccountSection, NotificationsSection, ReportSection, SendingSection } from "./sections";
 import styles from "./settings.module.css";
@@ -112,6 +113,7 @@ export function SettingsPage() {
     { id: "listening", title: "Listening", description: "Listen to messages, and Listen mode.", icon: icon(Headphones), body: <ListeningSettings /> },
     { id: "sending", title: "Sending", description: "Which keys send a message.", icon: icon(Send), body: <SendingSection /> },
     { id: "direct-messages", title: "Direct messages", description: "Choose who can start a chat with you.", icon: icon(Send), body: <DirectSettings /> },
+    { id: "emoji", title: "Emoji", description: "Your custom emoji: add a picture under a name, then type :name: to send it.", icon: icon(Smile), body: <EmojiSettings /> },
     { id: "keyboard", title: "Keyboard", description: "Every shortcut, and your own keys for them.", icon: icon(Keyboard), body: <KeyboardSection /> },
     { id: "notifications", title: "Notifications", description: "When this browser tells you about new messages.", icon: icon(Bell), body: <NotificationsSection /> },
     { id: "account", title: "Account", description: "Who you are signed in as.", icon: icon(CircleUserRound), body: <AccountSection /> },

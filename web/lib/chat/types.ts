@@ -165,6 +165,30 @@ export interface Message {
    * not routed (DM 0.17); absent on an older service, where `recipient_id` carries it in a direct conversation only.
    */
   routed_to?: string | null;
+  /** Reactions, in the order they were first added (DM 0.18; absent when there are none, and on an older service). */
+  reactions?: Reaction[];
+  /** The custom emoji its words name as `:name:`, with the picture each stood for when it was sent (DM 0.18). */
+  custom_emojis?: MessageEmoji[];
+}
+
+/** One emoji on a message and every account that reacted with it. `image_url` marks a custom emoji (`:name:`). */
+export interface Reaction {
+  emoji: string;
+  image_url?: string;
+  count: number;
+  accounts: AccountRef[];
+}
+
+/** A custom emoji a message's words name, as it was when sent. */
+export interface MessageEmoji {
+  name: string;
+  image_url: string;
+}
+
+/** One of your own custom emoji (GET /api/v1/emojis). */
+export interface CustomEmoji extends MessageEmoji {
+  id: string;
+  created_at: string;
 }
 
 export interface GroupSummary {

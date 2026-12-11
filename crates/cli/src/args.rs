@@ -290,6 +290,11 @@ pub enum Command {
         #[command(subcommand)]
         command: Gifs,
     },
+    /// Your custom emoji: add, list, remove, or save one you saw (send it as :name:).
+    Emojis {
+        #[command(subcommand)]
+        command: Emojis,
+    },
     /// One page of the sync feed: references to what changed for you (pass the cursor back).
     #[command(
         after_help = "EXAMPLES\n  dm sync --reset                     a cursor at the current head\n  dm sync --cursor CURSOR --wait 30   events after CURSOR; waits up to 30 s for a new one\n  dm sync --cursor CURSOR --conversations   conversation events too\n\nEvents are references ({event_id, sequence, type, conversation_id, message_id}); read the message with dm messages show. With --conversations, events of type conversation say what happened to a conversation ({event_id, sequence, type, conversation_id, change}: created, invited, added, invitation_accepted, invitation_declined, invitation_cancelled, left, removed, renamed, description_changed, members_changed, owners_changed, or read, which adds unread_count and last_read_message_id after you read there on any device); read it with dm conversations show (left and removed: it is gone). Keep the returned cursor even when events is empty. A 409 sync_reset_required means: dm sync --reset, then refresh with dm conversations list.\nFor a stream with messages included, use dm inbox --watch.\nNEXT: dm messages show CONVERSATION MESSAGE for each message event"
@@ -795,6 +800,33 @@ pub enum Messages {
         #[arg(help = MESSAGE)]
         message: String,
     },
+    /// React to a message with an emoji: any Unicode emoji, or a custom emoji's :name:.
+    #[command(
+        after_help = "Reacting again with the same emoji changes nothing; everyone in the conversation sees the message again with its reactions ({\"emoji\",\"image_url\"?,\"count\",\"accounts\"}). A :name: is the custom emoji of that name in your collection (dm emojis list); --image-url reacts with the picture of one you saw instead (a reaction's or a message's custom_emojis), to add yourself to it. A message carries at most 20 different reactions.\nEXAMPLES\n  dm messages react c:ada 00a 👍\n  dm messages react g:product-design 01f 🇮🇳\n  dm messages react c:ada 00a :party_parrot:\n  dm messages react c:ada 00a :s2: --image-url https://…/s2.png\nNEXT: dm messages unreact c:ada 00a 👍; dm messages show c:ada 00a"
+    )]
+    React {
+        #[arg(help = CONVERSATION)]
+        conversation: String,
+        #[arg(help = MESSAGE)]
+        message: String,
+        /// One emoji (👍, 👍🏽, 🇮🇳, 👨‍👩‍👧) or a custom emoji's :name:.
+        emoji: String,
+        /// For a :name: you do not have: the picture of the one you saw.
+        #[arg(long, value_name = "URL")]
+        image_url: Option<String>,
+    },
+    /// Take your reaction off a message.
+    #[command(
+        after_help = "Taking off a reaction you do not have changes nothing.\nEXAMPLES\n  dm messages unreact c:ada 00a 👍\n  dm messages unreact c:ada 00a :party_parrot:\nNEXT: dm messages show c:ada 00a"
+    )]
+    Unreact {
+        #[arg(help = CONVERSATION)]
+        conversation: String,
+        #[arg(help = MESSAGE)]
+        message: String,
+        /// The emoji to take off, or :name:.
+        emoji: String,
+    },
     /// Save a message's speech as a WAV file: a spoken message, or any message read in its sender's voice.
     #[command(after_help = LISTEN_HELP)]
     Listen {
@@ -1067,6 +1099,31 @@ pub enum Gifs {
         after_help = "EXAMPLES\n  dm gifs recent\nNEXT: dm messages send c:ada --data gif.json"
     )]
     Recent,
+}
+
+#[derive(Subcommand)]
+pub enum Emojis {
+    /// Your custom emoji, oldest first.
+    #[command(
+        after_help = "Prints {\"items\":[{\"id\",\"name\",\"image_url\",\"created_at\"}]}. Write :name: in a message's text to send one; everyone sees its picture (the message's custom_emojis).\nEXAMPLES\n  dm emojis list\nNEXT: dm messages send c:ada --text 'shipped :party_parrot:'"
+    )]
+    List,
+    /// Add a picture to your collection under a name, or save one you saw in a message.
+    #[command(
+        after_help = "NAME is 2 to 32 letters a-z, digits and _ (any case; kept lowercase). A name you already have gets the first free number: party, then party1, party2… so read the name it got from the answer. A picture you already have answers that emoji instead of adding it twice. To save one you saw, take its name and image_url from the message's custom_emojis or reactions. At most 500.\nEXAMPLES\n  dm emojis add party_parrot https://…/parrot.gif\n  dm emojis add s2 https://…/s2.png\nNEXT: dm messages send c:ada --text 'done :party_parrot:'; dm messages react c:ada 00a :party_parrot:"
+    )]
+    Add {
+        /// The name wanted (what you type between colons).
+        name: String,
+        /// The picture: an https link.
+        image_url: String,
+    },
+    /// Take a custom emoji out of your collection (messages that show it keep it).
+    #[command(after_help = "EXAMPLES\n  dm emojis remove party_parrot\nNEXT: dm emojis list")]
+    Remove {
+        /// Its name, with or without colons.
+        name: String,
+    },
 }
 
 #[derive(Args)]

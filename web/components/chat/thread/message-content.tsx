@@ -18,6 +18,7 @@ import { plainPreview } from "@/lib/chat/markdown";
 import { mediaKind, messageMedia } from "@/lib/chat/media";
 import { messageGist } from "@/lib/chat/preview";
 import type { Message, QuotedContent, Reply } from "@/lib/chat/types";
+import { EmojiText } from "../emoji/custom-emoji";
 import { SpeechMessage, VoiceNote } from "../voice/voice-parts";
 import { Attachments, GifView } from "./attachments";
 import { RichText } from "./rich-text";
@@ -111,7 +112,7 @@ export function MessageContent({ message, emoji }: { message: Message; emoji: nu
   return (
     <>
       {message.reply ? <ReplyQuote reply={message.reply} /> : null}
-      {message.message ? (emoji ? <p className={styles.emoji} data-count={emoji}>{message.message.trim()}</p> : <RichText text={message.message} />) : null}
+      {message.message ? (emoji ? <p className={styles.emoji} data-count={emoji}><EmojiText text={message.message.trim()} emojis={message.custom_emojis} /></p> : <RichText text={message.message} emojis={message.custom_emojis} />) : null}
       {message.speech ? <SpeechMessage speech={message.speech} address={actions.address} code={code} captioned={captioned} /> : null}
       {message.voice ? <VoiceNote voice={message.voice} transcript={message.voice_transcript} address={actions.address} code={code} /> : null}
       <Attachments items={media.attachments} />

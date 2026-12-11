@@ -6,6 +6,7 @@ pub mod audio;
 mod bundle;
 mod conversation;
 mod draft;
+pub mod emoji;
 mod group;
 mod idempotency;
 mod message;
@@ -22,6 +23,9 @@ pub use conversation::{
     Conversation, ConversationAccess, ConversationChange, ConversationPage, UnreadTotal,
 };
 pub use draft::{Draft, DraftInput};
+pub use emoji::{
+    CustomEmoji, CustomEmojiInput, CustomEmojiList, MessageEmoji, Reaction, ReactionInput,
+};
 pub use group::{
     GroupCreate, GroupDetails, GroupSettings, MAX_GROUP_DESCRIPTION_CHARACTERS,
     MAX_GROUP_NAME_CHARACTERS, unaddressable_name,

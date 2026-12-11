@@ -123,9 +123,12 @@ pub(crate) fn route_requirement(method: &Method, path: &str) -> AuthRequirement 
         // that may read them can follow new ones (Ting is off by default). Listening reads
         // a message too; its renders are charged to the account either way.
         "messages" | "message" | "bundle" | "sync" | "speech" if read => Some("dm.messages.read"),
-        "create_conversation" | "message.create" | "message.updated" | "message.deleted" => {
-            Some("dm.messages.write")
-        }
+        "create_conversation"
+        | "message.create"
+        | "message.updated"
+        | "message.deleted"
+        | "reaction.add"
+        | "reaction.remove" => Some("dm.messages.write"),
         "receipt" | "receipts" => Some("dm.receipts.write"),
         "draft" | "put_draft" | "delete_draft" => Some("dm.drafts.write"),
         _ => None,
@@ -690,7 +693,16 @@ mod tests {
             Some("dm.drafts.write")
         );
         assert_eq!(scope(Method::GET, "/api/v1/sync"), Some("dm.messages.read"));
+        assert_eq!(
+            scope(
+                Method::PUT,
+                "/api/v1/conversations/x/messages/00a/reactions"
+            ),
+            Some("dm.messages.write")
+        );
         for (method, path) in [
+            (Method::GET, "/api/v1/emojis"),
+            (Method::POST, "/api/v1/emojis"),
             (Method::POST, "/api/v1/groups"),
             (Method::PATCH, "/api/v1/groups/g:team"),
             (Method::GET, "/api/v1/me"),

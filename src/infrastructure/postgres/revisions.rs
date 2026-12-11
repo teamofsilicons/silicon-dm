@@ -151,18 +151,7 @@ impl PostgresStore {
             };
             return Err(refusal.error(&mut tx, &original).await?);
         }
-        // Transaction-local provenance for the Ting handoffs of this revision.
-        sqlx::query("SELECT set_config('dm.ting_originator',$1,true)")
-            .bind(
-                serde_json::json!({
-                    "organization_id": org.as_str(),
-                    "actor_kind": actor.actor_type.as_str(),
-                    "actor_id": actor.id.as_str(),
-                })
-                .to_string(),
-            )
-            .execute(&mut *tx)
-            .await?;
+        ting_originator_in(&mut tx, org, actor).await?;
         if let Some(content) = &content {
             let sender = content
                 .sender_id
@@ -246,28 +235,15 @@ impl PostgresStore {
                 super::messages::limit_allowance(limit, job),
             ));
         }
-        // Private outbox discriminator prevents delivery deduplication from hiding later
-        // edits/deletions. Revision 1 is the send; the outbox may have let a message's older
-        // deliveries go (retention), so a revision is never below 2 here.
-        let next: i64 = sqlx::query_scalar("SELECT COALESCE(max(delivery_revision),1)+1 FROM actor_deliveries WHERE message_id=$1 AND delivery_kind='message'")
-            .bind(id).fetch_one(&mut *tx).await?;
+        if let Some(content) = &content {
+            super::emoji::record_message_emoji_in(&mut tx, id, actor, content.text.as_deref())
+                .await?;
+        }
         sqlx::query("UPDATE conversations SET updated_at=clock_timestamp() WHERE id=$1")
             .bind(conversation)
             .execute(&mut *tx)
             .await?;
-        // Include sender devices so every authenticated view converges.
-        let targets: Vec<(String, String)> = sqlx::query_as(
-            "SELECT actor_kind::text, actor_id FROM effective_conversation_participants WHERE conversation_id=$1 ORDER BY actor_kind, actor_id"
-        ).bind(conversation).fetch_all(&mut *tx).await?;
-        for (kind, target) in targets {
-            sqlx::query("INSERT INTO actor_deliveries(id,organization_id,target_kind,target_id,sequence,delivery_kind,conversation_id,message_id,delivery_revision) VALUES($1,$2,$3::text::actor_kind,$4,1,'message',$5,$6,$7)")
-                .bind(Uuid::now_v7()).bind(org.as_str()).bind(&kind).bind(&target).bind(conversation).bind(id).bind(next)
-                .execute(&mut *tx).await.map_err(map_constraint_error)?;
-            sqlx::query("SELECT pg_notify('dm_delivery', $1)")
-                .bind(serde_json::json!({ "account": target }).to_string())
-                .execute(&mut *tx)
-                .await?;
-        }
+        redeliver_message_in(&mut tx, org, conversation, id).await?;
         complete(
             &mut tx,
             &accounts,
@@ -285,6 +261,56 @@ impl PostgresStore {
         drop(content);
         self.load_message(id).await
     }
+}
+
+/// Names `actor` as the originator of the Ting handoffs this transaction's deliveries make
+/// (transaction-local; never from a payload).
+pub(crate) async fn ting_originator_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    partition: &OrganizationId,
+    actor: &ActorRef,
+) -> AppResult<()> {
+    sqlx::query("SELECT set_config('dm.ting_originator',$1,true)")
+        .bind(
+            serde_json::json!({
+                "organization_id": partition.as_str(),
+                "actor_kind": actor.actor_type.as_str(),
+                "actor_id": actor.id.as_str(),
+            })
+            .to_string(),
+        )
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Delivers a changed message again to every participant (their sync feeds and Ting), as
+/// an edit, a tombstone or a reaction does.
+pub(crate) async fn redeliver_message_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    partition: &OrganizationId,
+    conversation: Uuid,
+    id: Uuid,
+) -> AppResult<()> {
+    // Private outbox discriminator prevents delivery deduplication from hiding later
+    // edits/deletions. Revision 1 is the send; the outbox may have let a message's older
+    // deliveries go (retention), so a revision is never below 2 here.
+    let next: i64 = sqlx::query_scalar("SELECT COALESCE(max(delivery_revision),1)+1 FROM actor_deliveries WHERE message_id=$1 AND delivery_kind='message'")
+        .bind(id).fetch_one(&mut **tx).await?;
+    // Include sender devices so every authenticated view converges.
+    let targets: Vec<(String, String)> = sqlx::query_as(
+        "SELECT actor_kind::text, actor_id FROM effective_conversation_participants WHERE conversation_id=$1 ORDER BY actor_kind, actor_id"
+    ).bind(conversation).fetch_all(&mut **tx).await?;
+    for (kind, target) in targets {
+        sqlx::query("INSERT INTO actor_deliveries(id,organization_id,target_kind,target_id,sequence,delivery_kind,conversation_id,message_id,delivery_revision) VALUES($1,$2,$3::text::actor_kind,$4,1,'message',$5,$6,$7)")
+            .bind(Uuid::now_v7()).bind(partition.as_str()).bind(&kind).bind(&target).bind(conversation).bind(id).bind(next)
+            .execute(&mut **tx).await.map_err(map_constraint_error)?;
+        sqlx::query("SELECT pg_notify('dm_delivery', $1)")
+            .bind(serde_json::json!({ "account": target }).to_string())
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Why an account may not change a message, in words that name who may.

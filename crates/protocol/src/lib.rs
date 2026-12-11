@@ -81,6 +81,11 @@ pub fn http_type(method: &str, path: &str) -> &'static str {
         (_, ["conversations", _, "messages", _]) => "message",
         (_, ["conversations", _, "messages", _, "receipts"]) => "receipt",
         (_, ["conversations", _, "messages", _, "speech"]) => "speech",
+        ("PUT", ["conversations", _, "messages", _, "reactions"]) => "reaction.add",
+        ("DELETE", ["conversations", _, "messages", _, "reactions"]) => "reaction.remove",
+        ("POST", ["emojis"]) => "emoji.add",
+        (_, ["emojis"]) => "emojis",
+        (_, ["emojis", _]) => "emoji.remove",
         (_, ["conversations", _, "bundles"]) => "create_bundle",
         (_, ["conversations", _, "bundles", _]) => "bundle",
         ("PUT", ["conversations", _, "draft"]) => "put_draft",
@@ -108,6 +113,8 @@ pub fn http_response_type(method: &str, path: &str) -> &'static str {
     match http_type(method, path) {
         "message.create" => "message.create.successful",
         "voice.set" => "voice",
+        "reaction.add" | "reaction.remove" => "message",
+        "emoji.add" => "emoji",
         other => other,
     }
 }

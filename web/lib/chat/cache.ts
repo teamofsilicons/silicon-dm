@@ -32,8 +32,8 @@ export function mergeMessage(current: Message, incoming: Message): Message {
 }
 
 function pickContent(message: Message): Partial<Message> {
-  const { message: text, attachments, voice_transcript, reply, history, updated_at, attachment_details, voice, gif, speech, metadata } = message;
-  return { message: text, attachments, voice_transcript, reply, history, updated_at, attachment_details, voice, gif, speech, metadata };
+  const { message: text, attachments, voice_transcript, reply, history, updated_at, attachment_details, voice, gif, speech, metadata, custom_emojis } = message;
+  return { message: text, attachments, voice_transcript, reply, history, updated_at, attachment_details, voice, gif, speech, metadata, custom_emojis };
 }
 
 function sameMessage(a: Message, b: Message): boolean {
