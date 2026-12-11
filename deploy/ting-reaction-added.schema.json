@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["schema_version", "event", "conversation_id", "message_id", "delivery_id", "delivery_sequence", "emoji", "text", "url"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 2},
+    "event": {"const": "reaction.added"},
+    "conversation_id": {"type": "string", "minLength": 1, "maxLength": 1024},
+    "message_id": {"type": "string", "pattern": "^[0-9a-z]{3,}$"},
+    "delivery_id": {"type": "string", "format": "uuid"},
+    "delivery_sequence": {"type": "integer", "minimum": 1},
+    "emoji": {"type": "string", "minLength": 1, "maxLength": 64},
+    "reactor": {"type": ["string", "null"], "maxLength": 255},
+    "text": {"type": "string", "minLength": 1, "maxLength": 1024},
+    "url": {"type": "string", "format": "uri", "maxLength": 4096}
+  }
+}

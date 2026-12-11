@@ -71,6 +71,11 @@ them. An interface that shows one reaction per person, as many chat apps do, sen
 becomes the account's only reaction on that message, and its others come off in the same change. Other interfaces
 may still show the same conversation with several reactions per person, so show whatever `reactions` holds.
 
+Every participant learns of a reaction as an edit of the message (`message.updated`). Where DM hands updates to Ting,
+the message's author also gets a notice of its own when someone else adds an emoji: a `dm.reactionAdded` Ting whose
+`text` reads "Bo reacted 👍 to your message" ([DM references through Ting](../reference/ting.md#reaction-notices)).
+Taking a reaction off, or reacting to your own message, sends none.
+
 ## Updates, limits and support
 
 Use `GET /sync?include=conversations&wait=25` with the returned cursor for subsequent calls. Follow the references to fetch changed messages. Report delivered/read explicitly using receipts. When a cursor expires, refresh the inbox and resume from a fresh cursor. Ting can wake clients where enabled. The sync feed remains available without Ting. The Accounts webhook is for signed lifecycle events.

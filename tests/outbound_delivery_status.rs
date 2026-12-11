@@ -7,7 +7,7 @@ mod support;
 
 use axum::http::StatusCode;
 use serde_json::json;
-use silicon_dm::infrastructure::postgres::{TingDeliveryClaim, TingDeliveryContext};
+use silicon_dm::infrastructure::postgres::TingDeliveryClaim;
 use std::time::Duration;
 use support::{
     BoxError,
@@ -47,9 +47,7 @@ async fn outbound_delivery_is_atomic_concurrent_and_independent_of_read_receipts
         .await?;
     expect_status(&created, StatusCode::CREATED)?;
     let chat = created.1["id"].as_str().ok_or("chat ID missing")?;
-    let context = TingDeliveryContext {
-        app_id: "dm".into(),
-    };
+    let context = app.state.ting_delivery_context();
     for scenario in ["partial", "concurrent", "read-first"] {
         let sent = app
             .post(
@@ -192,9 +190,7 @@ async fn upgrade_backfills_only_proven_original_recipient_acceptances() -> Resul
             StatusCode::ACCEPTED,
         )?;
     }
-    let context = TingDeliveryContext {
-        app_id: "dm".into(),
-    };
+    let context = app.state.ting_delivery_context();
     let claims = app
         .state
         .store

@@ -37,6 +37,26 @@ of `message.created`, `message.updated`, `message.deleted`, `message.delivered`,
 renamed, an invitation, a member removed) are not handed to Ting; read them from the sync feed with
 `include=conversations` ([receive messages](../start/receiving.md)).
 
+## Reaction notices
+
+When someone adds an emoji to a message, every participant gets the `message.updated` reference above. The
+message's author also gets a notice of its own, so Ting can say who reacted: type `dm.reactionAdded`, the same
+reference fields with `event` `reaction.added`, and four more.
+
+```json
+{"type": "dm.reactionAdded", "for": "4143123f-b494-481c-adbf-c14b14cfccc0", "key": "<notice uuid>",
+ "data": {"schema_version": 2, "event": "reaction.added", "conversation_id": "c:ada::c:bo",
+          "message_id": "00a", "delivery_id": "<notice uuid>", "delivery_sequence": 42,
+          "emoji": "👍", "reactor": "c:bo", "text": "Bo reacted 👍 to your message",
+          "url": "https://dm.teamofsilicons.com/c/c:ada::c:bo#00a"}}
+```
+
+`emoji` is a Unicode emoji or a custom emoji's `:name:`; `reactor` is the reacting account's current id; Ting's
+inbox shows `text` and links `url`. A notice is for people to read, not a change to apply: the message and its
+reactions come from the `message.updated` reference, so `ting::validate_batch` returns these as `Unrelated`.
+Taking a reaction off, adding one already there, and reacting to your own message send no notice. A recipient
+who wants none silences or blocks the type in Ting.
+
 ## Handling a batch
 
 A generic consumer receives Ting batches for every app, not only DM. For DM items:
@@ -101,7 +121,9 @@ reconnect and recover through DM sync; direct sessions do not replay like hooks.
 ## Upgrading the producer
 
 Ting 0.4 requires two-part names. Register `dm.syncChanged` with the schema in
-`deploy/ting-sync-changed.schema.json` before deploying this producer. The
+`deploy/ting-sync-changed.schema.json` before deploying this producer, and
+`dm.reactionAdded` with `deploy/ting-reaction-added.schema.json` (DM 0.18): Ting refuses a type it
+does not know, and DM retries those notices until it is registered. The
 reference data remains schema 2. `/api/v1/contracts` and `/api/v1/delivery`
 announce `ting_notification_type` and the receiver lifetime/recovery policy in
 `ting_receiver_sessions`. These describe the integration, not a live connection. Readers accept both this name and the older

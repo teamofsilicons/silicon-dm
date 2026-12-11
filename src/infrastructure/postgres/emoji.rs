@@ -243,6 +243,9 @@ impl PostgresStore {
             ting_originator_in(&mut tx, &partition, actor).await?;
             redeliver_message_in(&mut tx, &partition, conversation, message).await?;
         }
+        if added > 0 {
+            reaction_notice_in(&mut tx, actor, message, &emoji).await?;
+        }
         tx.commit().await?;
         self.load_message(message).await
     }
@@ -457,5 +460,36 @@ pub(crate) async fn record_message_emoji_in(
     .bind(text)
     .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+/// The author's own notice of a reaction ("Bo reacted 👍 to your message"): a copy of the
+/// `message.updated` reference just queued for them, with the emoji. None for reacting to your own.
+async fn reaction_notice_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    actor: &ActorRef,
+    message: Uuid,
+    emoji: &str,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO ting_handoffs(delivery_id,organization_id,target_kind,target_id,conversation_id,
+            public_conversation_id,message_sequence,delivery_sequence,event,routing_address,created_at,
+            originator_kind,originator_id,reaction)
+         SELECT $1,h.organization_id,h.target_kind,h.target_id,h.conversation_id,h.public_conversation_id,
+            h.message_sequence,h.delivery_sequence,'reaction.added',h.routing_address,h.created_at,
+            h.originator_kind,h.originator_id,$4
+         FROM messages m JOIN ting_handoffs h ON h.organization_id=m.organization_id
+            AND h.conversation_id=m.conversation_id AND h.message_sequence=m.sequence
+            AND h.target_kind=m.sender_kind AND h.target_id=m.sender_id
+         WHERE m.id=$2 AND h.event='message.updated' AND h.originator_id=$3 AND m.sender_id<>$3
+         ORDER BY h.delivery_sequence DESC LIMIT 1",
+    )
+    .bind(Uuid::now_v7())
+    .bind(message)
+    .bind(actor.id.as_str())
+    .bind(emoji)
+    .execute(&mut **tx)
+    .await
+    .map_err(super::map_constraint_error)?;
     Ok(())
 }
