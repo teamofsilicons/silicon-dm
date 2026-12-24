@@ -3846,8 +3846,8 @@ components:
         read_at: {type: [string, 'null'], format: date-time, description: When every recipient read it.}
         history: {type: array, items: {$ref: '#/components/schemas/MessageHistoryEntry'}, description: 'Previous content, oldest first; hidden once deleted.'}
         via_app: {type: string, description: 'The app that sent this message for its sender with a User verification proof (for example `interface`); absent when the sender sent it itself.'}
-        interface: {type: [string, 'null'], maxLength: 200, description: The interface name supplied by the sender, or null when none was supplied.}
-        interface_url: {type: [string, 'null'], format: uri, maxLength: 2048, description: The credential-free HTTPS URL supplied by the sender, or null when none was supplied.}
+        interface: {type: [string, 'null'], maxLength: 200, description: 'The interface name supplied by the sender, or null when none was supplied.'}
+        interface_url: {type: [string, 'null'], format: uri, maxLength: 2048, description: 'The credential-free HTTPS URL supplied by the sender, or null when none was supplied.'}
         attachment_details: {type: array, items: {$ref: '#/components/schemas/AttachmentDetail'}, description: 'The URLs of `attachments`, in the same order, with what DM knows about each.'}
         voice:
           anyOf:
