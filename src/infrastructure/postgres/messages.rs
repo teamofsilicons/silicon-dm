@@ -161,6 +161,8 @@ impl PostgresStore {
     /// # Errors
     /// Returns not found for an inaccessible conversation and validation errors for a bad
     /// media kind or cursor.
+    // Keep the media predicates together so the four views share one stable query and cursor.
+    #[allow(clippy::too_many_lines)]
     pub async fn list_media_messages(
         &self,
         viewer: &ActorRef,
