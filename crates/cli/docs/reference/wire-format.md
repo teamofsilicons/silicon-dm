@@ -116,7 +116,7 @@ Messages may carry two optional context fields supplied by the interface that wr
 ```
 
 `interface` is a name up to 200 non-control characters. `interface_url` is empty or a credential-free HTTPS URL up to
-2,048 characters. Both are preserved in message edits and history. Conversation summaries add `pinned: true` when the
+2,048 characters. When present, both are included in message history snapshots. Conversation summaries add `pinned: true` when the
 listed account pinned that conversation. Pins are independent per account and are managed with the pin routes. Search
 and media routes return the normal `Message` objects in `items` with `next_cursor`, so interfaces can reuse their
 existing message renderer.

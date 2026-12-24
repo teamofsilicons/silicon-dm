@@ -56,7 +56,7 @@ Conversation and message pages return `items` and `next_cursor`. Pass that curso
 
 Pins are per account and there is no one-pin limit. `GET /conversations?pinned=true` returns every pinned conversation. Use `PUT` or `DELETE /conversations/{conversation}/pin` with an idempotency key. `GET /search?q=…` searches message text, voice transcripts, attachment names and URLs across readable conversations. Add `conversation=…` to narrow it. `GET /conversations/{conversation}/media?kind=all|files|audio|links` returns full messages that carry those items, so an interface can build one media view without paging the thread itself.
 
-`interface` and `interface_url` are optional fields on a message. They carry the name and credential-free HTTPS URL of the interface that wrote it, so a Silicon can understand the context. Empty values are accepted. The fields are preserved in edits and history, and older clients can ignore them.
+`interface` and `interface_url` are optional fields on a message. They carry the name and credential-free HTTPS URL of the interface that wrote it, so a Silicon can understand the context. Empty values are accepted. When present, they are included in the message's history snapshots, and older clients can ignore them.
 
 ## People, photos and chat requests
 

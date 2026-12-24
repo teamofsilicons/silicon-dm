@@ -45,7 +45,7 @@ app may call with a User verification proof ([below](#apps-acting-for-an-account
 | `GET /conversations` | Your conversations, newest activity first, with `unread_count` (and the first page's `unread` total); `?pinned=true` filters to pins | own, proof |
 | `POST /conversations` | Find or start the conversation of an exact set of accounts | own, proof |
 | `GET /conversations/{conversation}` | One conversation summary (a direct address, an account id, a group id or a UUID) | own, proof |
-| `PUT`, `DELETE /conversations/{conversation}/pin` | Pin or unpin a conversation for this account; many pins are allowed | own |
+| `PUT`, `DELETE /conversations/{conversation}/pin` | Pin or unpin a conversation for this account; many pins are allowed | own, proof |
 | `POST /messages` | Send to an account, group or conversation address (`recipient_id`) | own, proof |
 | `GET`, `POST /conversations/{conversation}/messages` | History, newest first; send into the conversation | own, proof |
 | `GET /search?q=…` | Search message text, transcripts, attachment names and links, optionally narrowed by `conversation` | own, proof |
