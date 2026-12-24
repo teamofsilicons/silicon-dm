@@ -84,6 +84,7 @@
 .listWrap { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--space-2) var(--space-3); scrollbar-gutter: stable; }
 .list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .item { min-width: 0; }
+.item { position: relative; }
 
 .row {
   --sq-r: 14px;
@@ -107,6 +108,27 @@
 /* A row's keyboard focus: its hover fill and its edge in accent (a hairline in --border-strong was 1.4:1). */
 .row:focus-visible { --sq-fill: var(--surface-muted); --sq-stroke: var(--accent); outline: none !important; --focus-outline: transparent; }
 .row[aria-current="page"]:focus-visible { --sq-fill: var(--surface-pressed); --sq-stroke: var(--foreground); --focus-outline: transparent; }
+.pinButton {
+  --sq-r: 10px;
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
+}
+.item:hover .pinButton, .pinButton:focus-visible, .pinButton[aria-pressed="true"] { opacity: 1; }
+.pinButton:hover { color: var(--foreground); background: var(--surface); }
+.pinButton:focus-visible { color: var(--foreground); box-shadow: var(--focus-edge); outline: none; }
 
 .rowMain { display: grid; min-width: 0; flex: 1; gap: 3px; }
 .rowTop { display: flex; min-width: 0; align-items: baseline; gap: var(--space-2); }
@@ -140,6 +162,12 @@
 }
 
 .more { padding: var(--space-3); color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
+.sectionLabel { padding: var(--space-3) var(--space-3) var(--space-1); color: var(--text-muted); font-size: var(--text-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.searchResult { min-width: 0; }
+.searchResultLink { display: grid; gap: 2px; min-width: 0; border: 1px solid transparent; padding: 9px 10px; color: var(--foreground); text-decoration: none; }
+.searchResultLink:hover, .searchResultLink:focus-visible { border-color: var(--border); background: var(--surface-muted); outline: none; }
+.searchResultTitle { overflow: hidden; color: var(--text-secondary); font-size: var(--text-xs); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.searchResultText { overflow: hidden; color: var(--text-muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 
 .listState { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-6) var(--space-3); }
 .emptyTitle { color: var(--foreground); font-weight: 500; }

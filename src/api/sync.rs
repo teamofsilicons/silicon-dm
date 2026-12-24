@@ -125,7 +125,7 @@ struct SyncCursor {
 pub(super) async fn events(
     State(state): State<AppState>,
     Authenticated(auth): Authenticated,
-    ApiQuery(query): ApiQuery<SyncQuery>,
+    ApiQuery(mut query): ApiQuery<SyncQuery>,
 ) -> AppResult<Json<SyncPage>> {
     let limit = PageRequest {
         limit: query.limit,
@@ -163,13 +163,13 @@ pub(super) async fn events(
         {
             return Ok(Json(page));
         }
-        if !state
+        // Advance over skipped events and release an exhausted snapshot. Even at
+        // the deadline read once more: the original empty page may now be stale.
+        query.cursor = Some(page.cursor);
+        state
             .sync
-            .wait_for(wakeups, auth.actor.id.as_str(), deadline)
-            .await
-        {
-            return Ok(Json(page));
-        }
+            .wait_for(wakeups, &auth.actor, page.upper_sequence, deadline)
+            .await;
     }
 }
 
@@ -199,6 +199,8 @@ async fn page(
     }
     let (events, position, has_more, upper_sequence) = if query.reset {
         (Vec::new(), head, false, head)
+    } else if after == upper {
+        (Vec::new(), after, false, upper)
     } else {
         let scan = state
             .store

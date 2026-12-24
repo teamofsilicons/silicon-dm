@@ -78,6 +78,13 @@
 .addForm { display: grid; min-width: 0; gap: var(--space-3); padding: var(--space-2) 0 var(--space-3); }
 .formActions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 
+/* Group settings (owners): the way in is one wide row at the bottom of the panel; inside, each permission is its words
+   with the switch at the end of the line. */
+.settingsOpen { width: 100%; }
+.settingRows { display: grid; min-width: 0; gap: var(--space-1); }
+.settingRow { width: 100%; flex-direction: row-reverse; justify-content: space-between; text-align: start; }
+.settingRow > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+
 /* Facts about a Silicon: a small label over its words. */
 .fact, .voiceFact { display: grid; min-width: 0; gap: 2px; }
 .factLabel { color: var(--text-muted); font-size: var(--text-xs); font-weight: 500; }
@@ -90,6 +97,10 @@
 .address { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: var(--space-2); margin-block: -4px; }
 .addressValue { min-width: 0; color: var(--foreground); font-family: var(--font-mono); font-size: .8125rem; overflow-wrap: anywhere; }
 .copyRow { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.mediaTabs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.mediaList { display: grid; min-width: 0; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.mediaItem { display: flex; min-width: 0; align-items: center; gap: var(--space-2); color: var(--text-muted); }
+.mediaLink { min-width: 0; flex: 1; overflow: hidden; color: var(--foreground); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .cli { min-width: 0; }
 /* Commands are laid out for this column (cli.ts); a word longer than the column wraps here instead of scrolling. */
 .cli pre { font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }

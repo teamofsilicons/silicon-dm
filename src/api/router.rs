@@ -139,6 +139,7 @@ fn build_api_router(state: AppState) -> Router {
             "/conversations",
             get(handlers::list_conversations).post(handlers::create_conversation),
         )
+        .route("/search", get(handlers::search_messages))
         .route(
             "/conversations/{conversation_id}",
             get(handlers::get_conversation),
@@ -150,6 +151,14 @@ fn build_api_router(state: AppState) -> Router {
         .route(
             "/conversations/{conversation_id}/messages",
             get(handlers::list_messages).post(handlers::send_message),
+        )
+        .route(
+            "/conversations/{conversation_id}/media",
+            get(handlers::list_media_messages),
+        )
+        .route(
+            "/conversations/{conversation_id}/pin",
+            put(handlers::pin_conversation).delete(handlers::unpin_conversation),
         )
         .route(
             "/conversations/{conversation_id}/messages/{message_id}",
@@ -167,6 +176,29 @@ fn build_api_router(state: AppState) -> Router {
         )
         .route("/emojis", get(super::emoji::list).post(super::emoji::add))
         .route("/emojis/{name}", delete(super::emoji::remove))
+        .route("/stickers", get(super::stickers::installed))
+        .route(
+            "/stickers/{pack_id}",
+            put(super::stickers::install).delete(super::stickers::uninstall),
+        )
+        .route(
+            "/sticker-packs",
+            get(super::stickers::store).post(super::stickers::create),
+        )
+        .route(
+            "/sticker-packs/{pack_id}",
+            get(super::stickers::get)
+                .patch(super::stickers::update)
+                .delete(super::stickers::delete),
+        )
+        .route(
+            "/sticker-packs/{pack_id}/stickers",
+            post(super::stickers::add_sticker),
+        )
+        .route(
+            "/sticker-packs/{pack_id}/stickers/{sticker_id}",
+            delete(super::stickers::remove_sticker),
+        )
         .route(
             "/conversations/{conversation_id}/bundles",
             post(handlers::create_message_bundle),

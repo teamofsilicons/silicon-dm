@@ -2,6 +2,34 @@
 use super::{ActorId, ActorRef};
 use serde::{Deserialize, Serialize};
 
+/// Who may make one kind of change to a group.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Allowed {
+    /// Every member.
+    #[default]
+    Everyone,
+    /// The owners (and the custodian of a Silicon owner).
+    Owners,
+}
+
+/// What a group's members may do; its owners always may, and only they change this.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct GroupPermissions {
+    /// Rename the group.
+    pub name: Allowed,
+    /// Change its description.
+    pub description: Allowed,
+    /// Set or remove its picture.
+    pub picture: Allowed,
+    /// Invite accounts.
+    pub invite: Allowed,
+    /// Members who may invite besides the owners while `invite` is `owners`.
+    #[serde(default)]
+    pub invite_members: Vec<ActorRef>,
+}
+
 /// Editable group settings.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -14,6 +42,9 @@ pub struct GroupSettings {
     /// Public picture link. Omitted on an update keeps the current picture; an empty string removes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture_url: Option<String>,
+    /// Who may change what. Omitted on an update keeps them; a new group lets everyone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<GroupPermissions>,
 }
 /// Longest group name, in characters (after trimming).
 pub const MAX_GROUP_NAME_CHARACTERS: usize = 120;

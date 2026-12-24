@@ -448,9 +448,9 @@ async fn groups_have_co_equal_owners_and_invitations_that_must_be_accepted() -> 
     // Only owners manage; owners are co-equal; the last owner cannot leave.
     let not_owner = app
         .post(
-            &format!("/api/v1/groups/{group}/members"),
+            &format!("/api/v1/groups/{group}/owners"),
             &bob,
-            json!({"member_ids": ["si:scout"]}),
+            json!({"member_ids": ["c:bob"]}),
         )
         .await?;
     assert_eq!(not_owner.1["error"]["code"], "not_group_owner");

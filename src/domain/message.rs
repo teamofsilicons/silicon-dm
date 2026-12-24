@@ -166,6 +166,17 @@ pub struct MessageCreate {
     /// Optional speech: a script DM renders in a voice. Its words become `voice_transcript`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speech: Option<Speech>,
+    /// Optional sticker, named by its id: a message of its own, with nothing else but a reply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sticker: Option<super::StickerRef>,
+    /// Optional name of the interface through which the Carbon or Silicon wrote this message.
+    /// Empty values are accepted and mean that no interface context was supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface: Option<String>,
+    /// Optional HTTPS address of that interface, so a Silicon can understand its context.
+    /// Empty values are accepted and mean that no interface address was supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface_url: Option<String>,
 }
 
 /// Durable aggregate message state.
@@ -249,6 +260,9 @@ pub struct Message {
     /// Speech content, with the voice DM pinned when it accepted the message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speech: Option<Speech>,
+    /// The sticker this message is, as it was when sent; none on a deleted message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sticker: Option<super::MessageSticker>,
     /// Bundle membership, when applicable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundle: Option<BundleRef>,
@@ -274,6 +288,12 @@ pub struct Message {
     /// The sender's custom emoji the text names as `:name:`, as they were when sent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_emojis: Vec<super::MessageEmoji>,
+    /// Optional name of the interface through which the sender wrote this message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface: Option<String>,
+    /// Optional HTTPS address of that interface.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface_url: Option<String>,
 }
 
 /// Cursor-paginated messages.
@@ -316,8 +336,48 @@ impl MessageCreate {
     ///
     /// Returns a stable user-facing validation message.
     pub fn validate(&self) -> Result<(), &'static str> {
+        if self
+            .interface
+            .as_deref()
+            .is_some_and(|value| value.chars().count() > 200 || value.chars().any(char::is_control))
+        {
+            return Err("interface must contain at most 200 non-control characters");
+        }
+        if let Some(value) = self
+            .interface_url
+            .as_deref()
+            .filter(|value| !value.is_empty())
+        {
+            if value.len() > 2048 || value.chars().any(char::is_control) {
+                return Err("interface_url must contain at most 2,048 non-control characters");
+            }
+            let url = Url::parse(value).map_err(|_| "interface_url must be a valid HTTPS URL")?;
+            if url.scheme() != "https"
+                || url.host_str().is_none()
+                || !url.username().is_empty()
+                || url.password().is_some()
+            {
+                return Err("interface_url must be a credential-free HTTPS URL");
+            }
+        }
         for address in [&self.sender_id, &self.recipient_id].into_iter().flatten() {
             address.address_parts()?;
+        }
+        if self.sticker.is_some() {
+            // A sticker stands alone, as it does in every messenger: nothing to lay out
+            // around it, and an older client shows it as the one picture it is.
+            // Empty text is no text: clients that always send `"message": ""` (as with a
+            // GIF) send a sticker the same way.
+            if self.text.as_ref().is_some_and(|text| !text.is_empty())
+                || !self.attachments.is_empty()
+                || self.voice.is_some()
+                || self.voice_transcript.is_some()
+                || self.gif.is_some()
+                || self.speech.is_some()
+            {
+                return Err(STICKER_ALONE);
+            }
+            return Ok(());
         }
         if self.text.as_ref().is_some_and(String::is_empty)
             && self.attachments.is_empty()
@@ -396,6 +456,10 @@ impl MessageCreate {
             gif: Option<&'a Gif>,
             #[serde(skip_serializing_if = "Option::is_none")]
             speech: Option<SpeechRequest<'a>>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            interface: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            interface_url: Option<&'a str>,
         }
         Content {
             metadata: &self.metadata,
@@ -408,6 +472,8 @@ impl MessageCreate {
             voice_transcript: self.voice_transcript.as_deref(),
             gif: self.gif.as_ref(),
             speech: self.speech.as_ref().map(SpeechRequest::of),
+            interface: self.interface.as_deref(),
+            interface_url: self.interface_url.as_deref(),
         }
     }
 
@@ -427,6 +493,9 @@ impl MessageCreate {
             &self.metadata,
             self.reply_to_message_id,
             self.speech.as_ref(),
+            self.sticker.as_ref().map(|sticker| sticker.id),
+            self.interface.as_deref(),
+            self.interface_url.as_deref(),
         )
     }
 
@@ -476,6 +545,9 @@ pub(crate) fn content_digest(
     metadata: &serde_json::Map<String, serde_json::Value>,
     reply_to_message_id: Option<Uuid>,
     speech: Option<&Speech>,
+    sticker: Option<Uuid>,
+    interface: Option<&str>,
+    interface_url: Option<&str>,
 ) -> blake3::Hash {
     #[derive(Serialize)]
     struct Canonical<'a> {
@@ -491,6 +563,13 @@ pub(crate) fn content_digest(
         reply_to_message_id: Option<Uuid>,
         #[serde(skip_serializing_if = "Option::is_none")]
         speech: Option<SpeechRequest<'a>>,
+        // Left out when absent, so every message without a sticker hashes as it always did.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sticker: Option<Uuid>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        interface: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        interface_url: Option<&'a str>,
     }
 
     let canonical = Canonical {
@@ -502,6 +581,9 @@ pub(crate) fn content_digest(
         metadata,
         reply_to_message_id,
         speech: speech.map(SpeechRequest::of),
+        sticker,
+        interface,
+        interface_url,
     };
     let mut hasher = blake3::Hasher::new();
     if serde_json::to_writer(&mut hasher, &canonical).is_err() {
@@ -689,6 +771,10 @@ fn validate_attachment_metadata(
     Ok(())
 }
 
+/// The rule a sticker sent with other content breaks.
+pub(crate) const STICKER_ALONE: &str =
+    "a sticker is a message of its own: send it without text, attachments, voice, speech or a GIF";
+
 /// A message-shape rule a request broke (one of [`MessageCreate::validate`]'s messages), as a
 /// 422 `validation_error` that also says what to send instead.
 #[must_use]
@@ -702,6 +788,9 @@ pub fn invalid_content(rule: &'static str) -> crate::AppError {
         }
         "a message carries one recording: a voice note (voice) or speech, not both" => {
             "Send the voice note and the spoken message as two messages."
+        }
+        STICKER_ALONE => {
+            "Send the sticker as {\"sticker\": {\"id\": …}} alone (reply_to_message_id and metadata may go with it), and the words as a message after it."
         }
         "speech.script must contain at least one character" => {
             "Write the words to say in speech.script, with cues such as [warmly] before them (dm docs expressive)."
@@ -787,6 +876,28 @@ mod tests {
         assert_eq!(
             message.validate(),
             Err("a message must contain text, an attachment, voice, speech, or a GIF")
+        );
+    }
+
+    #[test]
+    fn a_sticker_is_content_alone_and_part_of_the_digest() {
+        let sticker = |id: u128| MessageCreate {
+            sticker: Some(crate::domain::StickerRef {
+                id: uuid::Uuid::from_u128(id),
+            }),
+            ..MessageCreate::default()
+        };
+        assert_eq!(sticker(1).validate(), Ok(()));
+        let with_words = MessageCreate {
+            text: Some("hello".to_owned()),
+            ..sticker(1)
+        };
+        assert_eq!(with_words.validate(), Err(super::STICKER_ALONE));
+        assert_eq!(sticker(1).content_digest(), sticker(1).content_digest());
+        assert_ne!(sticker(1).content_digest(), sticker(2).content_digest());
+        assert_ne!(
+            sticker(1).content_digest(),
+            MessageCreate::default().content_digest()
         );
     }
 

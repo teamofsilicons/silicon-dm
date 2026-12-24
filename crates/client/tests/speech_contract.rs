@@ -410,6 +410,32 @@ fn spoken_content_serializes_only_when_present_and_picks_its_relay_operation() -
         operation(Operation::edit_message("c:ada", "00a", detailed, "k6"))?,
         "edit_rich_message"
     );
+    // A sticker (DM 0.19) is sent by its id alone, through an operation older relays cannot
+    // read (they would send the message without it), and read back as it was when sent.
+    let sticker: MessageCreate = serde_json::from_value(json!({"sticker":
+        {"id":"64814a41-cecb-5747-a98d-fdd35c8eb098","pack_id":"bdb41c74-62b7-5fa2-b2bd-9f557321822e","image_url":"https://files.example/s.webp","emoji":"😀"}}))?;
+    assert_eq!(
+        serde_json::to_value(&sticker)?["sticker"],
+        json!({"id":"64814a41-cecb-5747-a98d-fdd35c8eb098"})
+    );
+    assert!(serde_json::to_value(&text)?.get("sticker").is_none());
+    assert_eq!(
+        operation(Operation::send_message("c:ada", sticker, "k7"))?,
+        "send_sticker_message"
+    );
+    let read: Message = serde_json::from_value(
+        json!({"message-id":"00a","conversation_id":"c:ada::si:scout",
+        "sender":{"type":"carbon","id":"c:ada","uuid":"u"},"message":"","attachments":["https://files.example/s.webp"],
+        "created_at":"2026-12-13T10:00:00Z",
+        "sticker":{"id":"64814a41-cecb-5747-a98d-fdd35c8eb098","pack_id":"bdb41c74-62b7-5fa2-b2bd-9f557321822e","image_url":"https://files.example/s.webp","emoji":"😀"}}),
+    )?;
+    assert_eq!(
+        read.sticker
+            .as_ref()
+            .map(|sticker| sticker.pack_id.as_str()),
+        Some("bdb41c74-62b7-5fa2-b2bd-9f557321822e")
+    );
+    assert_eq!(serde_json::to_value(&read)?["sticker"]["emoji"], "😀");
     // A relay request queued by this release survives a restart unchanged.
     let queued = json!({"operation":"receipts_up_to","conversation_id":"c:ada","up_to":"01f","status":"read"});
     let parsed: Operation = serde_json::from_value(queued.clone())?;

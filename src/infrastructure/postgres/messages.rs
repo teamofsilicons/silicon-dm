@@ -154,6 +154,218 @@ impl PostgresStore {
         Ok(MessagePage { items, next_cursor })
     }
 
+    /// Lists messages in one conversation that contain the requested media kind. The
+    /// messages remain full message objects so older interfaces can use their existing
+    /// attachment, voice and GIF readers.
+    ///
+    /// # Errors
+    /// Returns not found for an inaccessible conversation and validation errors for a bad
+    /// media kind or cursor.
+    pub async fn list_media_messages(
+        &self,
+        viewer: &ActorRef,
+        conversation_id: Uuid,
+        page: &PageRequest,
+        kind: Option<&str>,
+    ) -> AppResult<MessagePage> {
+        self.require_reader(viewer, conversation_id).await?;
+        let kind = kind.unwrap_or("all").trim().to_ascii_lowercase();
+        if !matches!(kind.as_str(), "all" | "files" | "audio" | "links") {
+            return Err(AppError::validation(
+                "kind must be one of all, files, audio or links",
+            ));
+        }
+        let limit = page.validated_limit()?;
+        let cursor = page
+            .cursor
+            .as_deref()
+            .map(|value| Cursor::decode(value, "media"))
+            .transpose()?;
+        if cursor
+            .as_ref()
+            .is_some_and(|value| value.activity_position().is_none())
+        {
+            return Err(AppError::validation(
+                "cursor is invalid for media pagination",
+            ));
+        }
+        let before = cursor.as_ref().and_then(Cursor::activity_position);
+        let rows: Vec<(Uuid, time::OffsetDateTime)> = sqlx::query_as(
+            r#"
+            SELECT message.id, message.created_at
+            FROM messages AS message
+            WHERE message.conversation_id = $1
+              AND NOT EXISTS (
+                    SELECT 1 FROM message_history history
+                    WHERE history.message_id = message.id AND history.deleted_at IS NOT NULL
+              )
+              AND (message.created_at, message.id) < (
+                    COALESCE($2::timestamptz, 'infinity'::timestamptz),
+                    COALESCE($3::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+              )
+              AND CASE $4
+                    WHEN 'all' THEN (
+                        EXISTS (SELECT 1 FROM message_attachments a WHERE a.message_id = message.id)
+                        OR EXISTS (SELECT 1 FROM message_gifs g WHERE g.message_id = message.id)
+                        OR message.speech IS NOT NULL
+                        OR EXISTS (SELECT 1 FROM message_stickers s WHERE s.message_id = message.id)
+                    )
+                    WHEN 'audio' THEN (
+                        message.speech IS NOT NULL
+                        OR EXISTS (SELECT 1 FROM message_attachments a
+                                   WHERE a.message_id = message.id
+                                     AND (a.attachment_kind = 'voice' OR a.content_type LIKE 'audio/%'))
+                    )
+                    WHEN 'links' THEN EXISTS (
+                        SELECT 1 FROM message_attachments a
+                        WHERE a.message_id = message.id
+                          AND a.attachment_kind = 'attachment'
+                          AND NOT EXISTS (SELECT 1 FROM message_gifs g WHERE g.message_id = message.id)
+                          AND NOT EXISTS (SELECT 1 FROM message_stickers s WHERE s.message_id = message.id)
+                          AND a.name IS NULL
+                          AND a.content_type IS NULL
+                          AND a.declared_size_bytes IS NULL
+                          AND a.duration_milliseconds IS NULL
+                          AND a.width IS NULL
+                          AND a.height IS NULL
+                    )
+                    ELSE (
+                        EXISTS (SELECT 1 FROM message_gifs g WHERE g.message_id = message.id)
+                        OR EXISTS (SELECT 1 FROM message_stickers s WHERE s.message_id = message.id)
+                        OR EXISTS (
+                            SELECT 1 FROM message_attachments a
+                            WHERE a.message_id = message.id
+                              AND a.attachment_kind = 'attachment'
+                              AND COALESCE(a.content_type, '') NOT LIKE 'audio/%'
+                              AND (a.name IS NOT NULL OR a.content_type IS NOT NULL
+                                   OR a.declared_size_bytes IS NOT NULL OR a.duration_milliseconds IS NOT NULL
+                                   OR a.width IS NOT NULL OR a.height IS NOT NULL)
+                        )
+                    )
+                  END
+            ORDER BY message.created_at DESC, message.id DESC
+            LIMIT $5
+            "#,
+        )
+        .bind(conversation_id)
+        .bind(before.map(|(time, _)| time))
+        .bind(before.map(|(_, id)| id))
+        .bind(kind)
+        .bind(i64::from(limit) + 1)
+        .fetch_all(self.pool())
+        .await?;
+        let has_next = rows.len() > usize::from(limit);
+        let ids: Vec<Uuid> = rows
+            .iter()
+            .take(usize::from(limit))
+            .map(|(id, _)| *id)
+            .collect();
+        let items = self.load_messages(&ids).await?;
+        let next_cursor = if has_next {
+            items
+                .last()
+                .map(|message| Cursor::activity("media", message.created_at, message.id).encode())
+                .transpose()?
+        } else {
+            None
+        };
+        Ok(MessagePage { items, next_cursor })
+    }
+
+    /// Searches current message text, voice transcripts and attachment metadata for the
+    /// account's readable conversations.
+    ///
+    /// # Errors
+    /// Returns validation errors for an incompatible cursor and database failures.
+    pub async fn search_messages(
+        &self,
+        viewer: &ActorRef,
+        conversation_id: Option<Uuid>,
+        query: &str,
+        page: &PageRequest,
+    ) -> AppResult<MessagePage> {
+        let limit = page.validated_limit()?;
+        let cursor = page
+            .cursor
+            .as_deref()
+            .map(|value| Cursor::decode(value, "search"))
+            .transpose()?;
+        if cursor
+            .as_ref()
+            .is_some_and(|value| value.activity_position().is_none())
+        {
+            return Err(AppError::validation(
+                "cursor is invalid for search pagination",
+            ));
+        }
+        let before = cursor.as_ref().and_then(Cursor::activity_position);
+        let pattern = format!("%{}%", query.replace('%', "\\%").replace('_', "\\_"));
+        let rows: Vec<(Uuid, time::OffsetDateTime)> = sqlx::query_as(
+            r#"
+            SELECT message.id, message.created_at
+            FROM messages AS message
+            JOIN effective_conversation_participants participant
+              ON participant.conversation_id = message.conversation_id
+             AND participant.actor_kind = $1::text::actor_kind
+             AND participant.actor_id = $2
+            WHERE ($3::uuid IS NULL OR message.conversation_id = $3)
+              AND NOT EXISTS (
+                    SELECT 1 FROM message_history history
+                    WHERE history.message_id = message.id AND history.deleted_at IS NOT NULL
+              )
+              AND (message.created_at, message.id) < (
+                    COALESCE($4::timestamptz, 'infinity'::timestamptz),
+                    COALESCE($5::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+              )
+              AND (
+                    COALESCE(message.text_content, '') ILIKE $6 ESCAPE '\'
+                    OR EXISTS (SELECT 1 FROM message_history history
+                               WHERE history.message_id = message.id
+                                 AND COALESCE(history.content->>'message', '') ILIKE $6 ESCAPE '\')
+                    OR COALESCE(message.voice_transcript, '') ILIKE $6 ESCAPE '\'
+                    OR EXISTS (SELECT 1 FROM message_history history
+                               WHERE history.message_id = message.id
+                                 AND COALESCE(history.content->>'voice_transcript', '') ILIKE $6 ESCAPE '\')
+                    OR EXISTS (SELECT 1 FROM message_attachments attachment
+                               WHERE attachment.message_id = message.id
+                                 AND (attachment.permanent_url ILIKE $6 ESCAPE '\'
+                                      OR COALESCE(attachment.name, '') ILIKE $6 ESCAPE '\'))
+                    OR EXISTS (SELECT 1 FROM message_gifs gif
+                               WHERE gif.message_id = message.id
+                                 AND (gif.url ILIKE $6 ESCAPE '\'
+                                      OR COALESCE(gif.title, '') ILIKE $6 ESCAPE '\'))
+              )
+            ORDER BY message.created_at DESC, message.id DESC
+            LIMIT $7
+            "#,
+        )
+        .bind(viewer.actor_type.as_str())
+        .bind(viewer.id.as_str())
+        .bind(conversation_id)
+        .bind(before.map(|(time, _)| time))
+        .bind(before.map(|(_, id)| id))
+        .bind(pattern)
+        .bind(i64::from(limit) + 1)
+        .fetch_all(self.pool())
+        .await?;
+        let has_next = rows.len() > usize::from(limit);
+        let ids: Vec<Uuid> = rows
+            .iter()
+            .take(usize::from(limit))
+            .map(|(id, _)| *id)
+            .collect();
+        let items = self.load_messages(&ids).await?;
+        let next_cursor = if has_next {
+            items
+                .last()
+                .map(|message| Cursor::activity("search", message.created_at, message.id).encode())
+                .transpose()?
+        } else {
+            None
+        };
+        Ok(MessagePage { items, next_cursor })
+    }
+
     /// Durably accepts a message, assigns its sequence, and enqueues all
     /// recipient deliveries in one transaction.
     ///
@@ -677,11 +889,13 @@ pub(crate) async fn insert_message_in(
             sender_address,
             recipient_address,
             via_app,
+            interface,
+            interface_url,
             speech
         )
         VALUES (
             $1, $2, $3, $4::text::actor_kind, $5, 1, 'sent', $6, $7,
-            3, $8, $9, $10, $11, $12, $13, $14
+            3, $8, $9, $10, $11, $12, $13, $14, $15, $16
         )
         "#,
     )
@@ -703,6 +917,8 @@ pub(crate) async fn insert_message_in(
             .map(crate::domain::ActorId::as_str),
     )
     .bind(via_app)
+    .bind(&content.interface)
+    .bind(&content.interface_url)
     .bind(content.speech.as_ref().map(sqlx::types::Json))
     .execute(&mut **transaction)
     .await
@@ -780,6 +996,9 @@ pub(crate) async fn insert_message_in(
     }
     super::emoji::record_message_emoji_in(transaction, message_id, sender, content.text.as_deref())
         .await?;
+    if let Some(sticker) = &content.sticker {
+        super::stickers::record_message_sticker_in(transaction, message_id, sticker.id).await?;
+    }
     sqlx::query(
         r#"
         UPDATE conversations

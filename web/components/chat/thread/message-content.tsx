@@ -5,7 +5,7 @@
  * older pages when needed), the words (markdown-lite, or large when the message is only one to three emoji), a
  * Silicon's spoken message (its written caption is the message when it has one; else its spoken words are) and a voice
  * message (the voice area's bubbles, given the conversation and the code so they can play), attachments, a GIF, a
- * bundle's originals, or the tombstone of a deleted message.
+ * sticker (pressing it shows its pack), a bundle's originals, or the tombstone of a deleted message.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -19,6 +19,7 @@ import { mediaKind, messageMedia } from "@/lib/chat/media";
 import { messageGist } from "@/lib/chat/preview";
 import type { Message, QuotedContent, Reply } from "@/lib/chat/types";
 import { EmojiText } from "../emoji/custom-emoji";
+import { StickerMessage } from "../stickers/sticker-image";
 import { SpeechMessage, VoiceNote } from "../voice/voice-parts";
 import { Attachments, GifView } from "./attachments";
 import { RichText } from "./rich-text";
@@ -118,6 +119,7 @@ export function MessageContent({ message, emoji }: { message: Message; emoji: nu
       <Attachments items={media.attachments} />
       {hasVoiceAttachment ? <p className={styles.transcriptLine}>{message.voice_transcript}</p> : null}
       {message.gif ? <GifView gif={message.gif} /> : null}
+      {message.sticker ? <StickerMessage sticker={message.sticker} /> : null}
       {message.bundle?.role === "display" ? <Bundle message={message} /> : null}
     </>
   );

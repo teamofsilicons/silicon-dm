@@ -42,7 +42,10 @@ export function editContent(message: Message, text: string): MessageCreate {
   };
 }
 
-/** Whether the website can edit a message without losing anything it carries (it never edits spoken messages). */
+/**
+ * Whether the website can edit a message without losing anything it carries (it never edits spoken messages; a
+ * sticker is never edited, the service refuses it).
+ */
 export function canEditHere(message: Message): boolean {
-  return !message.deleted_at && !message.speech;
+  return !message.deleted_at && !message.speech && !message.sticker;
 }

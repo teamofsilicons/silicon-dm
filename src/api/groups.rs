@@ -8,8 +8,10 @@ use super::extract::{
 use crate::{
     AppError, AppResult,
     application::{auth::AuthContext, state::AppState},
-    domain::{Account, ActorId, ActorRef, Conversation, GroupCreate, GroupDetails, GroupSettings},
-    infrastructure::postgres::groups::{Invitation, Invitee},
+    domain::{
+        Account, ActorId, ActorRef, Allowed, Conversation, GroupCreate, GroupDetails, GroupSettings,
+    },
+    infrastructure::postgres::groups::{Invitation, Invitee, kept_to_owners},
 };
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Deserialize;
@@ -54,9 +56,10 @@ pub(super) async fn create(
     State(state): State<AppState>,
     Authenticated(auth): Authenticated,
     Idempotency(key): Idempotency,
-    ApiJson(input): ApiJson<GroupCreate>,
+    ApiJson(mut input): ApiJson<GroupCreate>,
 ) -> AppResult<(StatusCode, Json<Conversation>)> {
     auth.require_own_session("Creating a group")?;
+    resolve_permissions(&state, &mut input.settings).await?;
     let invitees = invitees(&state, &auth, &input.member_ids).await?;
     let conversation = state
         .store
@@ -71,9 +74,19 @@ pub(super) async fn update(
     ApiPath(path): ApiPath<GroupPath>,
     IfMatch(version): IfMatch,
     Idempotency(key): Idempotency,
-    ApiJson(settings): ApiJson<GroupSettings>,
+    ApiJson(mut settings): ApiJson<GroupSettings>,
 ) -> AppResult<Json<GroupDetails>> {
-    require_manager(&state, &auth, path.group_id).await?;
+    // Owners change anything; members what the group's permissions let everyone change
+    // (the store judges that against the current settings, inside its transaction).
+    auth.require_own_session("Changing a group")?;
+    let manager = state
+        .store
+        .manages_group(&auth.actor, path.group_id)
+        .await?;
+    if !manager && !is_member(&state, &auth, path.group_id).await? {
+        return Err(not_manager());
+    }
+    resolve_permissions(&state, &mut settings).await?;
     let version = version.ok_or_else(|| {
         AppError::invalid(
             "Changing a group needs an If-Match header with the version you read, so a change someone made since is not overwritten.",
@@ -82,12 +95,13 @@ pub(super) async fn update(
     })?;
     let group = state
         .store
-        .update_group(&auth.actor, path.group_id, settings, version, &key)
+        .update_group(&auth.actor, path.group_id, settings, version, &key, manager)
         .await?;
     Ok(Json(group))
 }
 
-/// `POST /groups/{group}/members`: owners invite accounts.
+/// `POST /groups/{group}/members`: owners invite accounts; so do members when the group
+/// lets everyone invite, and the members its owners chose when it does not.
 pub(super) async fn invite(
     State(state): State<AppState>,
     Authenticated(auth): Authenticated,
@@ -95,7 +109,22 @@ pub(super) async fn invite(
     Idempotency(key): Idempotency,
     ApiJson(input): ApiJson<Members>,
 ) -> AppResult<Json<GroupDetails>> {
-    require_manager(&state, &auth, path.group_id).await?;
+    auth.require_own_session("Inviting to a group")?;
+    if !state
+        .store
+        .manages_group(&auth.actor, path.group_id)
+        .await?
+    {
+        if !is_member(&state, &auth, path.group_id).await? {
+            return Err(not_manager());
+        }
+        let permissions = state.store.group_permissions(path.group_id).await?;
+        if permissions.invite == Allowed::Owners
+            && !permissions.invite_members.contains(&auth.actor)
+        {
+            return Err(kept_to_owners("invite"));
+        }
+    }
     let invitees = invitees(&state, &auth, &input.member_ids).await?;
     let group = state
         .store
@@ -240,6 +269,35 @@ async fn require_manager(state: &AppState, auth: &AuthContext, id: Uuid) -> AppR
     } else {
         Err(not_manager())
     }
+}
+
+async fn is_member(state: &AppState, auth: &AuthContext, id: Uuid) -> AppResult<bool> {
+    Ok(state.store.conversation_access(&auth.actor, id).await?
+        == Some(ConversationAccess::Participant))
+}
+
+/// The members named in `permissions.invite_members` arrive as account references with
+/// public ids; DM stores their storage keys, like every other account it records.
+async fn resolve_permissions(state: &AppState, settings: &mut GroupSettings) -> AppResult<()> {
+    if let Some(permissions) = settings.permissions.as_mut()
+        && !permissions.invite_members.is_empty()
+    {
+        let ids: Vec<ActorId> = permissions
+            .invite_members
+            .iter()
+            .map(|member| member.id.clone())
+            .collect();
+        let mut members: Vec<ActorRef> = resolve(state, &ids)
+            .await?
+            .iter()
+            .map(Account::actor)
+            .collect();
+        // One order, so the same choice is the same settings (and the same idempotent request).
+        members.sort_by(|a, b| a.id.cmp(&b.id));
+        members.dedup();
+        permissions.invite_members = members;
+    }
+    Ok(())
 }
 
 /// 403 for an invitee reaching into a group it has not joined yet: what it can do instead.

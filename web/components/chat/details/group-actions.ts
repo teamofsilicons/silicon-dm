@@ -16,7 +16,7 @@ import { addOwners, getGroup, inviteMembers, leaveGroup, removeMembers, removeOw
 import type { ConversationPages } from "@/lib/chat/cache";
 import { chatKeys } from "@/lib/chat/keys";
 import { announceConversationsChanged } from "@/lib/chat/news";
-import type { ConversationSummary, GroupDetails } from "@/lib/chat/types";
+import type { ConversationSummary, GroupDetails, GroupPermissions } from "@/lib/chat/types";
 import { ApiError } from "@/lib/errors";
 import { useChat } from "../shell/chat-context";
 
@@ -40,7 +40,7 @@ export function applyGroup(queryClient: QueryClient, id: string, view: string | 
 export function summaryDiffers(summary: ConversationSummary["group"] | undefined, details: GroupDetails): boolean {
   if (!summary) return false;
   const owners = (list: Array<{ id: string; uuid?: string }>) => list.map(owner => owner.uuid ?? owner.id).sort().join(" ");
-  return summary.name !== details.name || summary.description !== details.description || summary.picture_url !== details.picture_url || owners(summary.owners) !== owners(details.owners);
+  return JSON.stringify(summary.permissions) !== JSON.stringify(details.permissions) || summary.name !== details.name || summary.description !== details.description || summary.picture_url !== details.picture_url || owners(summary.owners) !== owners(details.owners);
 }
 
 /** Takes a group out of the list (after leaving it). */
@@ -50,9 +50,11 @@ function dropGroup(queryClient: QueryClient, id: string, view: string | null): v
   queryClient.removeQueries({ queryKey: chatKeys.conversation(id, view) });
 }
 
+export interface GroupChange { name?: string; description?: string; picture_url?: string; permissions?: Partial<GroupPermissions> }
+
 export interface GroupActions {
-  /** Renames and/or describes the group (owners). */
-  update: (change: { name?: string; description?: string; picture_url?: string }) => Promise<GroupDetails>;
+  /** Renames, describes or pictures the group; an owner also changes some of its permissions (the rest stay). */
+  update: (change: GroupChange) => Promise<GroupDetails>;
   invite: (ids: string[]) => Promise<GroupDetails>;
   /** Removes members, or withdraws invitations. */
   remove: (ids: string[]) => Promise<GroupDetails>;
@@ -70,9 +72,15 @@ export function useGroupActions(id: string, view: string | null, current: GroupD
     return details;
   }, [queryClient, id, view, account]);
 
-  const update = useCallback(async (change: { name?: string; description?: string; picture_url?: string }) => {
+  const update = useCallback(async (change: GroupChange) => {
     const base = current ?? (await getGroup(id, { view })).group;
-    const body = (from: GroupDetails) => ({ name: change.name ?? from.name, description: change.description ?? from.description, ...(change.picture_url !== undefined ? { picture_url: change.picture_url } : {}) });
+    // Permissions go whole (the service takes all four or none), over the current ones, with members as {type, id}.
+    const permissions = (from: GroupDetails): GroupPermissions | undefined => {
+      if (!change.permissions || !from.permissions) return undefined;
+      const next = { ...from.permissions, ...change.permissions };
+      return { ...next, invite_members: (next.invite_members ?? []).map(({ type, id }) => ({ type, id })) };
+    };
+    const body = (from: GroupDetails) => ({ name: change.name ?? from.name, description: change.description ?? from.description, ...(change.picture_url !== undefined ? { picture_url: change.picture_url } : {}), ...(permissions(from) ? { permissions: permissions(from) } : {}) });
     try {
       return apply(await updateGroup(id, body(base), base.version));
     } catch (failure) {

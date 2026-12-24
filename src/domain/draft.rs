@@ -114,6 +114,9 @@ impl DraftInput {
             &self.metadata,
             self.reply_to_message_id,
             None,
+            None,
+            None,
+            None,
         )
     }
 }

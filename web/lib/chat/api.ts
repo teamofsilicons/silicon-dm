@@ -20,6 +20,7 @@ import type {
   DraftInput,
   Gif,
   GroupDetails,
+  GroupPermissions,
   Invitation,
   Me,
   Message,
@@ -28,6 +29,8 @@ import type {
   Presence,
   PresenceLease,
   ReceiptsResult,
+  StickerPack,
+  StickerPackPage,
   SyncPage,
   VoiceCatalog,
 } from "./types";
@@ -72,11 +75,24 @@ export function answerChatInvitation(id: string, answer: "accept" | "decline") {
 
 /* Conversations ----------------------------------------------------------------------------------------------------- */
 
-export function listConversations(options: { view?: string | null; cursor?: string | null; limit?: number; signal?: AbortSignal } = {}) {
+export function listConversations(options: { view?: string | null; cursor?: string | null; limit?: number; pinned?: boolean; signal?: AbortSignal } = {}) {
   return dm<Page<ConversationSummary>>("/api/v1/conversations", {
-    query: { limit: options.limit ?? 50, cursor: options.cursor ?? undefined, for: options.view ?? undefined },
+    query: { limit: options.limit ?? 50, cursor: options.cursor ?? undefined, for: options.view ?? undefined, pinned: options.pinned || undefined },
     signal: options.signal,
   });
+}
+
+/** Lists only the conversations pinned by the listed account. */
+export function listPinnedConversations(options: { view?: string | null; cursor?: string | null; limit?: number; signal?: AbortSignal } = {}) {
+  return dm<Page<ConversationSummary>>("/api/v1/conversations", {
+    query: { limit: options.limit ?? 50, cursor: options.cursor ?? undefined, for: options.view ?? undefined, pinned: true },
+    signal: options.signal,
+  });
+}
+
+/** Pins or unpins one conversation for this account. */
+export function setConversationPinned(address: string, pinned: boolean, idempotencyKey: string | true = true) {
+  return dm<ConversationSummary>(`${conversationPath(address)}/pin`, { method: pinned ? "PUT" : "DELETE", idempotencyKey });
 }
 
 /** Starts (or finds) the one conversation of exactly these accounts and you. */
@@ -123,6 +139,22 @@ export async function getConversation(address: string, options: { view?: string 
 export function listMessages(address: string, options: { view?: string | null; cursor?: string | null; limit?: number; signal?: AbortSignal } = {}) {
   return dm<Page<Message>>(`${conversationPath(address)}/messages`, {
     query: { limit: options.limit ?? 50, cursor: options.cursor ?? undefined, for: options.view ?? undefined },
+    signal: options.signal,
+  });
+}
+
+/** Searches visible messages, attachments and links. */
+export function searchMessages(query: string, options: { conversation?: string | null; cursor?: string | null; limit?: number; signal?: AbortSignal } = {}) {
+  return dm<Page<Message>>("/api/v1/search", {
+    query: { q: query, conversation: options.conversation ?? undefined, cursor: options.cursor ?? undefined, limit: options.limit ?? 50 },
+    signal: options.signal,
+  });
+}
+
+/** Lists media messages in a conversation. `all` includes files, audio, GIFs, stickers and links. */
+export function listMedia(address: string, kind: "all" | "files" | "audio" | "links" = "all", options: { cursor?: string | null; limit?: number; signal?: AbortSignal } = {}) {
+  return dm<Page<Message>>(`${conversationPath(address)}/media`, {
+    query: { kind, cursor: options.cursor ?? undefined, limit: options.limit ?? 50 },
     signal: options.signal,
   });
 }
@@ -204,7 +236,7 @@ export const getGroup = (id: string, options: { view?: string | null; signal?: A
 export const createGroup = (input: { name: string; description?: string; member_ids?: string[] }, idempotencyKey: string | true = true) =>
   dm<ConversationSummary & { group: GroupDetails }>("/api/v1/groups", { method: "POST", body: { type: "create_group", data: input }, idempotencyKey });
 
-export const updateGroup = (id: string, input: { name: string; description?: string; picture_url?: string }, version: number) =>
+export const updateGroup = (id: string, input: { name: string; description?: string; picture_url?: string; permissions?: GroupPermissions }, version: number) =>
   dm<GroupDetails>(groupPath(id), { method: "PATCH", body: { type: "update_group", data: input }, headers: { "If-Match": String(version) }, idempotencyKey: true });
 
 type MemberChange = "invite_group_members" | "remove_group_members" | "add_group_owners" | "remove_group_owners";
@@ -266,6 +298,36 @@ export interface Contracts {
 }
 
 export const getContracts = (signal?: AbortSignal) => dm<Contracts>("/api/v1/contracts", { signal });
+
+/* Stickers ---------------------------------------------------------------------------------------------------------- */
+
+/** The packs you have added, newest first. Your first read gives you DM's starter packs. */
+export const listStickerPacks = (signal?: AbortSignal) => dm<{ items: StickerPack[] }>("/api/v1/stickers", { signal });
+
+/** A page of the store (published packs matching `q`), or with `mine` the packs you made. */
+export const stickerStore = (options: { q?: string; mine?: boolean; offset?: number; limit?: number }, signal?: AbortSignal) =>
+  dm<StickerPackPage>("/api/v1/sticker-packs", { query: { q: options.q || undefined, mine: options.mine ? "true" : undefined, offset: options.offset ?? 0, limit: options.limit ?? 20 }, signal });
+
+/** One pack with its stickers: any pack, published or not, by its id (a sticker someone sent names its pack). */
+export const getStickerPack = (id: string, signal?: AbortSignal) => dm<StickerPack>(`/api/v1/sticker-packs/${seg(id)}`, { signal });
+
+export const addStickerPack = (id: string) => dm<StickerPack>(`/api/v1/stickers/${seg(id)}`, { method: "PUT", idempotencyKey: true });
+export const removeStickerPack = (id: string) => dm<null>(`/api/v1/stickers/${seg(id)}`, { method: "DELETE", idempotencyKey: true });
+
+/** Makes a pack of your own (one sticker is enough). `key` stays the same across retries, so a retry never makes two. */
+export const createStickerPack = (pack: { name: string; description?: string; published: boolean; stickers: Array<{ image_url: string; emoji?: string }> }, key: string) =>
+  dm<StickerPack>("/api/v1/sticker-packs", { method: "POST", body: { type: "sticker_pack.create", data: pack }, idempotencyKey: key });
+
+export const updateStickerPack = (id: string, change: { name?: string; description?: string; published?: boolean }) =>
+  dm<StickerPack>(`/api/v1/sticker-packs/${seg(id)}`, { method: "PATCH", body: { type: "sticker_pack.update", data: change }, idempotencyKey: true });
+
+export const deleteStickerPack = (id: string) => dm<null>(`/api/v1/sticker-packs/${seg(id)}`, { method: "DELETE", idempotencyKey: true });
+
+export const addSticker = (pack: string, sticker: { image_url: string; emoji?: string }) =>
+  dm<StickerPack>(`/api/v1/sticker-packs/${seg(pack)}/stickers`, { method: "POST", body: { type: "sticker.add", data: sticker }, idempotencyKey: true });
+
+export const removeSticker = (pack: string, sticker: string) =>
+  dm<StickerPack>(`/api/v1/sticker-packs/${seg(pack)}/stickers/${seg(sticker)}`, { method: "DELETE", idempotencyKey: true });
 
 /* GIFs -------------------------------------------------------------------------------------------------------------- */
 

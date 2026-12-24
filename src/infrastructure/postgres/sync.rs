@@ -77,6 +77,34 @@ impl PostgresStore {
         .unwrap_or((0, 0)))
     }
 
+    /// Check only the indexed stream positions. A change is a hint to run the usual
+    /// authorized scan, never an event or a cursor in its own right.
+    pub(crate) async fn changed_streams(
+        &self,
+        waiting: &[(ActorRef, i64)],
+    ) -> AppResult<Vec<String>> {
+        let mut kinds = Vec::with_capacity(waiting.len());
+        let mut ids = Vec::with_capacity(waiting.len());
+        let mut positions = Vec::with_capacity(waiting.len());
+        for (actor, position) in waiting {
+            kinds.push(actor.actor_type.as_str());
+            ids.push(actor.id.as_str());
+            positions.push(*position);
+        }
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT w.id
+             FROM unnest($1::text[], $2::text[], $3::bigint[]) AS w(kind, id, pos)
+             JOIN actor_delivery_streams s ON s.organization_id = '@accounts'
+                 AND s.actor_kind = w.kind::actor_kind AND s.actor_id = w.id
+             WHERE s.next_sequence - 1 <> w.pos",
+        )
+        .bind(kinds)
+        .bind(ids)
+        .bind(positions)
+        .fetch_all(self.pool())
+        .await?)
+    }
+
     /// Scans retained references of the account's stream (whatever partition each
     /// conversation lives in) under current participation. Message events and conversation
     /// events share the stream; conversation events are returned only when `conversations` is

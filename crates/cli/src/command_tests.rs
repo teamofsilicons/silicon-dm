@@ -55,6 +55,70 @@ fn documented_forms_parse() -> Result<()> {
         vec!["dm", "emojis", "list"],
         vec!["dm", "emojis", "add", "S2", "https://files.example/s2.png"],
         vec!["dm", "emojis", "remove", ":s2:"],
+        vec!["dm", "stickers", "list"],
+        vec!["dm", "stickers", "store", "cats", "--limit", "50"],
+        vec!["dm", "stickers", "store", "--mine"],
+        vec![
+            "dm",
+            "stickers",
+            "show",
+            "bdb41c74-62b7-5fa2-b2bd-9f557321822e",
+        ],
+        vec![
+            "dm",
+            "stickers",
+            "add",
+            "bdb41c74-62b7-5fa2-b2bd-9f557321822e",
+        ],
+        vec![
+            "dm",
+            "stickers",
+            "remove",
+            "bdb41c74-62b7-5fa2-b2bd-9f557321822e",
+        ],
+        vec![
+            "dm",
+            "stickers",
+            "create",
+            "Office cats",
+            "--description",
+            "Cats",
+            "--sticker",
+            "https://files.example/cat.webp=🐱",
+            "--sticker",
+            "https://files.example/nap.webp",
+            "--publish",
+        ],
+        vec![
+            "dm",
+            "stickers",
+            "edit",
+            "PACK",
+            "--name",
+            "Cats",
+            "--unpublish",
+        ],
+        vec!["dm", "stickers", "delete", "PACK"],
+        vec![
+            "dm",
+            "stickers",
+            "add-sticker",
+            "PACK",
+            "https://files.example/nap.webp",
+            "--emoji",
+            "😴",
+        ],
+        vec!["dm", "stickers", "remove-sticker", "PACK", "STICKER"],
+        vec![
+            "dm",
+            "messages",
+            "send",
+            "c:ada",
+            "--sticker",
+            "STICKER",
+            "--reply-to",
+            "00a",
+        ],
         vec!["dm", "voices", "list"],
         vec!["dm", "voices", "show"],
         vec!["dm", "voices", "show", "si:scout"],
@@ -147,7 +211,7 @@ fn documented_forms_parse() -> Result<()> {
     else {
         bail!("wrong command")
     };
-    let message = content(input)?;
+    let message = content(input, None)?;
     assert_eq!(message.sender_id.as_deref(), Some("compose@si:writer"));
     assert_eq!(message.recipient_id.as_deref(), Some("deliberate@si:cos"));
     Ok(())
@@ -176,6 +240,19 @@ fn removed_forms_do_not_parse() {
         vec!["dm", "messages", "listen", "c:ada"],
         vec!["dm", "messages", "react", "c:ada", "00a"],
         vec!["dm", "emojis", "add", "s2"],
+        vec!["dm", "stickers", "create", "No pictures"],
+        vec!["dm", "stickers", "edit", "PACK", "--publish", "--unpublish"],
+        vec!["dm", "stickers", "store", "--limit", "0"],
+        vec![
+            "dm",
+            "messages",
+            "send",
+            "c:ada",
+            "--sticker",
+            "STICKER",
+            "--text",
+            "with words",
+        ],
     ] {
         assert!(Cli::try_parse_from(&args).is_err(), "{args:?} parsed");
     }
@@ -190,7 +267,7 @@ fn send_content(args: &[&str]) -> Result<MessageCreate> {
     else {
         bail!("wrong command")
     };
-    content(input)
+    content(input, None)
 }
 
 #[test]
@@ -360,4 +437,25 @@ fn dm_allow_is_hidden_and_says_the_list_no_longer_limits_anything() -> Result<()
     }
     Cli::try_parse_from(["dm", "allow", "add", "c:ada", "--for", "si:scout"])?;
     Ok(())
+}
+
+#[test]
+fn a_sticker_argument_is_a_link_with_an_optional_emoji() {
+    let plain = sticker_input("https://files.example/cat.webp");
+    assert_eq!(
+        (plain.image_url.as_str(), plain.emoji),
+        ("https://files.example/cat.webp", None)
+    );
+    let named = sticker_input("https://files.example/cat.webp=🐱");
+    assert_eq!(named.image_url, "https://files.example/cat.webp");
+    assert_eq!(named.emoji.as_deref(), Some("🐱"));
+    // A link's own query keeps its equals signs, with or without an emoji after it.
+    let query = sticker_input("https://files.example/file?id=42");
+    assert_eq!(
+        (query.image_url.as_str(), query.emoji),
+        ("https://files.example/file?id=42", None)
+    );
+    let both = sticker_input("https://files.example/file?id=42=😴");
+    assert_eq!(both.image_url, "https://files.example/file?id=42");
+    assert_eq!(both.emoji.as_deref(), Some("😴"));
 }

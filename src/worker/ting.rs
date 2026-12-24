@@ -6,10 +6,10 @@
 //! the outbox to its retention window: events and finished handoffs older than
 //! `SYNC_RETENTION` go; a handoff still waiting to be sent never does.
 
-use std::{future::pending, time::Duration};
+use std::time::Duration;
 
-use sqlx::postgres::PgListener;
 use time::OffsetDateTime;
+use tokio::sync::Notify;
 use tokio::time::{Instant, MissedTickBehavior, interval, interval_at, timeout_at};
 use tokio_util::sync::CancellationToken;
 
@@ -17,7 +17,7 @@ use crate::{
     AppError, AppResult,
     application::state::AppState,
     infrastructure::{
-        postgres::{DISCARD_TING_NOT_CONFIGURED, SYNC_RETENTION, TingDeliveryContext},
+        postgres::{DISCARD_TING_NOT_CONFIGURED, Listener, SYNC_RETENTION, TingDeliveryContext},
         ting::{SharedTingPublisher, TingFailure},
     },
 };
@@ -58,12 +58,16 @@ impl TingDeliveryWorker {
                 "Ting delivery is disabled (DM_TING_URL is not set): handoffs are kept and marked discarded; clients sync with GET /api/v1/sync"
             );
         }
-        let Some(mut listener) = cancellation
-            .run_until_cancelled(self.open_delivery_listener())
-            .await
-        else {
-            return Ok(());
-        };
+        // Keep the listener running during a long pass. A wakeup is a hint to scan the
+        // queue, so several can share one permit and never accumulate a backlog in memory.
+        let wake = Notify::new();
+        tokio::select! {
+            () = self.state.store.listen(Listener::Ting, |_| wake.notify_one()) => Ok(()),
+            result = self.poll(&wake, cancellation) => result,
+        }
+    }
+
+    async fn poll(&self, wake: &Notify, cancellation: CancellationToken) -> AppResult<()> {
         let settings = &self.state.settings.worker;
         let mut poll = interval(settings.poll_interval.max(Duration::from_millis(10)));
         poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -76,29 +80,13 @@ impl TingDeliveryWorker {
                 () = cancellation.cancelled() => return Ok(()),
                 _ = maintenance.tick() => true,
                 _ = poll.tick() => false,
-                notification = receive_delivery_wakeup(&mut listener) => {
-                    if notification.is_err() {
-                        tracing::warn!(failure = "delivery_listener",
-                            "PostgreSQL Ting wakeup listener disconnected; polling remains active");
-                        listener = None;
-                    }
-                    false
-                }
+                () = wake.notified() => false,
             };
             let result = if maintain {
                 let Some(result) = cancellation.run_until_cancelled(self.maintain_once()).await
                 else {
                     return Ok(());
                 };
-                if listener.is_none() {
-                    let Some(reconnected) = cancellation
-                        .run_until_cancelled(self.open_delivery_listener())
-                        .await
-                    else {
-                        return Ok(());
-                    };
-                    listener = reconnected;
-                }
                 result
             } else {
                 let Some(result) = cancellation.run_until_cancelled(self.process_once()).await
@@ -117,20 +105,6 @@ impl TingDeliveryWorker {
                 Err(error) => {
                     tracing::warn!(code = error.code(), "Ting worker pass failed; retrying");
                 }
-            }
-        }
-    }
-
-    async fn open_delivery_listener(&self) -> Option<PgListener> {
-        match self.state.store.subscribe_delivery_wakeups().await {
-            Ok(listener) => listener,
-            Err(error) => {
-                tracing::warn!(
-                    code = error.code(),
-                    failure = "delivery_listener",
-                    "PostgreSQL Ting wakeup listener is unavailable; polling remains active"
-                );
-                None
             }
         }
     }
@@ -274,13 +248,6 @@ impl TingDeliveryWorker {
             processed += 1;
         }
         Ok(processed)
-    }
-}
-
-async fn receive_delivery_wakeup(listener: &mut Option<PgListener>) -> Result<(), sqlx::Error> {
-    match listener {
-        Some(listener) => listener.recv().await.map(|_| ()),
-        None => pending().await,
     }
 }
 

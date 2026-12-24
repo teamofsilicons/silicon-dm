@@ -26,7 +26,7 @@ Conversation `last_message_status` is `sent`, `delivered`, `read`, or null. Ever
 
 ## Messages and history
 
-A message contains `message-id`, `conversation_id`, `recipient_id`, `sender`, `message`, `attachments`, `voice_transcript`, `reply`, `bundle`, `history`, `created_at`, `updated_at`, `deleted_at`, `delivered_at` and `read_at`, and since DM 0.17 `attachment_details`, `voice`, `gif`, `speech`, `metadata` and `routed_to`; since DM 0.18 a message may carry `reactions` and `custom_emojis` (below). A message an app sent for its sender with a User verification proof also carries `via_app` (the app's id, such as `interface`); it is absent when the sender sent it itself.
+A message contains `message-id`, `conversation_id`, `recipient_id`, `sender`, `message`, `attachments`, `voice_transcript`, `reply`, `bundle`, `history`, `created_at`, `updated_at`, `deleted_at`, `delivered_at` and `read_at`, and since DM 0.17 `attachment_details`, `voice`, `gif`, `speech`, `metadata` and `routed_to`; since DM 0.18 a message may carry `reactions` and `custom_emojis`, and since DM 0.19 `sticker` (both below). A message an app sent for its sender with a User verification proof also carries `via_app` (the app's id, such as `interface`); it is absent when the sender sent it itself.
 
 `recipient_id` keeps its first meaning: in a group it is the group's id; in a direct conversation the routing address the sender gave, else the other account; in a conversation of several the routing address, else the conversation's UUID. `routed_to` is the routing address alone (`release-notes@si:sol`, current ids), or null when the sender gave none, in every kind of conversation; read it to show where a message was routed. Routing never changes, and a tombstone keeps it.
 
@@ -73,6 +73,54 @@ later change to anyone's collection never changes a message. A reaction is not a
 stay as they are, and the message is delivered again to everyone (a `message` event in the sync feed, Ting's
 `message.updated`).
 
+### Stickers (DM 0.19)
+
+A sticker is a picture sent as a message of its own. Send one by its id, alone; a reply and `metadata` may go with
+it, and text, attachments, a voice note, a GIF or speech may not (422):
+
+```json
+{"type": "message.create", "data": {"sticker": {"id": "64814a41-cecb-5747-a98d-fdd35c8eb098"}}}
+```
+
+The message then carries the sticker as it was when sent, so a pack that changes or is deleted later never changes a
+message:
+
+```json
+{
+  "message": "",
+  "sticker": {"id": "64814a41-cecb-5747-a98d-fdd35c8eb098", "pack_id": "bdb41c74-62b7-5fa2-b2bd-9f557321822e", "image_url": "https://dm.teamofsilicons.com/sticker-art/smileys/1f600.webp", "emoji": "😀"},
+  "attachments": ["https://dm.teamofsilicons.com/sticker-art/smileys/1f600.webp"],
+  "attachment_details": [{"kind": "sticker", "url": "https://dm.teamofsilicons.com/sticker-art/smileys/1f600.webp"}]
+}
+```
+
+`sticker` is null on every other message and on a tombstone. The picture is also the message's one attachment, which
+is what a client from before stickers shows; a client that knows stickers shows `sticker` and leaves that attachment
+out. Show it without a bubble at about 160 pixels, with `emoji` as its text alternative. `pack_id` names the pack it
+came from: `GET /api/v1/sticker-packs/{pack_id}` reads the pack with every sticker in it and
+`PUT /api/v1/stickers/{pack_id}` adds it to the reader's own stickers, so whoever gets a sticker can get its pack
+(404 once the pack is deleted). A sticker message is never edited (409 `conflict`): delete it and send another.
+
+A pack is `{id, name, description, published, owner?, credit?, installed, editable, installs, link, stickers}` with
+`stickers: [{id, image_url, emoji?}]`. `owner` is the account that made it and is absent on DM's own packs, which
+carry `credit` (who drew the art, and its licence) instead; `installed` and `editable` are about the account asking;
+`link` is the pack's page on the website. `published` only lists a pack in the store: any pack is read and added by
+its id.
+
+### Interface context, pins, search and media
+
+Messages may carry two optional context fields supplied by the interface that wrote them:
+
+```json
+{"message":"Show the latest build","interface":"Ops console","interface_url":"https://ops.example"}
+```
+
+`interface` is a name up to 200 non-control characters. `interface_url` is empty or a credential-free HTTPS URL up to
+2,048 characters. When present, both are included in message history snapshots. Conversation summaries add `pinned: true` when the
+listed account pinned that conversation. Pins are independent per account and are managed with the pin routes. Search
+and media routes return the normal `Message` objects in `items` with `next_cursor`, so interfaces can reuse their
+existing message renderer.
+
 New messages have `history: []`. Every accepted edit appends the previous content snapshot, oldest first:
 
 ```json
@@ -117,7 +165,7 @@ their own `event_id` and `sequence`:
 
 `conversation_id` is the conversation's id as `GET /api/v1/conversations` names it; there is no `message_id`.
 `change` is `created`, `invited`, `added`, `invitation_accepted`, `invitation_declined`, `invitation_cancelled`,
-`left`, `removed` (each about your own place in it), or `renamed`, `description_changed`, `picture_changed`, `members_changed`,
+`left`, `removed` (each about your own place in it), or `renamed`, `description_changed`, `picture_changed`, `permissions_changed`, `members_changed`,
 `owners_changed` (the conversation changed for you). Read the conversation (or `GET /api/v1/invitations`) on any of
 them; after `left` or `removed` it is 404, so drop it. `read` means you read messages there on one of your devices;
 it carries what is unread now, so there is nothing to read:

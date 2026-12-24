@@ -6,6 +6,7 @@ import { firstName, sameAccount } from "./address";
 import { clockDuration } from "./format";
 import { plainPreview } from "./markdown";
 import { messageMedia } from "./media";
+import { stickerWords } from "./stickers";
 import type { AccountRef, Message } from "./types";
 
 /** The words of a script without its audio cues ("[excited] It works!" → "It works!"). */
@@ -29,6 +30,7 @@ export function messageGist(message: Message): string {
   if (text) return text;
   if (message.voice) return `Voice message · ${clockDuration(message.voice.duration_milliseconds)}`;
   if (message.gif) return "GIF";
+  if (message.sticker) return stickerWords(message.sticker);
   const { attachments } = messageMedia(message);
   if (message.voice_transcript && attachments.some(item => item.kind === "audio")) return "Voice message";
   if (attachments.length) {

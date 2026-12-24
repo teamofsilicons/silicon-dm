@@ -72,10 +72,14 @@ pub fn http_type(method: &str, path: &str) -> &'static str {
         (_, ["groups", _, "leave"]) => "leave_group",
         ("POST", ["conversations"]) => "create_conversation",
         (_, ["conversations"]) => "conversations",
+        (_, ["search"]) => "search",
         (_, ["conversations", _]) => "conversation",
         (_, ["conversations", _, "receipts"]) => "receipts",
         ("POST", ["conversations", _, "messages"]) => "message.create",
         (_, ["conversations", _, "messages"]) => "messages",
+        (_, ["conversations", _, "media"]) => "media",
+        ("PUT", ["conversations", _, "pin"]) => "conversation.pin",
+        ("DELETE", ["conversations", _, "pin"]) => "conversation.unpin",
         ("PATCH", ["conversations", _, "messages", _]) => "message.updated",
         ("DELETE", ["conversations", _, "messages", _]) => "message.deleted",
         (_, ["conversations", _, "messages", _]) => "message",
@@ -86,6 +90,16 @@ pub fn http_type(method: &str, path: &str) -> &'static str {
         ("POST", ["emojis"]) => "emoji.add",
         (_, ["emojis"]) => "emojis",
         (_, ["emojis", _]) => "emoji.remove",
+        ("PUT", ["stickers", _]) => "sticker_pack.install",
+        ("DELETE", ["stickers", _]) => "sticker_pack.uninstall",
+        (_, ["stickers"]) => "stickers",
+        ("POST", ["sticker-packs"]) => "sticker_pack.create",
+        (_, ["sticker-packs"]) => "sticker_packs",
+        ("PATCH", ["sticker-packs", _]) => "sticker_pack.update",
+        ("DELETE", ["sticker-packs", _]) => "sticker_pack.delete",
+        (_, ["sticker-packs", _]) => "sticker_pack",
+        ("DELETE", ["sticker-packs", _, "stickers", _]) => "sticker.remove",
+        (_, ["sticker-packs", _, "stickers"]) => "sticker.add",
         (_, ["conversations", _, "bundles"]) => "create_bundle",
         (_, ["conversations", _, "bundles", _]) => "bundle",
         ("PUT", ["conversations", _, "draft"]) => "put_draft",
@@ -114,7 +128,13 @@ pub fn http_response_type(method: &str, path: &str) -> &'static str {
         "message.create" => "message.create.successful",
         "voice.set" => "voice",
         "reaction.add" | "reaction.remove" => "message",
+        "conversation.pin" | "conversation.unpin" => "conversation",
         "emoji.add" => "emoji",
+        "sticker_pack.install"
+        | "sticker_pack.create"
+        | "sticker_pack.update"
+        | "sticker.add"
+        | "sticker.remove" => "sticker_pack",
         other => other,
     }
 }
@@ -373,6 +393,18 @@ mod creation_tests {
                 "GET",
                 "/api/v1/conversations/c:a::si:b",
                 "conversation",
+                "conversation",
+            ),
+            (
+                "PUT",
+                "/api/v1/conversations/c:a::si:b/pin",
+                "conversation.pin",
+                "conversation",
+            ),
+            (
+                "DELETE",
+                "/api/v1/conversations/c:a::si:b/pin",
+                "conversation.unpin",
                 "conversation",
             ),
         ] {

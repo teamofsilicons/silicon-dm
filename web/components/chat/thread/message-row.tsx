@@ -24,12 +24,14 @@ import { canEditHere } from "@/lib/chat/compose";
 import { clockTime, fullTime } from "@/lib/chat/format";
 import { plainPreview } from "@/lib/chat/markdown";
 import { messageMedia } from "@/lib/chat/media";
+import { stickerWords } from "@/lib/chat/stickers";
 import type { OutboxItem } from "@/lib/chat/outbox";
 import type { Message, QuotedContent } from "@/lib/chat/types";
 import { canListen, useListenState, useVoiceAvailability, warmListen } from "@/lib/voice";
 import { AccountAvatar } from "../common/avatars";
 import { IconAction } from "../common/icon-action";
 import { StatusTick, STATE_WORDS, stateOf, type MessageState } from "../common/status-tick";
+import { StickerMessage } from "../stickers/sticker-image";
 import { VoiceNote } from "../voice/voice-parts";
 import { AccountTrigger } from "./account-card";
 import { Attachments, GifView } from "./attachments";
@@ -334,7 +336,7 @@ export const MessageRow = memo(function MessageRow({ message, first, last, group
     const plain = !message.reply && !message.speech && !message.voice && message.bundle?.role !== "display";
     const emoji = plain && !media.length && !message.gif ? emojiOnly(message.message, message.custom_emojis) : 0;
     const visual = media.length > 0 && media.every(item => item.kind === "image" || item.kind === "video");
-    const mediaOnly = plain && !message.message && ((visual && !message.gif) || (!media.length && !!message.gif));
+    const mediaOnly = plain && !message.message && ((visual && !message.gif) || (!media.length && (!!message.gif || !!message.sticker)));
     return { emoji, kind: deleted ? "deleted" : emoji ? "emoji" : mediaOnly ? "media" : "text", height: estimateBubbleHeight(message) };
   }, [message, deleted]);
 
@@ -444,9 +446,10 @@ export const PendingRow = memo(function PendingRow({ item, first, last, fresh }:
   const attachments = media.attachments.length;
   const emoji = !item.replyPreview && !attachments && !media.gif && !media.voice ? emojiOnly(text) : 0;
   const visual = attachments > 0 && media.attachments.every(entry => entry.kind === "image" || entry.kind === "video");
-  const mediaOnly = !text && !item.replyPreview && !media.voice && ((visual && !media.gif) || (!attachments && !!media.gif));
+  const sticker = item.body.sticker;
+  const mediaOnly = !text && !item.replyPreview && !media.voice && ((visual && !media.gif) || (!attachments && (!!media.gif || !!sticker)));
   useLayoutEffect(() => applyRowTabbing(row.current, focused || state === "failed"));
-  const words = [text ? plainPreview(text, 140) : null, attachments ? (attachments === 1 ? "1 attachment" : `${attachments} attachments`) : null, media.gif ? "GIF" : null, media.voice ? "Voice message" : null].filter(Boolean).join(", ");
+  const words = [text ? plainPreview(text, 140) : null, attachments ? (attachments === 1 ? "1 attachment" : `${attachments} attachments`) : null, media.gif ? "GIF" : null, sticker ? stickerWords(sticker) : null, media.voice ? "Voice message" : null].filter(Boolean).join(", ");
   return (
     <article
       ref={row}
@@ -476,6 +479,7 @@ export const PendingRow = memo(function PendingRow({ item, first, last, fresh }:
             {media.voice ? <VoiceNote voice={media.voice} transcript={item.body.voice_transcript ?? null} /> : null}
             <Attachments items={media.attachments} />
             {media.gif ? <GifView gif={media.gif} /> : null}
+            {sticker ? <StickerMessage sticker={sticker} interactive={false} /> : null}
           </div>
         </div>
         {/* Waiting sends in a row say it once, under the last (each bubble is faded, and its name says Waiting). */}

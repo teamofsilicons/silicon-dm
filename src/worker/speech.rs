@@ -7,17 +7,17 @@
 //! marked `failed` (listening still tries again on demand). Without a speech provider the
 //! queue waits untouched.
 
-use std::{future::pending, time::Duration};
+use std::time::Duration;
 
-use sqlx::postgres::PgListener;
 use time::OffsetDateTime;
+use tokio::sync::Notify;
 use tokio::time::{Instant, MissedTickBehavior, interval, interval_at};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
     AppError, AppResult,
     application::{speech::render, state::AppState},
-    infrastructure::postgres::{MAX_RENDER_ATTEMPTS, RenderClaim, RenderOutcome},
+    infrastructure::postgres::{Listener, MAX_RENDER_ATTEMPTS, RenderClaim, RenderOutcome},
 };
 
 /// Renders running at once in one process.
@@ -46,10 +46,16 @@ impl SpeechWorker {
     /// # Errors
     /// Durable-storage failures.
     pub async fn run(&self, cancellation: CancellationToken) -> AppResult<()> {
-        let Some(mut listener) = cancellation.run_until_cancelled(self.open_listener()).await
-        else {
-            return Ok(());
-        };
+        // Keep the listener running during a long pass. A wakeup is a hint to scan the
+        // queue, so several can share one permit and never accumulate a backlog in memory.
+        let wake = Notify::new();
+        tokio::select! {
+            () = self.state.store.listen(Listener::Speech, |_| wake.notify_one()) => Ok(()),
+            result = self.poll(&wake, cancellation) => result,
+        }
+    }
+
+    async fn poll(&self, wake: &Notify, cancellation: CancellationToken) -> AppResult<()> {
         let mut poll = interval(POLL_INTERVAL);
         poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut maintenance = interval_at(Instant::now(), MAINTENANCE_INTERVAL);
@@ -60,23 +66,13 @@ impl SpeechWorker {
                 () = cancellation.cancelled() => return Ok(()),
                 _ = maintenance.tick() => true,
                 _ = poll.tick() => false,
-                notification = receive(&mut listener) => {
-                    if notification.is_err() {
-                        tracing::warn!(failure = "speech_listener",
-                            "PostgreSQL speech wakeup listener disconnected; polling remains active");
-                        listener = None;
-                    }
-                    false
-                }
+                () = wake.notified() => false,
             };
             let result = if maintain {
                 let Some(result) = cancellation.run_until_cancelled(self.maintain_once()).await
                 else {
                     return Ok(());
                 };
-                if listener.is_none() {
-                    listener = self.open_listener().await;
-                }
                 result.map(|_| ())
             } else {
                 let Some(result) = cancellation.run_until_cancelled(self.process_once()).await
@@ -88,19 +84,6 @@ impl SpeechWorker {
             if let Err(error) = result {
                 // A database hiccup must not stop speech for good; the next tick retries.
                 tracing::warn!(code = error.code(), "speech worker pass failed; retrying");
-            }
-        }
-    }
-
-    async fn open_listener(&self) -> Option<PgListener> {
-        match self.state.store.subscribe_speech_wakeups().await {
-            Ok(listener) => listener,
-            Err(error) => {
-                tracing::warn!(
-                    code = error.code(),
-                    "PostgreSQL speech wakeup listener is unavailable; polling remains active"
-                );
-                None
             }
         }
     }
@@ -205,13 +188,6 @@ fn outcome_of_failure(error: &AppError, attempts: i32) -> RenderOutcome {
     RenderOutcome::Retry {
         error: code,
         next_attempt_at: OffsetDateTime::now_utc() + time::Duration::seconds(delay),
-    }
-}
-
-async fn receive(listener: &mut Option<PgListener>) -> Result<(), sqlx::Error> {
-    match listener {
-        Some(listener) => listener.recv().await.map(|_| ()),
-        None => pending().await,
     }
 }
 

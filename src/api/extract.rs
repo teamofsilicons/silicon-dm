@@ -122,13 +122,17 @@ pub(crate) fn route_requirement(method: &Method, path: &str) -> AuthRequirement 
         // The sync feed only references messages the account can already read, so an app
         // that may read them can follow new ones (Ting is off by default). Listening reads
         // a message too; its renders are charged to the account either way.
-        "messages" | "message" | "bundle" | "sync" | "speech" if read => Some("dm.messages.read"),
+        "messages" | "message" | "bundle" | "sync" | "speech" | "media" | "search" if read => {
+            Some("dm.messages.read")
+        }
         "create_conversation"
         | "message.create"
         | "message.updated"
         | "message.deleted"
         | "reaction.add"
-        | "reaction.remove" => Some("dm.messages.write"),
+        | "reaction.remove"
+        | "conversation.pin"
+        | "conversation.unpin" => Some("dm.messages.write"),
         "receipt" | "receipts" => Some("dm.receipts.write"),
         "draft" | "put_draft" | "delete_draft" => Some("dm.drafts.write"),
         _ => None,
@@ -693,6 +697,22 @@ mod tests {
             Some("dm.drafts.write")
         );
         assert_eq!(scope(Method::GET, "/api/v1/sync"), Some("dm.messages.read"));
+        assert_eq!(
+            scope(Method::GET, "/api/v1/search"),
+            Some("dm.messages.read")
+        );
+        assert_eq!(
+            scope(Method::GET, "/api/v1/conversations/x/media"),
+            Some("dm.messages.read")
+        );
+        assert_eq!(
+            scope(Method::PUT, "/api/v1/conversations/x/pin"),
+            Some("dm.messages.write")
+        );
+        assert_eq!(
+            scope(Method::DELETE, "/api/v1/conversations/x/pin"),
+            Some("dm.messages.write")
+        );
         assert_eq!(
             scope(
                 Method::PUT,

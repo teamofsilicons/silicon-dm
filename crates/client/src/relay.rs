@@ -274,9 +274,60 @@ pub enum Operation {
     RemoveCustomEmoji {
         name: String,
     },
+    /// A message that is a sticker (DM 0.19). Relays before it do not know the field and
+    /// would send the message without it; they cannot read this operation, so it waits for a
+    /// newer relay instead.
+    SendStickerMessage {
+        conversation_id: String,
+        message: MessageCreate,
+        idempotency_key: String,
+    },
+    /// The sticker packs the account has added (DM 0.19).
+    ListStickerPacks,
+    /// A page of the sticker store, or of the packs the account made.
+    ListStickerStore {
+        query: Option<String>,
+        mine: bool,
+        limit: u32,
+        offset: u64,
+    },
+    GetStickerPack {
+        pack_id: String,
+    },
+    AddStickerPack {
+        pack_id: String,
+    },
+    RemoveStickerPack {
+        pack_id: String,
+    },
+    CreateStickerPack {
+        name: String,
+        description: Option<String>,
+        published: bool,
+        stickers: Vec<StickerInput>,
+        idempotency_key: String,
+    },
+    UpdateStickerPack {
+        pack_id: String,
+        name: Option<String>,
+        description: Option<String>,
+        published: Option<bool>,
+    },
+    DeleteStickerPack {
+        pack_id: String,
+    },
+    AddSticker {
+        pack_id: String,
+        sticker: StickerInput,
+    },
+    RemoveSticker {
+        pack_id: String,
+        sticker_id: String,
+    },
 }
 impl Operation {
-    /// The operation that sends `message`: `send_spoken_message` when it has speech,
+    /// The operation that sends `message`: `send_sticker_message` when it is a sticker
+    /// (DM 0.19), `send_spoken_message` when it has speech,
     /// `send_rich_message` when it has other parts of DM 0.17
     /// ([`MessageCreate::needs_dm_0_17`]), else `send_message`.
     pub fn send_message(
@@ -285,7 +336,13 @@ impl Operation {
         idempotency_key: impl Into<String>,
     ) -> Self {
         let (conversation_id, idempotency_key) = (conversation_id.into(), idempotency_key.into());
-        if message.speech.is_some() {
+        if message.sticker.is_some() {
+            Self::SendStickerMessage {
+                conversation_id,
+                message,
+                idempotency_key,
+            }
+        } else if message.speech.is_some() {
             Self::SendSpokenMessage {
                 conversation_id,
                 message,
@@ -355,6 +412,14 @@ impl Operation {
                 | Self::Unreact { .. }
                 | Self::AddCustomEmoji { .. }
                 | Self::RemoveCustomEmoji { .. }
+                | Self::SendStickerMessage { .. }
+                | Self::AddStickerPack { .. }
+                | Self::RemoveStickerPack { .. }
+                | Self::CreateStickerPack { .. }
+                | Self::UpdateStickerPack { .. }
+                | Self::DeleteStickerPack { .. }
+                | Self::AddSticker { .. }
+                | Self::RemoveSticker { .. }
                 | Self::SetVoice { .. }
                 | Self::ResetVoice { .. }
                 | Self::CreateGroup { .. }
@@ -643,6 +708,11 @@ impl Operation {
                 conversation_id,
                 message,
                 idempotency_key,
+            }
+            | Self::SendStickerMessage {
+                conversation_id,
+                message,
+                idempotency_key,
             } => serde_json::to_value(
                 client
                     .send_message(conversation_id, message, idempotency_key)
@@ -713,6 +783,70 @@ impl Operation {
                 client.remove_custom_emoji(name).await?;
                 json!({"removed": true, "name": name.trim_matches(':')})
             }
+            Self::ListStickerPacks => serde_json::to_value(client.sticker_packs().await?)?,
+            Self::ListStickerStore {
+                query,
+                mine,
+                limit,
+                offset,
+            } => serde_json::to_value(
+                client
+                    .sticker_store(query.as_deref(), *mine, *limit, *offset)
+                    .await?,
+            )?,
+            Self::GetStickerPack { pack_id } => {
+                serde_json::to_value(client.sticker_pack(pack_id).await?)?
+            }
+            Self::AddStickerPack { pack_id } => {
+                serde_json::to_value(client.add_sticker_pack(pack_id).await?)?
+            }
+            Self::RemoveStickerPack { pack_id } => {
+                client.remove_sticker_pack(pack_id).await?;
+                json!({"removed": true, "pack_id": pack_id})
+            }
+            Self::CreateStickerPack {
+                name,
+                description,
+                published,
+                stickers,
+                idempotency_key,
+            } => serde_json::to_value(
+                client
+                    .create_sticker_pack(
+                        name,
+                        description.as_deref(),
+                        *published,
+                        stickers,
+                        idempotency_key,
+                    )
+                    .await?,
+            )?,
+            Self::UpdateStickerPack {
+                pack_id,
+                name,
+                description,
+                published,
+            } => serde_json::to_value(
+                client
+                    .update_sticker_pack(
+                        pack_id,
+                        name.as_deref(),
+                        description.as_deref(),
+                        *published,
+                    )
+                    .await?,
+            )?,
+            Self::DeleteStickerPack { pack_id } => {
+                client.delete_sticker_pack(pack_id).await?;
+                json!({"deleted": true, "pack_id": pack_id})
+            }
+            Self::AddSticker { pack_id, sticker } => {
+                serde_json::to_value(client.add_sticker(pack_id, sticker).await?)?
+            }
+            Self::RemoveSticker {
+                pack_id,
+                sticker_id,
+            } => serde_json::to_value(client.remove_sticker(pack_id, sticker_id).await?)?,
         })
     }
 }

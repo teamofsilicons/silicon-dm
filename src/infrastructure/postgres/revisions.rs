@@ -200,6 +200,17 @@ impl PostgresStore {
                 AppError::refused(http::StatusCode::CONFLICT, "conflict", message).with_hint(hint),
             );
         }
+        // A sticker is sent, never edited into or out of: its message is only the sticker.
+        if let Some(content) = &content
+            && (content.sticker.is_some() || PostgresStore::is_sticker_in(&mut tx, id).await?)
+        {
+            return Err(AppError::refused(
+                http::StatusCode::CONFLICT,
+                "conflict",
+                "A sticker cannot be edited, and an edit cannot turn a message into a sticker.",
+            )
+            .with_hint("Delete the message and send what you meant: another sticker ({\"sticker\": {\"id\": …}}) or words."));
+        }
         if let Some(reply) = content
             .as_ref()
             .and_then(|content| content.reply_to_message_id)

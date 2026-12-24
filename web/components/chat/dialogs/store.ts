@@ -2,7 +2,8 @@
 
 /**
  * Which of the chat's own dialogs is open (one at a time): new conversation, new group, invitations, keyboard
- * shortcuts, and signing out with messages still unsent. Shortcuts, the palette, buttons and addresses (`/c?new=1`, `/c?new=group`) all open them through here, so
+ * shortcuts, stickers (the store, one pack, or a new pack), and signing out with messages still unsent. Shortcuts, the
+ * palette, buttons and addresses (`/c?new=1`, `/c?new=group`, `/c?stickers=store`) all open them through here, so
  * each is mounted once (components/chat/shell/chat-app.tsx).
  *
  * It also remembers what to give focus back to when the dialog closes (WCAG 2.4.3). Silicon UI's Dialog returns focus
@@ -12,10 +13,12 @@
  */
 import { useSyncExternalStore } from "react";
 
-export type ChatDialog = "new-conversation" | "new-group" | "invite-to-chat" | "invitations" | "shortcuts" | "sign-out";
+export type ChatDialog = "new-conversation" | "new-group" | "invite-to-chat" | "invitations" | "shortcuts" | "stickers" | "sign-out";
 
 let open: ChatDialog | null = null;
 let invitePartner: string | null = null;
+/** What the stickers dialog opens on: "store", "new", or a pack's id. */
+let stickers = "store";
 let opener: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 
@@ -62,10 +65,11 @@ function openerOf(active: Element | null): HTMLElement | null {
   return (trigger && document.getElementById(trigger)) || document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(menu.id)}"]`) || null;
 }
 
-export function openDialog(dialog: ChatDialog, options?: { invitePartner?: string; returnFocusTo?: HTMLElement | null }): void {
+export function openDialog(dialog: ChatDialog, options?: { invitePartner?: string; stickers?: string; returnFocusTo?: HTMLElement | null }): void {
   if (open === dialog) return;
   if (typeof document !== "undefined" && !open) opener = options?.returnFocusTo ?? openerOf(document.activeElement);
   invitePartner = dialog === "invite-to-chat" ? options?.invitePartner ?? null : null;
+  if (dialog === "stickers") stickers = options?.stickers || "store";
   open = dialog;
   emit();
 }
@@ -98,6 +102,9 @@ export function useInvitePartner(): string | null {
     () => null,
   );
 }
+
+/** What the stickers dialog opens on: "store", "new", or a pack's id. */
+export const stickersOpening = (): string => stickers;
 
 /**
  * A dialog's `onCloseAutoFocus`: focus goes back to the control it was opened from while that is still on the page and

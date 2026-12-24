@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Upgrade the Accounts DM API and worker to a verified 0.17 image: migrate, grant, and turn speech on.
+"""Upgrade the Accounts DM API and worker to a verified 0.19 image: migrate, grant, and turn speech on.
 
 Run on the production host as root after `docker load` of the checksum-verified backend archive. The old services
 stop before the migrations run, so no 0.16 process ever writes beside a 0.17 one; 0.17's migrations (0043 onwards)
@@ -23,7 +23,7 @@ import urllib.request
 ROOT = Path('/opt/silicon-accounts-apps/dm')
 NAMES = ['dm-accounts-api', 'dm-accounts-worker']
 SECRET_ID = 'silicon-dm/accounts-production/runtime'
-VERSION = '0.18.0'
+VERSION = '0.19.0'
 
 
 def run(*args, stdin=None, env=None):

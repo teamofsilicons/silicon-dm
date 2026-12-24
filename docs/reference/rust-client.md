@@ -91,8 +91,8 @@ under a file lock ([runtime](rust-runtime.md)).
 | Area | Methods |
 | --- | --- |
 | Discovery | `accounts`, `contracts`, `me`, `delivery` |
-| Conversations | `conversations`, `conversations_for(page, Some("si:scout"))` (custodian), `conversation(id, for_silicon)` (one summary), `create_conversation` |
-| Messages | `send_message` (also to an account id), `send_to_recipient` (`POST /messages`), `messages`, `message`, `edit_message`, `delete_message` |
+| Conversations | `conversations`, `pinned_conversations`, `conversations_for(page, Some("si:scout"))` (custodian), `conversation(id, for_silicon)` (one summary), `create_conversation`, `pin_conversation`, `unpin_conversation` |
+| Messages | `send_message` (also to an account id), `send_to_recipient` (`POST /messages`), `messages`, `search_messages`, `media`, `message`, `edit_message`, `delete_message` |
 | Receipts | `record_receipt` (one message), `read_up_to(conversation, up_to)`, `receipts_up_to(conversation, up_to, status)` |
 | Voices and speech | `voices`, `voice(account)`, `set_voice(account, voice, key)`, `reset_voice(account)`, `render_speech(script, voice)`, `message_speech(conversation, message, for_silicon)`, `transcribe(bytes, content_type, language)` |
 | Drafts and bundles | `draft`, `put_draft`, `delete_draft`, `create_bundle`, `bundle` |
@@ -117,9 +117,9 @@ What 0.17 added (every field is optional on the wire, so the client reads older 
 
 | Model | Fields |
 | --- | --- |
-| `MessageCreate` | `speech: Option<SpeechInput>`; `SpeechInput { script, voice }` (`voice` `None`: the sender's voice). It is sent whole: attachment objects with `name`, `content_type` and `size` (a bare link stays a URL), `voice` as a voice note, `gif` as a GIF and `metadata`, each only when present, so a plain message keeps the shape every service takes. `needs_dm_0_17()` says whether it carries any of them; `Operation::send_message` then picks `send_spoken_message` or `send_rich_message`, which relays before 0.17 leave queued instead of stripping. |
+| `MessageCreate` | `speech: Option<SpeechInput>`; optional `interface` and `interface_url` context; `SpeechInput { script, voice }` (`voice` `None`: the sender's voice). It is sent whole: attachment objects with `name`, `content_type` and `size` (a bare link stays a URL), `voice` as a voice note, `gif` as a GIF and `metadata`, each only when present, so a plain message keeps the shape every service takes. `needs_dm_0_17()` says whether it carries any of them; `Operation::send_message` then picks `send_spoken_message` or `send_rich_message`, which relays before 0.17 leave queued instead of stripping. |
 | `Message` | `speech` (`{voice, voice_name, script, model, status, duration_milliseconds, peaks}`), `voice` (`VoiceNote { url, permanent_url, name, content_type, size, duration_milliseconds }`), `gif`, `attachment_details` (`AttachmentDetails { kind: attachment\|voice\|gif, url, name, content_type, size }`), `routed_to` (the routing address the sender gave, or `None`) |
-| `Conversation` | `unread_count`, `last_read_message_id`, `draft_version` (your draft's version, `None` when there is none) |
+| `Conversation` | `unread_count`, `last_read_message_id`, `draft_version` (your draft's version, `None` when there is none), `pinned` |
 | `SyncRequest`, `SyncEvent` | `include` (`SYNC_INCLUDE_CONVERSATIONS`); `SyncEventKind::Conversation` events carry `change` and an empty `message_id`; a `read` event also `unread_count` and `last_read_message_id` |
 | `Page` | `unread: Option<UnreadTotal { conversations, messages }>` on a conversation list's first page |
 | `PresenceLease` | `conversation_id`: the conversation this device's activity is about |

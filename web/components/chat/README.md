@@ -212,6 +212,20 @@ as it sits, `nextTile`), opened over a point (`EmojiAnchor`, the thread's reacti
 offers **Add to your emoji** and says the name it got. `emoji-settings.tsx`: Settings → Emoji (add from a picture,
 uploaded as attachments are, or an https link; remove).
 
+### Stickers (`stickers/**`, `lib/chat/stickers.ts`, `public/sticker-art/**`)
+A sticker is a message of its own (`message.sticker`), never text with a picture in it. `sticker-picker.tsx`: the
+composer's sticker button (`StickerTrigger`) opens your packs, Recent first (this browser's), a strip of the packs to
+jump between them, and a search over pack names and the emoji each sticker stands for (`searchStickers`, with the
+emoji picker's own names); a pick is sent at once through the outbox (`queueSend` with `sticker` and no text), so the
+draft stays. `sticker-image.tsx`: a sticker's picture (`StickerImage`: a still first frame under reduced motion, its
+emoji when it cannot load) and a sticker in the thread (`StickerMessage`: no bubble, 160 px, pressing it opens its
+pack). `stickers-dialog.tsx`: one dialog (`openDialog("stickers", { stickers })`, `/c?stickers=store|new|<pack id>`,
+which is where the pack links `/stickers/<id>` land) with the store, one pack (Add or Remove; its maker renames,
+publishes, adds and removes stickers, deletes) and a new pack (pictures are uploaded as attachments are).
+`public/sticker-art` holds the art of DM's own packs, written with `migrations/0061_default_sticker_packs.sql` by
+`scripts/build-sticker-packs.py` (never by hand; `LICENSES.md` there names each family's source and licence). The
+service names those pictures by the production site's address; `stickerSrc` loads them from this site's own copy.
+
 ### Composer and uploads (`composer/**`, `lib/upload/**`, `app/api/uploads/**`, `lib/server/briefcase.ts`)
 `composer.tsx`: the field (1–10 lines, "Message <name>"), group-member suggestions at `@` (insert their account id as text; no separate mention notification), Enter / ⇧Enter / ⌘Enter, reply and edit bars, ↑ edits, ⇧⌘.
 selects, the Esc chain, drafts (asked for only when the list says there is one: `draftHint`, `lib/chat/drafts.ts`), the
@@ -301,7 +315,9 @@ live regions that are always on the page (inserted with their words, a region is
 `details/details-panel.tsx` renders inside `<DetailsPortal>` (no padding or title of its own; `data-details-panel`): a
 Carbon (`person.tsx` `Profile`), a Silicon (plus `silicon-facts.tsx`: its custodian and its voice), a group
 (`group-details.tsx`: rename and describe in place, members owners first with each Silicon's custodian, add members,
-invitations, hold to leave; refreshed every 30 s while shown), several people, and every conversation's address and CLI
+invitations, hold to leave; refreshed every 30 s while shown; members edit and invite where the group's `permissions`
+let them), an owner's **Group settings** at the very bottom (`group-settings.tsx` takes the panel's place until Back: a
+switch per permission, saved at once, and who else may invite), several people, and every conversation's address and CLI
 (`address-section.tsx`, laid out by `cli.ts`). `group-actions.ts` writes each answer into every cache and tells the
 other tabs. Direct chats offer **Invite to chat** below the profile, selecting that Silicon when you look after it,
 or yourself otherwise. `dialogs/`: `store.ts` (open, close, the invitation's initial partner, where focus returns; the chat's dialogs hang from the top and grow

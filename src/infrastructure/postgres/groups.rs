@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
-use sqlx::{FromRow, Postgres, Transaction};
+use sqlx::{FromRow, Postgres, Transaction, types::Json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -18,10 +18,22 @@ use super::{
 use crate::{
     AppError, AppResult,
     domain::{
-        ActorId, ActorRef, ActorType, Conversation, ConversationChange, GroupDetails,
-        GroupSettings, IdempotencyKey, OrganizationId,
+        ActorId, ActorRef, ActorType, Allowed, Conversation, ConversationChange, GroupDetails,
+        GroupPermissions, GroupSettings, IdempotencyKey, OrganizationId,
     },
 };
+
+/// 403 for a member whose group keeps this change to its owners.
+#[must_use]
+pub fn kept_to_owners(what: &str) -> AppError {
+    AppError::forbidden(
+        "not_group_owner",
+        format!("This group lets only its owners {what}."),
+    )
+    .with_hint(
+        "Ask an owner to do it, or to let members do it in the group's settings (permissions).",
+    )
+}
 
 /// An account to add to a group, and whether it joins at once (a custodian adding its
 /// own Silicon) or must accept first.
@@ -65,6 +77,18 @@ struct InvitationRow {
     invited_by_id: Option<String>,
     invited_at: Option<OffsetDateTime>,
 }
+
+/// A group's row: id, name, description, version, picture, permissions.
+type GroupRow = (
+    Uuid,
+    String,
+    String,
+    i64,
+    Option<String>,
+    Json<GroupPermissions>,
+);
+/// What an update is judged against: name, description, picture, permissions.
+type CurrentSettings = (String, String, Option<String>, Json<GroupPermissions>);
 
 #[derive(FromRow)]
 struct MemberRow {
@@ -112,6 +136,19 @@ impl PostgresStore {
         .await?)
     }
 
+    /// Who may change what in the group.
+    ///
+    /// # Errors
+    /// Not found when there is no such group; database failures.
+    pub async fn group_permissions(&self, id: Uuid) -> AppResult<GroupPermissions> {
+        let permissions: Option<Json<GroupPermissions>> =
+            sqlx::query_scalar("SELECT permissions FROM groups WHERE conversation_id=$1")
+                .bind(id)
+                .fetch_optional(self.pool())
+                .await?;
+        Ok(permissions.ok_or(AppError::NotFound)?.0)
+    }
+
     /// Group settings, owners and members; pending invitations only for those who manage
     /// the group.
     ///
@@ -139,8 +176,8 @@ impl PostgresStore {
         if ids.is_empty() {
             return Ok(details);
         }
-        let groups: Vec<(Uuid, String, String, i64, Option<String>)> = sqlx::query_as(
-            "SELECT conversation_id, name, description, version, picture_url FROM groups
+        let groups: Vec<GroupRow> = sqlx::query_as(
+            "SELECT conversation_id, name, description, version, picture_url, permissions FROM groups
              WHERE conversation_id = ANY($1)",
         )
         .bind(ids)
@@ -207,7 +244,7 @@ impl PostgresStore {
         let mut owners = group_by(owners);
         let mut members = group_by(members);
         let mut pending = group_by(pending);
-        for (id, name, description, version, picture_url) in groups {
+        for (id, name, description, version, picture_url, Json(permissions)) in groups {
             details.insert(
                 id,
                 GroupDetails {
@@ -215,6 +252,7 @@ impl PostgresStore {
                         name,
                         description,
                         picture_url,
+                        permissions: Some(permissions),
                     },
                     version,
                     owners: owners.remove(&id).unwrap_or_default(),
@@ -261,8 +299,9 @@ impl PostgresStore {
                     .bind(id).bind(partition.as_str()).bind(digest.as_bytes().as_slice())
                     .bind(creator.actor_type.as_str()).bind(creator.id.as_str())
                     .execute(&mut *tx).await.map_err(map_constraint_error)?;
-                sqlx::query("INSERT INTO groups(conversation_id,organization_id,name,description,picture_url) VALUES($1,$2,$3,$4,NULLIF($5, ''))")
+                sqlx::query("INSERT INTO groups(conversation_id,organization_id,name,description,picture_url,permissions) VALUES($1,$2,$3,$4,NULLIF($5, ''),$6)")
                     .bind(id).bind(partition.as_str()).bind(&settings.name).bind(&settings.description).bind(&settings.picture_url)
+                    .bind(Json(settings.permissions.clone().unwrap_or_default()))
                     .execute(&mut *tx).await.map_err(map_constraint_error)?;
                 sqlx::query("INSERT INTO group_owners(conversation_id,actor_kind,actor_id,added_by_id) VALUES($1,$2::text::actor_kind,$3,$3)")
                     .bind(id).bind(creator.actor_type.as_str()).bind(creator.id.as_str())
@@ -296,10 +335,13 @@ impl PostgresStore {
         self.get_conversation(creator, id).await
     }
 
-    /// Changes name and description at an exact version (the caller manages the group).
+    /// Changes the settings at an exact version. An owner (`manager`) changes anything; a
+    /// member changes what the group's permissions let everyone change, and never the
+    /// permissions themselves. Only what differs from the current settings is judged, so a
+    /// member's rename is not refused for carrying the description along unchanged.
     ///
     /// # Errors
-    /// Stale versions, invalid settings, conflicting retries.
+    /// Stale versions, invalid settings, conflicting retries, a change kept to the owners.
     pub async fn update_group(
         &self,
         actor: &ActorRef,
@@ -307,6 +349,7 @@ impl PostgresStore {
         mut settings: GroupSettings,
         version: i64,
         key: &IdempotencyKey,
+        manager: bool,
     ) -> AppResult<GroupDetails> {
         settings.validate()?;
         if version < 1 {
@@ -318,15 +361,44 @@ impl PostgresStore {
         let mut tx = self.pool().begin().await?;
         lock_group(&mut tx, id).await?;
         if acquired(&mut tx, actor, "groups.update", key, &hash).await? {
-            let (name, description, picture_url): (String, String, Option<String>) =
-                sqlx::query_as(
-                    "SELECT name, description, picture_url FROM groups WHERE conversation_id=$1",
-                )
-                .bind(id)
-                .fetch_one(&mut *tx)
-                .await?;
-            let changed = sqlx::query("UPDATE groups SET name=$2,description=$3,picture_url=CASE WHEN $5::text IS NULL THEN picture_url ELSE NULLIF($5, '') END,version=version+1 WHERE conversation_id=$1 AND version=$4")
+            let (name, description, picture_url, Json(permissions)): CurrentSettings = sqlx::query_as(
+                "SELECT name, description, picture_url, permissions FROM groups WHERE conversation_id=$1",
+            )
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+            let picture_changes = settings.picture_url.as_ref().is_some_and(|url| {
+                picture_url.as_deref()
+                    != if url.is_empty() {
+                        None
+                    } else {
+                        Some(url.as_str())
+                    }
+            });
+            let permissions_change = settings
+                .permissions
+                .as_ref()
+                .is_some_and(|wanted| *wanted != permissions);
+            if !manager {
+                let kept = [
+                    (name != settings.name, permissions.name, "name"),
+                    (
+                        description != settings.description,
+                        permissions.description,
+                        "description",
+                    ),
+                    (picture_changes, permissions.picture, "picture"),
+                    (permissions_change, Allowed::Owners, "permissions"),
+                ]
+                .into_iter()
+                .find(|(changes, allowed, _)| *changes && *allowed == Allowed::Owners);
+                if let Some((_, _, what)) = kept {
+                    return Err(kept_to_owners(&format!("change its {what}")));
+                }
+            }
+            let changed = sqlx::query("UPDATE groups SET name=$2,description=$3,picture_url=CASE WHEN $5::text IS NULL THEN picture_url ELSE NULLIF($5, '') END,permissions=COALESCE($6,permissions),version=version+1 WHERE conversation_id=$1 AND version=$4")
                 .bind(id).bind(&settings.name).bind(&settings.description).bind(version).bind(&settings.picture_url)
+                .bind(settings.permissions.as_ref().map(Json))
                 .execute(&mut *tx).await?;
             if changed.rows_affected() != 1 {
                 return Err(AppError::refused(
@@ -346,15 +418,13 @@ impl PostgresStore {
             if description != settings.description {
                 events.extend(each(&readers, ConversationChange::DescriptionChanged, &[]));
             }
-            if settings.picture_url.as_ref().is_some_and(|url| {
-                picture_url.as_deref()
-                    != if url.is_empty() {
-                        None
-                    } else {
-                        Some(url.as_str())
-                    }
-            }) {
+            if picture_changes {
                 events.extend(each(&readers, ConversationChange::PictureChanged, &[]));
+            }
+            if permissions_change {
+                // Members only: an invitation shows the name, description and picture, not these.
+                let members = group_members_in(&mut tx, id).await?;
+                events.extend(each(&members, ConversationChange::PermissionsChanged, &[]));
             }
             conversation_events::record_in(&mut tx, id, &events).await?;
             complete_group(&mut tx, actor, "groups.update", key, id, 200).await?;

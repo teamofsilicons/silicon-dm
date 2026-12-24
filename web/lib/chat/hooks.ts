@@ -15,7 +15,7 @@ import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from "@t
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { labeledChat, labeledGroup, labeledMessage, useBook } from "./contacts";
 import { ApiError } from "@/lib/errors";
-import { getConversation, getGroup, getMe, getContracts, listConversations, listCustomEmoji, listInvitations, listMessages, listChatInvitations } from "./api";
+import { getConversation, getGroup, getMe, getContracts, listConversations, listCustomEmoji, listInvitations, listMessages, listChatInvitations, listStickerPacks, listMedia, searchMessages } from "./api";
 import { mergeListHead, mergeNewestMessages, messagesOldestFirst, summariesOf, type ConversationPages, type MessagePages } from "./cache";
 import { useConversationEvents } from "./features";
 import { chatKeys } from "./keys";
@@ -41,6 +41,17 @@ export function useEmojiOffered(): boolean {
 /** Your custom emoji, for the picker and Settings (asked for only where `enabled`). */
 export function useCustomEmoji(enabled = true) {
   return useQuery({ queryKey: chatKeys.emojis, queryFn: ({ signal }) => listCustomEmoji(signal), enabled, staleTime: 60_000, meta: { toast: false } });
+}
+
+/** Whether the service takes stickers (DM 0.19 announces them in its contracts). */
+export function useStickersOffered(): boolean {
+  const contracts = useQuery({ queryKey: ["dm", "contracts"], queryFn: ({ signal }) => getContracts(signal), staleTime: 300_000 });
+  return !!contracts.data?.features?.stickers;
+}
+
+/** The sticker packs you have added, for the picker (asked for only where `enabled`). */
+export function useStickerPacks(enabled = true) {
+  return useQuery({ queryKey: chatKeys.stickers, queryFn: ({ signal }) => listStickerPacks(signal), enabled, staleTime: 60_000, meta: { toast: false } });
 }
 const SAFETY_REFRESH_MS = 60_000;
 /** The whole list is asked for again this often (a conversation gone without an event, an account's new id further down). */
@@ -97,6 +108,60 @@ export function useConversations(view: string | null, initial?: Page<Conversatio
   const {project} = useBook();
   const items = useMemo(() => summariesOf(query.data).map(c => labeledChat(c,project)), [query.data,project]);
   return { ...query, items };
+}
+
+/** Pinned conversations, kept separate from the scrolling inbox so pins remain visible at the top. */
+export function usePinnedConversations(view: string | null) {
+  const queryClient = useQueryClient();
+  const query = useInfiniteQuery({
+    queryKey: chatKeys.pinnedConversations(view),
+    queryFn: ({ pageParam, signal }) => listConversations({ view, pinned: true, cursor: pageParam, limit: 50, signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.next_cursor ?? undefined,
+    enabled: !view,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    meta: { toast: false },
+  });
+  const items = useMemo(() => summariesOf(query.data), [query.data]);
+  // A pin mutation invalidates both the pinned section and the normal inbox.
+  useEffect(() => {
+    if (query.isSuccess) void queryClient.invalidateQueries({ queryKey: chatKeys.conversations(view), exact: true });
+  }, [query.isSuccess, queryClient, view]);
+  return { ...query, items };
+}
+
+/** Server-backed message search exposed to every interface through the same API contract. */
+export function useMessageSearch(query: string, view: string | null, enabled = true) {
+  const trimmed = query.trim();
+  const result = useInfiniteQuery({
+    queryKey: chatKeys.search(trimmed, view),
+    queryFn: ({ pageParam, signal }) => searchMessages(trimmed, { cursor: pageParam, limit: 50, signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.next_cursor ?? undefined,
+    enabled: enabled && trimmed.length > 0,
+    staleTime: 10_000,
+    refetchOnWindowFocus: false,
+    meta: { toast: false },
+  });
+  const messages = useMemo(() => result.data?.pages.flatMap(page => page.items) ?? [], [result.data]);
+  return { ...result, messages };
+}
+
+/** Media index for the conversation details panel. */
+export function useMedia(address: string, kind: "all" | "files" | "audio" | "links", enabled = true) {
+  const result = useInfiniteQuery({
+    queryKey: chatKeys.media(address, kind),
+    queryFn: ({ pageParam, signal }) => listMedia(address, kind, { cursor: pageParam, limit: 50, signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.next_cursor ?? undefined,
+    enabled,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    meta: { toast: false },
+  });
+  const messages = useMemo(() => result.data?.pages.flatMap(page => page.items) ?? [], [result.data]);
+  return { ...result, messages };
 }
 
 /** The most conversations a search loads to look through (40 pages of 50). */

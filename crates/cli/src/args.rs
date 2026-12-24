@@ -82,6 +82,7 @@ EXAMPLES
   dm messages send c:ada --text \"what's up\" --reply-to 000
   dm messages send c:ada --data message.json
   dm gifs search party --json | jq '{message: \"\", gif: .items[0]}' | dm messages send c:ada --data -
+  dm messages send c:ada --sticker 64814a41-cecb-5747-a98d-fdd35c8eb098     a sticker (dm stickers list)
   dm messages send si:cos --to deliberate@si:cos --text 'routed to one intent'
   dm messages send c:ada --speak '[warmly] All tests pass. [short pause] Shipping now.'
   dm messages send c:ada --speak '[excited] It shipped!' --voice brittney
@@ -294,6 +295,11 @@ pub enum Command {
     Emojis {
         #[command(subcommand)]
         command: Emojis,
+    },
+    /// Sticker packs: yours, the store, and the ones you make (send one with dm messages send --sticker).
+    Stickers {
+        #[command(subcommand)]
+        command: Stickers,
     },
     /// One page of the sync feed: references to what changed for you (pass the cursor back).
     #[command(
@@ -760,13 +766,16 @@ pub enum Messages {
         #[arg(help = MESSAGE)]
         message: String,
     },
-    /// Send any combination of text, speech, links, a voice note or a GIF.
+    /// Send any combination of text, speech, links, a voice note or a GIF; or a sticker.
     #[command(after_help = SEND_HELP)]
     Send {
         #[arg(help = CONVERSATION)]
         conversation: String,
         #[command(flatten)]
         content: Content,
+        /// Send a sticker by its id (dm stickers list): a message of its own, without text or attachments.
+        #[arg(long, value_name = "STICKER", conflicts_with_all = ["text", "speak", "attachments", "data"])]
+        sticker: Option<String>,
         /// Allow text or spoken words over 140 characters when a Silicon messages a Carbon.
         #[arg(long)]
         dangerously_send_long_message: bool,
@@ -1102,6 +1111,124 @@ pub enum Gifs {
         after_help = "EXAMPLES\n  dm gifs recent\nNEXT: dm messages send c:ada --data gif.json"
     )]
     Recent,
+}
+
+#[derive(Subcommand)]
+pub enum Stickers {
+    /// The packs you have added, newest first, each with its stickers.
+    #[command(
+        after_help = "Prints {\"items\":[{\"id\",\"name\",\"description\",\"published\",\"owner\"?,\"credit\"?,\"installed\",\"editable\",\"installs\",\"link\",\"stickers\":[{\"id\",\"image_url\",\"emoji\"?}]}]}. You start with DM's five starter packs. A sticker's id is what you send.\nEXAMPLES\n  dm stickers list\n  dm stickers list --json | jq -r '.items[].stickers[] | \"\\(.emoji) \\(.id)\"'\nNEXT: dm messages send c:ada --sticker STICKER; dm stickers store"
+    )]
+    List,
+    /// The sticker store: DM's packs and the ones accounts published; --mine lists the packs you made.
+    #[command(
+        after_help = "Prints {\"items\":[PACK],\"total\",\"limit\",\"offset\"}; QUERY finds words in a pack's name or description.\nEXAMPLES\n  dm stickers store\n  dm stickers store cats\n  dm stickers store --mine\n  dm stickers store --limit 50 --offset 50\nNEXT: dm stickers add PACK; dm stickers show PACK"
+    )]
+    Store {
+        /// Words the pack's name or description contains.
+        query: Option<String>,
+        /// The packs you made, published or not, instead of the store.
+        #[arg(long)]
+        mine: bool,
+        /// Packs per page, 1 to 100.
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=100))]
+        limit: u32,
+        /// Packs to skip.
+        #[arg(long, default_value_t = 0)]
+        offset: u64,
+    },
+    /// One pack with every sticker in it: any pack, by its id.
+    #[command(
+        after_help = "A sticker someone sent names its pack: the message's sticker.pack_id.\nEXAMPLES\n  dm stickers show bdb41c74-62b7-5fa2-b2bd-9f557321822e\nNEXT: dm stickers add PACK; dm messages send c:ada --sticker STICKER"
+    )]
+    Show {
+        /// The pack's id.
+        pack: String,
+    },
+    /// Add a pack to your stickers (any pack, published or not, by its id).
+    #[command(
+        after_help = "Adding one you already have changes nothing. At most 200 packs.\nEXAMPLES\n  dm stickers add bdb41c74-62b7-5fa2-b2bd-9f557321822e\nNEXT: dm stickers list; dm messages send c:ada --sticker STICKER"
+    )]
+    Add {
+        /// The pack's id (from dm stickers store, or a message's sticker.pack_id).
+        pack: String,
+    },
+    /// Take a pack out of your stickers (stickers you sent from it stay as they are).
+    #[command(
+        after_help = "EXAMPLES\n  dm stickers remove bdb41c74-62b7-5fa2-b2bd-9f557321822e\nNEXT: dm stickers list"
+    )]
+    Remove {
+        /// The pack's id.
+        pack: String,
+    },
+    /// Make a sticker pack of your own from pictures (https links). One sticker is a pack.
+    #[command(
+        after_help = "Each --sticker is a picture's https link, with the one emoji it stands for after an = if you like (people find the sticker by it). 1 to 120 stickers; square pictures with a clear background show best. The pack is added to your stickers. --publish lists it in the store; either way anyone can add it by its id or link, and whoever gets one of its stickers can add the pack. At most 100 packs.\nEXAMPLES\n  dm stickers create 'Office cats' --sticker https://files.example/cat.webp\n  dm stickers create 'Office cats' --description 'The cats of the third floor' --sticker 'https://files.example/cat.webp=🐱' --sticker 'https://files.example/nap.webp=😴' --publish\nNEXT: dm messages send c:ada --sticker STICKER; dm stickers add-sticker PACK URL"
+    )]
+    Create {
+        /// The pack's name, 1 to 64 characters.
+        name: String,
+        /// What the pack is, up to 280 characters.
+        #[arg(long)]
+        description: Option<String>,
+        /// A picture's https link, or LINK=EMOJI; repeatable.
+        #[arg(long = "sticker", value_name = "URL[=EMOJI]", required = true)]
+        stickers: Vec<String>,
+        /// List the pack in the store.
+        #[arg(long)]
+        publish: bool,
+    },
+    /// Rename, describe, publish or unpublish a pack you made.
+    #[command(
+        after_help = "Give only what changes. Unpublishing takes the pack out of the store; accounts that added it keep it.\nEXAMPLES\n  dm stickers edit PACK --publish\n  dm stickers edit PACK --name 'Office cats, volume 2' --description 'More cats'\n  dm stickers edit PACK --unpublish\nNEXT: dm stickers show PACK"
+    )]
+    Edit {
+        /// The pack's id.
+        pack: String,
+        /// Its new name, 1 to 64 characters.
+        #[arg(long)]
+        name: Option<String>,
+        /// What the pack is, up to 280 characters.
+        #[arg(long)]
+        description: Option<String>,
+        /// List it in the store.
+        #[arg(long, conflicts_with = "unpublish")]
+        publish: bool,
+        /// Take it out of the store.
+        #[arg(long)]
+        unpublish: bool,
+    },
+    /// Delete a pack you made (messages that sent its stickers keep their pictures).
+    #[command(
+        after_help = "It leaves the store and everyone's stickers.\nEXAMPLES\n  dm stickers delete PACK\nNEXT: dm stickers store --mine"
+    )]
+    Delete {
+        /// The pack's id.
+        pack: String,
+    },
+    /// Add a sticker to a pack you made.
+    #[command(
+        after_help = "Prints the pack. A picture the pack already has is not added twice; a pack holds at most 120.\nEXAMPLES\n  dm stickers add-sticker PACK https://files.example/nap.webp --emoji 😴\nNEXT: dm stickers show PACK"
+    )]
+    AddSticker {
+        /// The pack's id.
+        pack: String,
+        /// The picture: an https link.
+        image_url: String,
+        /// The one emoji it stands for.
+        #[arg(long)]
+        emoji: Option<String>,
+    },
+    /// Take a sticker out of a pack you made (messages that sent it keep its picture).
+    #[command(
+        after_help = "Prints the pack. A pack keeps at least one sticker: delete the pack instead.\nEXAMPLES\n  dm stickers remove-sticker PACK STICKER\nNEXT: dm stickers show PACK"
+    )]
+    RemoveSticker {
+        /// The pack's id.
+        pack: String,
+        /// The sticker's id.
+        sticker: String,
+    },
 }
 
 #[derive(Subcommand)]

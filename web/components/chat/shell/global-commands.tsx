@@ -6,7 +6,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect } from "react";
-import { AudioLines, BookOpen, CircleUserRound, Copy, Eye, Headphones, Inbox, Keyboard, LogOut, Mail, MessageCircle, MessageSquarePlus, Mic, PanelRight, Settings2, Terminal, Users, Volume2 } from "lucide-react";
+import { AudioLines, BookOpen, CircleUserRound, Copy, Eye, Headphones, Inbox, Keyboard, LogOut, Mail, MessageCircle, MessageSquarePlus, Mic, PanelRight, Settings2, Sticker, Terminal, Users, Volume2 } from "lucide-react";
 import { appConfig } from "@/lib/app.config";
 import { accountName, conversationHref, conversationKindWords, conversationTitle, inboxHref, otherParticipants, sameAccount, shellQuote } from "@/lib/chat/address";
 import { unreadOf } from "@/lib/chat/cache";
@@ -140,6 +140,7 @@ export function GlobalCommands() {
       { id: "chat.invite", label: "Invite to chat", group: "Actions", icon: icon(Mail), keywords: ["email", "invite", "share", "silicon"], run: () => openDialog("invite-to-chat") },
       { id: "go.invitations", label: "Invitations", group: "Actions", icon: icon(Mail), shortcutId: "go.invitations", keywords: ["groups", "invites", "accept"], run: () => openDialog("invitations") },
       { id: "conversations.markAllRead", label: "Mark everything read", group: "Actions", icon: icon(Inbox), shortcutId: "conversations.markAllRead", keywords: ["clear", "unread"], run: () => void markEverythingRead() },
+      { id: "stickers.store", label: "Sticker store", group: "Actions", icon: icon(Sticker), keywords: ["stickers", "packs", "add", "create"], run: () => openDialog("stickers") },
       { id: "shortcuts.open", label: "Keyboard shortcuts", group: "Actions", icon: icon(Keyboard), shortcutId: "shortcuts.open", keywords: ["keys", "cheatsheet", "help"], run: () => openDialog("shortcuts") },
       { id: "go.settings", label: "Settings", group: "Go to", icon: icon(Settings2), shortcutId: "go.settings", keywords: ["preferences", "sending", "notifications"], run: () => go("/settings") },
       { id: "go.voice", label: "Voice settings", group: "Go to", icon: icon(Volume2), shortcutId: "go.voice", keywords: ["voices", "speak", "listening"], run: () => go("/settings#voice") },

@@ -185,6 +185,23 @@ and the speech worker react at once): `dm-api` opens three, `dm-worker` two. Cou
 connection limit: with a pool of 4, the service and the worker hold up to 13 together (4 + 3 + 4 + 2). A deployment
 with a pool of one connection opens no listener and relies on polling.
 
+**Checking wake-ups.** Read the `x-dm-listeners` header on `GET /ready`. A healthy API reports
+`sync=ok, ting=ok, speech=ok`. A process with a pool of one reports `polling`. Each listener checks its own
+PostgreSQL session and channel every five seconds. A probe has two seconds to answer. A missing or stale success
+shows as `degraded`, including during startup. Readiness still returns 204 while ordinary database access works.
+A failed listener reconnects with delays from 250 milliseconds to five seconds. Both processes log a warning on
+failure, an error for a sustained outage (30 seconds) and a recovery notice. Alert on the sustained error in
+either process. If it persists, check connectivity and connection limits.
+
+Check both processes together in `pg_stat_activity` on the DM database. The three delivery listeners use
+`application_name = 'dm_delivery'` and the two speech listeners use `'dm_speech'`. After the first probe,
+`query_start` should advance even when no messages arrive. A healthy query pool alone cannot establish this.
+
+Once a second the API checks the stream positions of waiting inboxes in batches of up to 512. Only changed
+accounts wake. A new subscription wakes all outstanding requests to cover the gap, and each request reads the
+feed once more at its deadline. To check delivery after recovery, start a waiting sync request before sending
+in a test conversation. Verify that the waiting request returns the event and the next cursor skips it.
+
 Production database URLs must include exactly one `sslmode=verify-full` and a host matching the certificate; never
 disable verification. Other production upstream URLs use HTTPS. [`.env.example`](../../.env.example) lists pool,
 timeout, delivery and provider settings.

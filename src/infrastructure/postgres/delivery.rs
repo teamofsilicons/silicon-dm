@@ -59,13 +59,15 @@ impl PostgresStore {
     /// A `LISTEN` on its own connection, outside the query pool: a listener holds its
     /// connection for as long as it lives, and three of them (the sync hub, the Ting worker,
     /// the speech worker) would otherwise keep three of the pool's connections for good
-    /// (production runs four). Durable polling stays authoritative, so a deployment that
+    /// (production uses eight). Durable polling stays authoritative, so a deployment that
     /// limits DM to one connection gets no listener at all (`None`).
     pub(crate) async fn dedicated_listener(&self, channel: &str) -> AppResult<Option<PgListener>> {
         if self.pool().options().get_max_connections() < 2 {
             return Ok(None);
         }
-        let options = (*self.pool().connect_options()).clone();
+        let options = (*self.pool().connect_options())
+            .clone()
+            .application_name(channel);
         let pool = PgPoolOptions::new()
             .max_connections(1)
             .min_connections(0)

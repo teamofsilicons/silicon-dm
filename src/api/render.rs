@@ -22,7 +22,7 @@ use crate::{
 };
 
 /// Keys whose values belong to users, never to the contract.
-const USER_CONTENT: [&str; 10] = [
+const USER_CONTENT: [&str; 13] = [
     "metadata",
     "message",
     "text",
@@ -31,8 +31,11 @@ const USER_CONTENT: [&str; 10] = [
     "voice",
     "gif",
     "speech",
+    "sticker",
     "script",
     "voice_transcript",
+    "interface",
+    "interface_url",
 ];
 /// Lookups DM may make to render one response (unknown accounts are rare).
 const MAX_RENDER_LOOKUPS: usize = 20;

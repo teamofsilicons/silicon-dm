@@ -42,16 +42,23 @@ app may call with a User verification proof ([below](#apps-acting-for-an-account
 | `GET /delivery` | Whether updates come from the sync feed or through Ting | own |
 | `GET`, `POST`, `DELETE /allow-list` | A Silicon's allow-list (`?for=si:…` for its custodian), kept for older clients: it limits nothing | own |
 | `GET`, `PUT`, `DELETE /voices/{account}` | An account's voice; choose it; back to the default | own |
-| `GET /conversations` | Your conversations, newest activity first, with `unread_count` (and the first page's `unread` total) | own, proof |
+| `GET /conversations` | Your conversations, newest activity first, with `unread_count` (and the first page's `unread` total); `?pinned=true` filters to pins | own, proof |
 | `POST /conversations` | Find or start the conversation of an exact set of accounts | own, proof |
 | `GET /conversations/{conversation}` | One conversation summary (a direct address, an account id, a group id or a UUID) | own, proof |
+| `PUT`, `DELETE /conversations/{conversation}/pin` | Pin or unpin a conversation for this account; many pins are allowed | own, proof |
 | `POST /messages` | Send to an account, group or conversation address (`recipient_id`) | own, proof |
 | `GET`, `POST /conversations/{conversation}/messages` | History, newest first; send into the conversation | own, proof |
+| `GET /search?q=…` | Search message text, transcripts, attachment names and links, optionally narrowed by `conversation` | own, proof |
+| `GET /conversations/{conversation}/media` | Page full messages carrying files, audio or links (`kind=all|files|audio|links`) | own, proof |
 | `GET`, `PATCH`, `DELETE /conversations/{conversation}/messages/{message}` | Read; edit (history kept); delete (tombstone; `?for=si:…` for a custodian) | own, proof |
 | `POST /conversations/{conversation}/messages/{message}/receipts` | `delivered` or `read` for one device | own, proof |
 | `POST /conversations/{conversation}/receipts` | Everything from others up to a message, read or delivered | own, proof |
 | `PUT`, `DELETE /conversations/{conversation}/messages/{message}/reactions` | React with any emoji or a custom `:name:` (several each; `replace: true` makes it your only one on the message); take your reaction off (`?emoji=`) | own, proof |
 | `GET`, `POST /emojis`, `DELETE /emojis/{name}` | Your custom emoji: list, add (or save one you saw; a taken name gets a number), remove | own |
+| `GET /stickers`, `PUT`, `DELETE /stickers/{pack_id}` | The sticker packs you added, with their stickers (you start with five); add any pack by its id; take one out | own |
+| `GET`, `POST /sticker-packs` | The sticker store (`?q=`, `limit`, `offset`; `mine=true` for the packs you made); make a pack from pictures (`sticker_pack.create`, needs `Idempotency-Key`) | own |
+| `GET`, `PATCH`, `DELETE /sticker-packs/{pack_id}` | Any pack with its stickers; rename, describe, publish or unpublish yours (`sticker_pack.update`); delete yours | own |
+| `POST /sticker-packs/{pack_id}/stickers`, `DELETE …/stickers/{sticker_id}` | Add a sticker to your pack (`sticker.add`); take one out | own |
 | `GET /conversations/{conversation}/messages/{message}/speech` | The message as audio (WAV) | own, proof |
 | `POST /conversations/{conversation}/bundles`, `GET …/bundles/{bundle}` | Silicons fold messages under one display message; read a bundle | own (read: proof) |
 | `GET`, `PUT`, `DELETE /conversations/{conversation}/draft` | Your draft (`If-Match` on save) | own, proof |
@@ -59,7 +66,7 @@ app may call with a User verification proof ([below](#apps-acting-for-an-account
 | `POST /speech/transcriptions` | Audio in, transcript out | own |
 | `POST /groups` | Create a group; you are its first owner | own |
 | `GET /groups/{group}` | A group with its owners, members and (for owners) pending invitations | own, proof |
-| `PATCH /groups/{group}` | Rename, describe or set a picture (owners, `If-Match`) | own |
+| `PATCH /groups/{group}` | Rename, describe or set a picture (owners, and members where the group's `permissions` let everyone; `If-Match`); owners also set `permissions` | own |
 | `POST`, `DELETE /groups/{group}/members` | Invite; remove or withdraw | own |
 | `POST`, `DELETE /groups/{group}/owners` | Make owners; stop being owners | own |
 | `POST /groups/{group}/accept`, `/decline`, `/leave` | Your invitation and membership | own |
@@ -83,7 +90,7 @@ app may call with a User verification proof ([below](#apps-acting-for-an-account
 | `GET /sync` | References to what changed for you, from a cursor (long-poll with `wait`; conversation events with `include=conversations`) | own, proof |
 | `GET /ws`, `/ws/shared` | Retired: 410 `delivery_moved` | none |
 | `POST /webhook/` | Silicon Accounts' app events (signed) | signature |
-| `GET /live`, `/ready` | Probes; 204 | none |
+| `GET /live`, `/ready` | Probes returning 204. On `/ready`, `x-dm-listeners` reports [notification health](../operations/deployment.md#the-dm-services-settings) separately | none |
 
 The website adds its own routes for files, outside the DM service: [Website routes](#website-routes).
 
@@ -368,8 +375,8 @@ Groups follow one model: co-equal owners, invitations that must be accepted, and
 | Method and path | Purpose |
 | --- | --- |
 | `POST /groups` | Create; you are the first owner, `member_ids` are invited |
-| `GET`, `PATCH /groups/{id}` | Read; rename or describe (owners, `If-Match`) |
-| `POST`, `DELETE /groups/{id}/members` | Invite; remove or withdraw (owners) |
+| `GET`, `PATCH /groups/{id}` | Read; rename or describe (owners, and members where `permissions` let everyone; `If-Match`); set `permissions` (owners) |
+| `POST`, `DELETE /groups/{id}/members` | Invite (owners; members where `permissions.invite` lets them); remove or withdraw (owners) |
 | `POST`, `DELETE /groups/{id}/owners` | Make or stop being owners (409 `last_owner` for the last one) |
 | `POST /groups/{id}/accept`, `/decline`, `/leave` | Your invitation and membership |
 | `GET /invitations` | Invitations waiting for you |
@@ -447,7 +454,7 @@ the account. They come in the same stream, ordered with the message events, so o
 | `invitation_cancelled` | An invitee whose invitation an owner withdrew | Refresh invitations |
 | `left`, `removed` | The account that left, or was taken out | Drop it: reading it is 404 now |
 | `renamed`, `description_changed`, `picture_changed`, `owners_changed` | Members and pending invitees (an invitation shows these) | Read it again |
-| `members_changed` | Members | Read it again |
+| `members_changed`, `permissions_changed` | Members | Read it again |
 | `read` | The account itself, after it read messages there on any device (one by one or in bulk), with `unread_count` and `last_read_message_id` | Set the conversation's unread badge to them: no need to read it |
 
 A `read` event carries the account's unread facts as of its place in the feed, and comes only when something was newly

@@ -30,6 +30,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dm.account_voices, dm.speech_audio, dm.s
 -- Named for review: the reaction and custom emoji tables of 0057 (covered above too).
 GRANT SELECT, INSERT, UPDATE, DELETE ON dm.custom_emojis, dm.message_reactions,
     dm.message_custom_emojis TO :"runtime_role";
+-- Named for review: the sticker tables of 0060 (covered above too).
+GRANT SELECT, INSERT, UPDATE, DELETE ON dm.sticker_packs, dm.stickers, dm.sticker_pack_installs,
+    dm.sticker_collections, dm.message_stickers TO :"runtime_role";
+-- Named for review: the per-account inbox pins of 0063 (covered above too).
+GRANT SELECT, INSERT, UPDATE, DELETE ON dm.conversation_pins TO :"runtime_role";
 -- Historical Hook sources remain owner-readable for retention and audit, but
 -- the API/worker role has no product path that may read or mutate them.
 REVOKE ALL PRIVILEGES ON TABLE dm.system_events FROM :"runtime_role";

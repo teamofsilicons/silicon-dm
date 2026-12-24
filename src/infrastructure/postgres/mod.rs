@@ -15,6 +15,7 @@ pub(crate) mod groups;
 mod http_presence;
 mod idempotency;
 pub mod link_identities;
+mod listener;
 mod messages;
 mod presence;
 mod public_messages;
@@ -22,10 +23,11 @@ mod read_states;
 mod revisions;
 mod rows;
 mod speech;
+mod stickers;
 mod sync;
 mod ting;
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use secrecy::ExposeSecret as _;
 use sqlx::{Connection as _, PgPool, Row as _, migrate::Migrator, postgres::PgPoolOptions};
@@ -40,6 +42,7 @@ pub use allow_list::AllowListEntry;
 pub(crate) use conversations::{canonical_or_insert_in, canonicalize_participants};
 pub use delivery::{Pruned, SYNC_RETENTION};
 pub use http_presence::PresenceLease;
+pub(crate) use listener::Listener;
 pub use presence::ActivityView;
 pub use read_states::{
     BulkReceiptOutcome, MAX_BULK_RECEIPTS, UNREAD_COUNT_CAP, UNREAD_TOTAL_CONVERSATIONS,
@@ -64,6 +67,7 @@ pub(crate) static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 #[derive(Clone)]
 pub struct PostgresStore {
     pool: PgPool,
+    listener_health: Arc<listener::Health>,
 }
 
 impl PostgresStore {
@@ -144,7 +148,10 @@ impl PostgresStore {
             .connect(settings.url.expose_secret())
             .await
             .map_err(AppError::database)?;
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            listener_health: Arc::default(),
+        })
     }
 
     /// Runs embedded migrations through the already configured pool.

@@ -7,6 +7,7 @@
  */
 import Link from "next/link";
 import { memo, type ReactNode } from "react";
+import { Pin } from "lucide-react";
 import { conversationHref, conversationKind, conversationKindWords, conversationTitle, otherParticipants, sameAccount } from "@/lib/chat/address";
 import { unreadOf } from "@/lib/chat/cache";
 import { rowTime, unreadBadge } from "@/lib/chat/format";
@@ -32,9 +33,11 @@ export interface ConversationRowProps {
   draft?: string;
   /** The reader's clock; null while hydrating (times are the reader's own, so the server never writes them). */
   now: Date | null;
+  /** Pins or unpins this row when the inbox is writable. */
+  onTogglePin?: (conversation: ConversationSummary) => void;
 }
 
-export const ConversationRow = memo(function ConversationRow({ conversation, perspective, view, current, pending, presence, draft, now }: ConversationRowProps) {
+export const ConversationRow = memo(function ConversationRow({ conversation, perspective, view, current, pending, presence, draft, now, onTogglePin }: ConversationRowProps) {
   const title = conversationTitle(conversation, perspective);
   const others = otherParticipants(conversation, perspective);
   const kind = conversationKind(conversation, perspective);
@@ -98,6 +101,17 @@ export const ConversationRow = memo(function ConversationRow({ conversation, per
           </span>
         </span>
       </Link>
+      {onTogglePin ? (
+        <button
+          type="button"
+          className={styles.pinButton}
+          onClick={() => onTogglePin(conversation)}
+          aria-label={conversation.pinned ? `Unpin ${title}` : `Pin ${title}`}
+          title={conversation.pinned ? "Unpin conversation" : "Pin conversation"}
+        >
+          <Pin size={15} strokeWidth={conversation.pinned ? 2.25 : 1.75} fill={conversation.pinned ? "currentColor" : "none"} aria-hidden="true" />
+        </button>
+      ) : null}
     </li>
   );
 });

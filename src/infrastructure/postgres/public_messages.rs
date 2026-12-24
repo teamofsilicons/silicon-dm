@@ -530,7 +530,8 @@ fn public_message(value: &mut Value, facts: &Facts) -> AppResult<()> {
         "recipient_id":recipient, "routed_to":routed_to, "sender":value["sender"], "message":content["message"],
         "attachments":content["attachments"], "voice_transcript":content["voice_transcript"],
         "attachment_details":content["attachment_details"], "voice":content["voice"],
-        "gif":content["gif"], "speech":content["speech"], "metadata":content["metadata"],
+        "gif":content["gif"], "speech":content["speech"], "sticker":content["sticker"], "metadata":content["metadata"],
+        "interface":content["interface"], "interface_url":content["interface_url"],
         "reply":if value["deleted_at"].is_null() {reply} else {Value::Null}, "bundle":value["bundle"], "history":history, "created_at":value["created_at"],
         "updated_at":value["updated_at"],
         "deleted_at":value["deleted_at"], "delivered_at":value["delivered_at"], "read_at":value["read_at"]
@@ -596,7 +597,7 @@ const LAYOUT_FIELDS: [&str; 3] = ["width", "height", "duration_milliseconds"];
 fn public_content(value: &Value) -> Value {
     if !value["deleted_at"].is_null() {
         return json!({"message":null,"attachments":[],"attachment_details":[],
-            "voice_transcript":null,"voice":null,"gif":null,"speech":null,"metadata":{}});
+            "voice_transcript":null,"voice":null,"gif":null,"speech":null,"sticker":null,"metadata":{},"interface":null,"interface_url":null});
     }
     let mut urls: Vec<String> = Vec::new();
     let mut details: Vec<Value> = Vec::new();
@@ -659,6 +660,15 @@ fn public_content(value: &Value) -> Value {
         }
         gif
     });
+    // The sticker's picture is also the message's one link, so a client older than
+    // stickers shows the picture.
+    let sticker = value["sticker"]["image_url"].as_str().map(|url| {
+        if !urls.iter().any(|known| known == url) {
+            urls.push(url.to_owned());
+            details.push(json!({"kind":"sticker","url":url}));
+        }
+        value["sticker"].clone()
+    });
     let speech = value["speech"]["script"].as_str().map(|script| {
         let pinned = &value["speech"]["pinned"];
         json!({
@@ -678,7 +688,8 @@ fn public_content(value: &Value) -> Value {
     };
     json!({"message":value["message"].as_str().unwrap_or(""),"attachments":urls,
         "attachment_details":details,"voice_transcript":value["voice_transcript"],
-        "voice":voice,"gif":gif,"speech":speech,"metadata":metadata})
+        "voice":voice,"gif":gif,"speech":speech,"sticker":sticker,"metadata":metadata,
+        "interface":value["interface"],"interface_url":value["interface_url"]})
 }
 
 #[cfg(test)]

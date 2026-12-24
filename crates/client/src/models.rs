@@ -237,6 +237,12 @@ pub struct MessageCreate {
     pub voice: Option<VoiceAttachment>,
     pub voice_transcript: Option<String>,
     pub gif: Option<Gif>,
+    /// A sticker, by its id (DM 0.19): it goes alone, with a reply and metadata if you like.
+    pub sticker: Option<StickerRef>,
+    /// Optional name of the interface through which the message was written.
+    pub interface: Option<String>,
+    /// Optional HTTPS address of that interface.
+    pub interface_url: Option<String>,
     pub metadata: Metadata,
     pub reply_to_message_id: Option<String>,
     /// A spoken message: DM renders the script in a voice (DM 0.17 and later). On a message
@@ -262,6 +268,12 @@ struct MessageCreateWire {
     pub voice_transcript: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gif: Option<Gif>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sticker: Option<StickerRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface_url: Option<String>,
     #[serde(default)]
     pub metadata: Metadata,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -293,6 +305,8 @@ impl MessageCreate {
             || self.voice.is_some()
             || self.gif.is_some()
             || !self.metadata.is_empty()
+            || self.interface.is_some()
+            || self.interface_url.is_some()
             || self.attachments.iter().any(Attachment::has_details)
     }
 }
@@ -326,6 +340,15 @@ impl Serialize for MessageCreate {
         }
         if let Some(gif) = &self.gif {
             value["gif"] = serde_json::to_value(gif).unwrap_or(Value::Null);
+        }
+        if let Some(sticker) = &self.sticker {
+            value["sticker"] = serde_json::json!({"id": sticker.id});
+        }
+        if let Some(interface) = &self.interface {
+            value["interface"] = Value::String(interface.clone());
+        }
+        if let Some(interface_url) = &self.interface_url {
+            value["interface_url"] = Value::String(interface_url.clone());
         }
         if !self.metadata.is_empty() {
             value["metadata"] = Value::Object(self.metadata.clone());
@@ -446,6 +469,9 @@ pub struct Message {
     pub voice: Option<VoiceNote>,
     /// The GIF (its URL is also in `content.attachments`).
     pub gif: Option<Gif>,
+    /// The sticker this message is (DM 0.19), as it was when sent; its picture is also the
+    /// one link in `content.attachments`. Its `pack_id` names the pack to read or add.
+    pub sticker: Option<MessageSticker>,
     /// How a spoken message sounds; `None` for other messages and on tombstones. Its audio is
     /// [`crate::Client::message_speech`].
     pub speech: Option<Speech>,
@@ -492,6 +518,79 @@ pub struct CustomEmoji {
 pub struct CustomEmojiList {
     pub items: Vec<CustomEmoji>,
 }
+/// One sticker of a pack (DM 0.19): a picture sent as a message of its own, by its id.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Sticker {
+    pub id: String,
+    pub image_url: String,
+    /// The one Unicode emoji it stands for, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+}
+/// The sticker a message is, as it was when sent (its pack may have changed or gone since).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct MessageSticker {
+    pub id: String,
+    /// The pack it came from: [`crate::Client::sticker_pack`] reads it,
+    /// [`crate::Client::add_sticker_pack`] adds it to yours.
+    pub pack_id: String,
+    pub image_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+}
+/// The sticker to send: its id. A sticker read from a pack or a message deserializes into
+/// one (only the id is kept).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct StickerRef {
+    pub id: String,
+}
+/// A picture to make a sticker of: an `https` link, and the emoji it stands for.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct StickerInput {
+    pub image_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+}
+/// A sticker pack as you see it: one of DM's own (no `owner`), or one an account made.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StickerPack {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// Listed in the store. Any pack is read and added by its id.
+    pub published: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<Actor>,
+    /// On DM's own packs: who drew the art, and its licence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<String>,
+    /// It is among your stickers.
+    pub installed: bool,
+    /// You made it, and so may change and delete it.
+    pub editable: bool,
+    #[serde(default)]
+    pub installs: u64,
+    /// Its page on the website: share it so others can add the pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    pub stickers: Vec<Sticker>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+/// The packs an account has added, newest first.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StickerPackList {
+    pub items: Vec<StickerPack>,
+}
+/// One page of the sticker store, or of the packs you made.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StickerPackPage {
+    pub items: Vec<StickerPack>,
+    pub total: u64,
+    pub limit: u64,
+    pub offset: u64,
+}
 #[derive(Deserialize)]
 #[serde(remote = "Message")]
 struct MessageWire {
@@ -533,6 +632,8 @@ struct MessageWire {
     #[serde(skip)]
     pub gif: Option<Gif>,
     #[serde(skip)]
+    pub sticker: Option<MessageSticker>,
+    #[serde(skip)]
     pub speech: Option<Speech>,
     #[serde(default)]
     pub routed_to: Option<String>,
@@ -554,16 +655,18 @@ impl<'de> Deserialize<'de> for Message {
         let object = value
             .as_object_mut()
             .ok_or_else(|| serde::de::Error::custom("a message is a JSON object"))?;
-        let (details, voice, gif, speech) = (
+        let (details, voice, gif, speech, sticker) = (
             object.remove("attachment_details"),
             object.remove("voice"),
             object.remove("gif"),
             object.remove("speech"),
+            object.remove("sticker"),
         );
         let mut message = MessageWire::deserialize(value).map_err(serde::de::Error::custom)?;
         message.attachment_details = rendered(details).unwrap_or_default();
         message.voice = rendered(voice);
         message.gif = rendered(gif);
+        message.sticker = rendered(sticker);
         message.speech = rendered::<Speech>(speech);
         if let Some(speech) = &message.speech {
             message.content.speech = Some(SpeechInput {
@@ -613,6 +716,12 @@ impl Serialize for Message {
         if let Some(app) = &self.via_app {
             value["via_app"] = Value::String(app.clone());
         }
+        if let Some(interface) = &self.content.interface {
+            value["interface"] = Value::String(interface.clone());
+        }
+        if let Some(interface_url) = &self.content.interface_url {
+            value["interface_url"] = Value::String(interface_url.clone());
+        }
         // The fields DM 0.17 adds; a tombstone hides them like the rest of its content.
         let shown = |field: Value| if deleted { Value::Null } else { field };
         value["attachment_details"] = if deleted {
@@ -622,6 +731,7 @@ impl Serialize for Message {
         };
         value["voice"] = shown(serde_json::to_value(&self.voice).unwrap_or_default());
         value["gif"] = shown(serde_json::to_value(&self.gif).unwrap_or_default());
+        value["sticker"] = shown(serde_json::to_value(&self.sticker).unwrap_or_default());
         value["speech"] = shown(serde_json::to_value(&self.speech).unwrap_or_default());
         value["routed_to"] = serde_json::to_value(&self.routed_to).unwrap_or_default();
         value["metadata"] = Value::Object(self.content.metadata.clone());
@@ -748,6 +858,9 @@ pub struct Conversation {
     /// Always written out (`null` for none), so `dm conversations show` says it either way.
     #[serde(default)]
     pub draft_version: Option<i64>,
+    /// Whether the listed account pinned this conversation in its inbox.
+    #[serde(default)]
+    pub pinned: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -901,7 +1014,8 @@ pub struct SyncEvent {
     pub message_id: String,
     /// What happened to the conversation (conversation events only): `created`, `invited`,
     /// `added`, `invitation_accepted`, `invitation_declined`, `invitation_cancelled`, `left`,
-    /// `removed`, `renamed`, `description_changed`, `members_changed`, `owners_changed` or
+    /// `removed`, `renamed`, `description_changed`, `picture_changed`, `permissions_changed`,
+    /// `members_changed`, `owners_changed` or
     /// `read` (you read messages there, on any of your devices).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change: Option<String>,

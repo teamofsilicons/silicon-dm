@@ -636,7 +636,7 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
     let contracts = app.get("/api/v1/contracts", &bob).await?;
     let feature = &contracts.1["features"]["conversation_events"];
     assert_eq!(feature["sync_query"], "include=conversations");
-    assert_eq!(feature["changes"].as_array().map(Vec::len), Some(14));
+    assert_eq!(feature["changes"].as_array().map(Vec::len), Some(15));
     assert_eq!(feature["read"]["change"], "read");
     assert_eq!(
         feature["read"]["fields"],
@@ -941,7 +941,8 @@ async fn group_picture_is_owner_controlled_and_survives_older_updates() -> Resul
         .post(
             "/api/v1/groups",
             &ada,
-            json!({"name":"Picture", "member_ids":["c:bob"]}),
+            json!({"name":"Picture", "member_ids":["c:bob"], "permissions":
+                {"name":"owners","description":"owners","picture":"owners","invite":"owners"}}),
         )
         .await?;
     expect_status(&created, StatusCode::CREATED)?;
@@ -1009,5 +1010,113 @@ async fn group_picture_is_owner_controlled_and_survives_older_updates() -> Resul
         .await?;
     expect_status(&removed, StatusCode::OK)?;
     assert!(removed.1.get("picture_url").is_none());
+    app.close().await
+}
+
+#[tokio::test]
+async fn members_change_what_the_groups_permissions_let_everyone_change() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let p = people(&app).await;
+    let ada = app.accounts.token(&p.ada);
+    let bob = app.accounts.token(&p.bob);
+    let created = app
+        .post(
+            "/api/v1/groups",
+            &ada,
+            json!({"name":"Open", "member_ids":["c:bob"]}),
+        )
+        .await?;
+    expect_status(&created, StatusCode::CREATED)?;
+    // A new group lets everyone rename, describe, picture and invite.
+    assert_eq!(
+        created.1["group"]["permissions"],
+        json!({"name":"everyone","description":"everyone","picture":"everyone","invite":"everyone","invite_members":[]})
+    );
+    let group = created.1["id"]
+        .as_str()
+        .ok_or("group has no id")?
+        .to_owned();
+    let path = format!("/api/v1/groups/{group}");
+    app.post(&format!("{path}/accept"), &bob, json!(null))
+        .await?;
+    let change = |token: String, body: serde_json::Value, v: i64| {
+        let (app, path) = (&app, &path);
+        async move {
+            app.call(
+                Method::PATCH,
+                path,
+                Some(&token),
+                Some(body),
+                &[("if-match", v.to_string())],
+            )
+            .await
+        }
+    };
+    let members = format!("{path}/members");
+    let invite = |who: &'static str| app.post(&members, &bob, json!({"member_ids": [who]}));
+
+    // Bob, a member, renames and invites; the permissions themselves stay with the owners.
+    let v = version(&app, &ada, &group).await?;
+    let renamed = change(bob.clone(), json!({"name":"Bob's name"}), v).await?;
+    expect_status(&renamed, StatusCode::OK)?;
+    expect_status(&invite("c:cyd").await?, StatusCode::OK)?;
+    let owners_only =
+        json!({"name":"owners","description":"everyone","picture":"everyone","invite":"owners"});
+    let v = version(&app, &ada, &group).await?;
+    let grab = change(
+        bob.clone(),
+        json!({"name":"Bob's name", "permissions": owners_only}),
+        v,
+    )
+    .await?;
+    assert_eq!(grab.0, StatusCode::FORBIDDEN);
+    assert_eq!(grab.1["error"]["code"], "not_group_owner");
+
+    // Ada keeps the name and inviting to the owners: Bob hears it, and is refused both.
+    let mut feed = Feed::start(&app, bob.clone()).await?;
+    let kept = change(
+        ada.clone(),
+        json!({"name":"Bob's name", "permissions": owners_only}),
+        v,
+    )
+    .await?;
+    expect_status(&kept, StatusCode::OK)?;
+    assert_eq!(kept.1["permissions"]["name"], "owners");
+    assert_eq!(
+        heard(&app, &mut feed, &group).await?,
+        ["permissions_changed"]
+    );
+    let v = version(&app, &ada, &group).await?;
+    let refused = change(bob.clone(), json!({"name":"Mine"}), v).await?;
+    assert_eq!(refused.0, StatusCode::FORBIDDEN);
+    assert_eq!(refused.1["error"]["code"], "not_group_owner");
+    // The description is still everyone's, and the unchanged name is not judged.
+    let described = change(
+        bob.clone(),
+        json!({"name":"Bob's name", "description":"what it is for"}),
+        v,
+    )
+    .await?;
+    expect_status(&described, StatusCode::OK)?;
+    let refused = invite("si:scout").await?;
+    assert_eq!(refused.0, StatusCode::FORBIDDEN);
+    assert_eq!(refused.1["error"]["code"], "not_group_owner");
+
+    // Ada lets Bob invite all the same: an exception to "owners only".
+    let v = version(&app, &ada, &group).await?;
+    let mut with_bob = owners_only.clone();
+    with_bob["invite_members"] = json!([{"type":"carbon","id":"c:bob"}]);
+    let excepted = change(
+        ada.clone(),
+        json!({"name":"Bob's name", "description":"what it is for", "permissions": with_bob}),
+        v,
+    )
+    .await?;
+    expect_status(&excepted, StatusCode::OK)?;
+    assert_eq!(
+        excepted.1["permissions"]["invite_members"][0]["id"],
+        "c:bob"
+    );
+    expect_status(&invite("si:scout").await?, StatusCode::OK)?;
     app.close().await
 }

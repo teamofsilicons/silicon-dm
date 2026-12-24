@@ -768,6 +768,15 @@ impl Client {
         )
         .await
     }
+    /// Conversations pinned by the signed-in account, newest activity first.
+    pub async fn pinned_conversations(&self, page: &PageRequest) -> Result<Page<Conversation>> {
+        self.json(
+            self.request(Method::GET, "conversations")?
+                .query(page)
+                .query(&[("pinned", true)]),
+        )
+        .await
+    }
     /// One conversation's summary: its participants, last message, unread facts and
     /// `draft_version`. A custodian reads one of its Silicon's with `for_silicon` (the unread
     /// facts and draft are then that Silicon's).
@@ -992,6 +1001,15 @@ fn validate_message_reference(message: &str) -> Result<()> {
     }
     Ok(())
 }
+fn validate_message_search_query(query: &str) -> Result<()> {
+    let length = query.chars().count();
+    if !(1..=200).contains(&length) || query.chars().any(char::is_control) {
+        return Err(Error::Configuration(
+            "search query must contain 1 to 200 non-control characters".into(),
+        ));
+    }
+    Ok(())
+}
 impl Client {
     pub async fn messages(
         &self,
@@ -1008,6 +1026,78 @@ impl Client {
             )?
             .query(page)
             .query(&[("include_bundled_members", include_bundled)]),
+        )
+        .await
+    }
+    /// Searches visible message content, attachments and links. Results are newest first and
+    /// use the same message shape as [`Client::messages`].
+    pub async fn search_messages(
+        &self,
+        query: &str,
+        conversation: Option<&str>,
+        page: &PageRequest,
+    ) -> Result<Page<Message>> {
+        validate_message_search_query(query)?;
+        let conversation = conversation
+            .map(|value| validate_conversation_id(value).map(|_| value.to_owned()))
+            .transpose()?;
+        self.json(
+            self.request(Method::GET, "search")?
+                .query(&[("q", query)])
+                .query(&[("conversation", conversation.as_deref())])
+                .query(page),
+        )
+        .await
+    }
+    /// Lists a conversation's media messages. `kind` is `all`, `files`, `audio` or `links`.
+    pub async fn media(
+        &self,
+        conversation: impl std::fmt::Display,
+        kind: &str,
+        page: &PageRequest,
+    ) -> Result<Page<Message>> {
+        let conversation = conversation.to_string();
+        validate_conversation_id(&conversation)?;
+        if !matches!(kind, "all" | "files" | "audio" | "links") {
+            return Err(Error::Configuration(
+                "media kind must be all, files, audio or links".into(),
+            ));
+        }
+        self.json(
+            self.request(Method::GET, &format!("conversations/{conversation}/media"))?
+                .query(&[("kind", kind)])
+                .query(page),
+        )
+        .await
+    }
+    /// Pins a conversation for the signed-in account. Pinning is independent per account.
+    pub async fn pin_conversation(
+        &self,
+        conversation: impl std::fmt::Display,
+        key: &str,
+    ) -> Result<Conversation> {
+        self.set_conversation_pin(conversation, true, key).await
+    }
+    /// Removes a conversation pin for the signed-in account.
+    pub async fn unpin_conversation(
+        &self,
+        conversation: impl std::fmt::Display,
+        key: &str,
+    ) -> Result<Conversation> {
+        self.set_conversation_pin(conversation, false, key).await
+    }
+    async fn set_conversation_pin(
+        &self,
+        conversation: impl std::fmt::Display,
+        pinned: bool,
+        key: &str,
+    ) -> Result<Conversation> {
+        let conversation = conversation.to_string();
+        validate_conversation_id(&conversation)?;
+        let method = if pinned { Method::PUT } else { Method::DELETE };
+        self.json(
+            self.request(method, &format!("conversations/{conversation}/pin"))?
+                .header("Idempotency-Key", key),
         )
         .await
     }
@@ -1181,6 +1271,134 @@ impl Client {
         }
         self.empty(self.request(Method::DELETE, &format!("emojis/{name}"))?)
             .await
+    }
+    /// The sticker packs you have added, newest first, each with its stickers (DM 0.19). An
+    /// account's first read gives it DM's starter packs. Send a sticker by putting its id in
+    /// [`MessageCreate::sticker`].
+    pub async fn sticker_packs(&self) -> Result<StickerPackList> {
+        self.json(self.request(Method::GET, "stickers")?).await
+    }
+    /// One page of the sticker store (DM's own packs, then the ones accounts published), or
+    /// with `mine` the packs you made, published or not. `query` finds words in a pack's name
+    /// or description; `limit` is 1 to 100.
+    pub async fn sticker_store(
+        &self,
+        query: Option<&str>,
+        mine: bool,
+        limit: u32,
+        offset: u64,
+    ) -> Result<StickerPackPage> {
+        let mut request = self
+            .request(Method::GET, "sticker-packs")?
+            .query(&[("limit", limit.to_string()), ("offset", offset.to_string())]);
+        if let Some(query) = query.filter(|query| !query.is_empty()) {
+            request = request.query(&[("q", query)]);
+        }
+        if mine {
+            request = request.query(&[("mine", "true")]);
+        }
+        self.json(request).await
+    }
+    /// One pack with its stickers: any pack, published or not, by its id (a message's
+    /// `sticker.pack_id` names its pack).
+    pub async fn sticker_pack(&self, pack_id: &str) -> Result<StickerPack> {
+        self.json(self.request(
+            Method::GET,
+            &format!("sticker-packs/{}", sticker_id(pack_id)?),
+        )?)
+        .await
+    }
+    /// Adds a pack to your stickers; adding one you have changes nothing.
+    pub async fn add_sticker_pack(&self, pack_id: &str) -> Result<StickerPack> {
+        self.json(self.request(Method::PUT, &format!("stickers/{}", sticker_id(pack_id)?))?)
+            .await
+    }
+    /// Takes a pack out of your stickers; the stickers you sent from it stay as they are.
+    pub async fn remove_sticker_pack(&self, pack_id: &str) -> Result<()> {
+        self.empty(self.request(
+            Method::DELETE,
+            &format!("stickers/{}", sticker_id(pack_id)?),
+        )?)
+        .await
+    }
+    /// Makes a pack of your own from 1 to 120 pictures (`https` links); it is added to your
+    /// stickers. `published` lists it in the store; either way anyone can add it by its id or
+    /// `link`. Reuse `key` when retrying, so a retry never makes two.
+    pub async fn create_sticker_pack(
+        &self,
+        name: &str,
+        description: Option<&str>,
+        published: bool,
+        stickers: &[StickerInput],
+        key: &str,
+    ) -> Result<StickerPack> {
+        self.json(
+            self.request(Method::POST, "sticker-packs")?
+                .header("Idempotency-Key", key)
+                .json(&json!({"name": name, "description": description, "published": published, "stickers": stickers})),
+        )
+        .await
+    }
+    /// Renames, describes, publishes or unpublishes a pack you made; `None` leaves a part as
+    /// it is.
+    pub async fn update_sticker_pack(
+        &self,
+        pack_id: &str,
+        name: Option<&str>,
+        description: Option<&str>,
+        published: Option<bool>,
+    ) -> Result<StickerPack> {
+        let mut change = serde_json::Map::new();
+        if let Some(name) = name {
+            change.insert("name".into(), json!(name));
+        }
+        if let Some(description) = description {
+            change.insert("description".into(), json!(description));
+        }
+        if let Some(published) = published {
+            change.insert("published".into(), json!(published));
+        }
+        self.json(
+            self.request(
+                Method::PATCH,
+                &format!("sticker-packs/{}", sticker_id(pack_id)?),
+            )?
+            .json(&change),
+        )
+        .await
+    }
+    /// Deletes a pack you made: it leaves the store and everyone's stickers. Messages that
+    /// sent its stickers keep their pictures.
+    pub async fn delete_sticker_pack(&self, pack_id: &str) -> Result<()> {
+        self.empty(self.request(
+            Method::DELETE,
+            &format!("sticker-packs/{}", sticker_id(pack_id)?),
+        )?)
+        .await
+    }
+    /// Adds a sticker to a pack you made, and answers the pack.
+    pub async fn add_sticker(&self, pack_id: &str, sticker: &StickerInput) -> Result<StickerPack> {
+        self.json(
+            self.request(
+                Method::POST,
+                &format!("sticker-packs/{}/stickers", sticker_id(pack_id)?),
+            )?
+            .json(sticker),
+        )
+        .await
+    }
+    /// Takes a sticker out of a pack you made, and answers the pack. A pack keeps at least
+    /// one sticker: delete the pack instead.
+    pub async fn remove_sticker(&self, pack_id: &str, sticker: &str) -> Result<StickerPack> {
+        self.json(self.request(
+            Method::DELETE,
+            &format!(
+                "sticker-packs/{}/stickers/{}",
+                sticker_id(pack_id)?,
+                sticker_id(sticker)?
+            ),
+        )?)
+        .await
     }
     pub async fn record_receipt(
         &self,
@@ -1501,6 +1719,17 @@ fn presence_device_path(device: &str) -> Result<String> {
         .collect::<String>()
         .replace('+', "%20");
     Ok(format!("presence/devices/{encoded}"))
+}
+
+/// A sticker's or a pack's id as a path segment: a UUID, so nothing in it can change the path.
+fn sticker_id(id: &str) -> Result<&str> {
+    let id = id.trim();
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+        return Err(Error::Configuration(format!(
+            "{id} is not a sticker or pack id: ids are UUIDs, as dm stickers list prints them."
+        )));
+    }
+    Ok(id)
 }
 
 #[cfg(test)]

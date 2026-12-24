@@ -64,11 +64,11 @@ export interface MessageMedia {
 }
 
 /**
- * The attachments a message shows, in order, without the voice note and the GIF (the service also lists those two as
- * attachment links, for older clients).
+ * The attachments a message shows, in order, without the voice note, the GIF and the sticker (the service also lists
+ * those as attachment links, for older clients).
  */
-export function messageMedia(message: Pick<Message, "attachments" | "attachment_details" | "voice" | "gif">): MessageMedia {
-  const skip = new Set([message.voice?.url, message.gif?.url].filter(Boolean) as string[]);
+export function messageMedia(message: Pick<Message, "attachments" | "attachment_details" | "voice" | "gif" | "sticker">): MessageMedia {
+  const skip = new Set([message.voice?.url, message.gif?.url, message.sticker?.image_url].filter(Boolean) as string[]);
   const details = message.attachment_details;
   const list: AttachmentDetail[] = details && details.length === message.attachments.length ? details : message.attachments.map(url => details?.find(detail => detail.url === url) ?? { url });
   return {

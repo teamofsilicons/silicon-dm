@@ -41,19 +41,25 @@ export interface ChatAppProps {
   children: ReactNode;
 }
 
-/** `/c?new=1` and `/c?new=group` open the dialogs, so they have addresses of their own. */
+/**
+ * `/c?new=1` and `/c?new=group` open the dialogs, so they have addresses of their own; `/c?stickers=<a pack's id>`
+ * (where a pack's link, /stickers/<id>, lands), `?stickers=store` and `?stickers=new` open the stickers.
+ */
 function DialogFromAddress() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const wanted = params.get("new");
+  const stickers = params.get("stickers");
   useEffect(() => {
-    if (!wanted) return;
-    openDialog(wanted === "group" ? "new-group" : "new-conversation");
+    if (!wanted && !stickers) return;
+    if (stickers) openDialog("stickers", { stickers });
+    else openDialog(wanted === "group" ? "new-group" : "new-conversation");
     const rest = new URLSearchParams(params);
     rest.delete("new");
+    rest.delete("stickers");
     router.replace(`${pathname}${rest.size ? `?${rest}` : ""}`, { scroll: false });
-  }, [wanted, params, pathname, router]);
+  }, [wanted, stickers, params, pathname, router]);
   return null;
 }
 

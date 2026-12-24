@@ -35,10 +35,19 @@ conversations are limited per hour so that one account cannot write to everyone 
 | A bundle | 1 to 100 of your messages | 422 `validation_error` |
 | A request body | 128 MiB (`DM_MAX_HTTP_BODY_BYTES`, at most 3 GiB); 64 KiB for `POST /speech` and `POST /reports` | 413 `payload_too_large` |
 | A page of messages or conversations | `limit` 1 to 100, default 50 | 422 `validation_error` |
+| A message search query | 1 to 200 non-control Unicode characters | 422 `validation_error` |
+| Interface name on a message | at most 200 non-control characters | 422 `validation_error` |
+| Interface URL on a message | empty, or a credential-free `https` URL of at most 2,048 characters | 422 `validation_error` |
 | A reaction | one Unicode emoji (any, with its skin tone, flag, keycap or joined sequence), or a custom emoji's `:name:` | 422 `validation_error` |
 | Different reactions on one message | 20 (joining one it has always works) | 409 `reaction_limit` |
 | A custom emoji's name; its picture | 2 to 32 of a-z, 0-9 and `_` (any case, kept lowercase); an `https` link of at most 2,048 characters | 422 `validation_error` |
 | Custom emoji one account keeps | 500 | 409 `emoji_limit` |
+| A sticker pack's name; its description | 1 to 64 characters; at most 280 | 422 `validation_error` |
+| A sticker's picture; its emoji | an `https` link of at most 2,048 characters; one Unicode emoji, optional | 422 `validation_error` |
+| Stickers in one pack | 1 to 120 (a pack keeps at least one: 409 `conflict` on removing the last) | 409 `sticker_limit` |
+| Sticker packs one account makes; packs it adds | 100; 200 | 409 `sticker_limit` |
+| A page of the sticker store | `limit` 1 to 100, default 20 | 422 `validation_error` |
+| A sticker message | the sticker alone (a reply and metadata may go with it); never edited | 422 `validation_error`; 409 `conflict` on an edit |
 
 Attachments are links: DM stores the link, never the file, so the size of a file is the business of wherever it lives.
 The website uploads a Carbon's files into the Carbon's own Silicon Briefcase, of any size Briefcase takes (below).

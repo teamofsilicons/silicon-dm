@@ -58,6 +58,8 @@ pub(crate) struct MessageRecord {
     pub delivered_at: Option<OffsetDateTime>,
     pub read_at: Option<OffsetDateTime>,
     pub via_app: Option<String>,
+    pub interface: Option<String>,
+    pub interface_url: Option<String>,
     pub speech: Option<sqlx::types::Json<Speech>>,
 }
 
@@ -216,6 +218,8 @@ impl PostgresStore {
                 delivered_at,
                 read_at,
                 via_app,
+                interface,
+                interface_url,
                 speech
             FROM messages
             WHERE id = ANY($1)
@@ -314,6 +318,7 @@ impl PostgresStore {
         }
         self.apply_latest_revisions(&ids, &mut messages).await?;
         self.apply_emoji(&ids, &mut messages).await?;
+        self.apply_stickers(&ids, &mut messages).await?;
         Ok(messages)
     }
 
@@ -358,6 +363,8 @@ impl PostgresStore {
                 message.voice_transcript = content.voice_transcript;
                 message.gif = content.gif;
                 message.speech = content.speech;
+                message.interface = content.interface;
+                message.interface_url = content.interface_url;
                 message.metadata = content.metadata;
                 message.reply_to_message_id = content.reply_to_message_id;
             }
@@ -411,12 +418,15 @@ fn map_message(
         voice_transcript: record.voice_transcript,
         gif,
         speech: record.speech.map(|speech| speech.0),
+        sticker: None,
         bundle,
         created_at: record.created_at,
         delivered_at: record.delivered_at,
         read_at: record.read_at,
         failure_reason: record.failure_reason,
         via_app: record.via_app,
+        interface: record.interface,
+        interface_url: record.interface_url,
         reactions: Vec::new(),
         custom_emojis: Vec::new(),
     })

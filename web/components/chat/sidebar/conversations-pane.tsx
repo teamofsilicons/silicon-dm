@@ -13,20 +13,23 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Eye, Mail } from "lucide-react";
 import { SearchField } from "@/components/silicon-ui/search-field/search-field";
 import { Wordmark, BRAND_NAME } from "@/components/foundation/brand/app-mark";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { Button } from "@/components/silicon-ui/button/button";
-import { accountName, conversationTitle, decodeAddress, inboxHref, otherParticipants } from "@/lib/chat/address";
+import { accountName, conversationHref, conversationTitle, decodeAddress, inboxHref, otherParticipants } from "@/lib/chat/address";
 import { localDraftText, subscribeDrafts } from "@/lib/chat/draft-store";
 import { useRequests, useBook } from "@/lib/chat/contacts";
-import { SEARCH_CONVERSATIONS_CAP, useConversations, useInvitations, useChatInvitations, useLoadEverything } from "@/lib/chat/hooks";
+import { SEARCH_CONVERSATIONS_CAP, useConversations, useInvitations, useChatInvitations, useLoadEverything, useMessageSearch, usePinnedConversations } from "@/lib/chat/hooks";
 import { useHydrated } from "@/lib/chat/hydrated";
 import { latestPending, useOutbox } from "@/lib/chat/outbox-store";
 import { useParticipantsPresence } from "@/lib/chat/presence";
 import { rowPreview } from "@/lib/chat/preview";
 import type { ConversationSummary } from "@/lib/chat/types";
+import { setConversationPinned } from "@/lib/chat/api";
+import { chatKeys } from "@/lib/chat/keys";
 import { ApiError } from "@/lib/errors";
 import { useShortcutKeys } from "@/lib/shortcuts/react";
 import { openDialog } from "../dialogs/store";
@@ -89,6 +92,8 @@ function SearchStatus({ searching, found, looking }: { searching: boolean; found
 export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar" | "page" }) {
   const { me, view, viewed, perspective, readOnly } = useChat();
   const list = useConversations(view);
+  const pinned = usePinnedConversations(view);
+  const queryClient = useQueryClient();
   const book=useBook();
   const requests=useRequests(book.owner);
   const invitations = useInvitations(view);
@@ -98,6 +103,7 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
   const now = useMinuteClock();
   const hydrated = useHydrated();
   const [search, setSearch] = useState("");
+  const [pinning, setPinning] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const sentinel = useRef<HTMLLIElement>(null);
   const searchField = useRef<HTMLDivElement>(null);
@@ -120,16 +126,34 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
   const online = useOnline();
 
   const searching = search.trim().length > 0;
+  const canPin = !view && !readOnly;
   const more = useLoadEverything(view, searching);
+  const messageSearch = useMessageSearch(search, view, searching);
   const rows = useMemo(() => {
     const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return list.items;
+    if (!words.length) return list.items.filter(conversation => !conversation.pinned);
     return list.items.filter(conversation => {
       const title = conversationTitle(conversation, perspective);
       const text = haystack(conversation, title, rowPreview(conversation.last_message, { me: perspective, group: !!conversation.group }).text);
       return words.every(word => text.includes(word));
     });
   }, [list.items, search, perspective]);
+  const pinnedRows = useMemo(() => searching ? [] : pinned.items, [pinned.items, searching]);
+
+  const togglePin = async (conversation: ConversationSummary) => {
+    if (pinning) return;
+    setPinning(conversation.id);
+    try {
+      await setConversationPinned(conversation.id, !conversation.pinned);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: chatKeys.conversations(view), exact: true }),
+        queryClient.invalidateQueries({ queryKey: chatKeys.pinnedConversations(view), exact: true }),
+        queryClient.invalidateQueries({ queryKey: chatKeys.conversation(conversation.id, view), exact: true }),
+      ]);
+    } finally {
+      setPinning(null);
+    }
+  };
 
   // More conversations load as the end of the list comes into view.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
@@ -230,8 +254,24 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
           <ul role="list" className={styles.list} aria-busy="true" aria-label="Loading conversations">
             {Array.from({ length: 6 }, (_, index) => <li key={index} className={styles.skeletonRow} aria-hidden="true"><span data-sq="surface" /><span><i /><i /></span></li>)}
           </ul>
-        ) : rows.length ? (
+        ) : rows.length || pinnedRows.length || (searching && messageSearch.messages.length) ? (
           <ul role="list" className={styles.list} ref={listRef} onKeyDown={moveFocus}>
+            {pinnedRows.length ? <li className={styles.sectionLabel}>Pinned</li> : null}
+            {pinnedRows.map(conversation => (
+              <ConversationRow
+                key={`pinned-${conversation.id}`}
+                conversation={conversation}
+                perspective={perspective}
+                view={view}
+                current={conversation.id === openAddress}
+                pending={view ? undefined : latestPending(outbox, conversation.id)}
+                presence={online && conversation.id === openAddress ? presence.data : undefined}
+                draft={!hydrated || view || conversation.id === openAddress ? undefined : localDraftText(me.account.uuid ?? me.account.id, conversation.id)}
+                now={hydrated ? now : null}
+                onTogglePin={canPin ? togglePin : undefined}
+              />
+            ))}
+            {pinnedRows.length && rows.length ? <li className={styles.sectionLabel}>All chats</li> : null}
             {rows.map(conversation => (
               <ConversationRow
                 key={conversation.id}
@@ -243,10 +283,24 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
                 presence={online && conversation.id === openAddress ? presence.data : undefined}
                 draft={!hydrated || view || conversation.id === openAddress ? undefined : localDraftText(me.account.uuid ?? me.account.id, conversation.id)}
                 now={hydrated ? now : null}
+                onTogglePin={canPin ? togglePin : undefined}
               />
             ))}
+            {searching && messageSearch.messages.length ? (
+              <>
+                <li className={styles.sectionLabel}>Messages</li>
+                {messageSearch.messages.slice(0, 20).map(message => (
+                  <li key={`${message.conversation_id}-${message["message-id"]}`} className={styles.searchResult}>
+                    <Link href={conversationHref(message.conversation_id, { code: message["message-id"] })} className={styles.searchResultLink}>
+                      <span className={styles.searchResultTitle}>{accountName(message.sender)}</span>
+                      <span className={styles.searchResultText}>{message.message || (message.attachments.length ? "Attachment" : "Message")}</span>
+                    </Link>
+                  </li>
+                ))}
+              </>
+            ) : null}
             {hasNextPage && !searching ? <li ref={sentinel} className={styles.more} aria-hidden="true">{isFetchingNextPage ? "Loading more…" : ""}</li> : null}
-            {searching && more.looking ? <li className={styles.more} aria-hidden="true">Looking through older conversations…</li> : null}
+            {searching && (more.looking || messageSearch.isFetching) ? <li className={styles.more} aria-hidden="true">Looking through older conversations…</li> : null}
           </ul>
         ) : searching ? (
           <div className={styles.listState}>

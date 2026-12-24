@@ -13,6 +13,7 @@ mod message;
 mod pagination;
 mod presence;
 pub mod speech;
+pub mod sticker;
 
 pub use account::Account;
 pub use actor::{
@@ -27,8 +28,8 @@ pub use emoji::{
     CustomEmoji, CustomEmojiInput, CustomEmojiList, MessageEmoji, Reaction, ReactionInput,
 };
 pub use group::{
-    GroupCreate, GroupDetails, GroupSettings, MAX_GROUP_DESCRIPTION_CHARACTERS,
-    MAX_GROUP_NAME_CHARACTERS, unaddressable_name,
+    Allowed, GroupCreate, GroupDetails, GroupPermissions, GroupSettings,
+    MAX_GROUP_DESCRIPTION_CHARACTERS, MAX_GROUP_NAME_CHARACTERS, unaddressable_name,
 };
 pub use idempotency::{IdempotencyKey, IdempotencyKeyError};
 pub use message::{
@@ -38,6 +39,10 @@ pub use message::{
 pub use pagination::{Cursor, PageRequest};
 pub use presence::{Activity, Availability, Presence};
 pub use speech::{PinnedVoice, Speech, Voice, VoiceCatalog};
+pub use sticker::{
+    MessageSticker, Sticker, StickerInput, StickerPack, StickerPackCreate, StickerPackList,
+    StickerPackPage, StickerPackUpdate, StickerRef,
+};
 
 /// Maximum number of Unicode scalar values in message or draft text.
 pub const MAX_TEXT_CHARACTERS: usize = 100_000_000;

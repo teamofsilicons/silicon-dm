@@ -46,7 +46,7 @@ pub(super) async fn list_conversations(
     let first = page.cursor.is_none();
     let mut listed = state
         .store
-        .list_conversations(&context.actor, &subject, &page, false)
+        .list_conversations(&context.actor, &subject, &page, false, query.pinned)
         .await?;
     // The first page says what is unread in all of them, so a badge or a window title need
     // not page through the list.
@@ -54,6 +54,42 @@ pub(super) async fn list_conversations(
         listed.unread = Some(state.store.unread_total(&subject).await?);
     }
     Ok(Json(listed))
+}
+
+/// Pins one conversation for the signed-in account. Repeating the same request is safe.
+pub(super) async fn pin_conversation(
+    State(state): State<AppState>,
+    Authenticated(context): Authenticated,
+    ApiPath(path): ApiPath<ConversationPath>,
+    Idempotency(key): Idempotency,
+) -> AppResult<Json<Conversation>> {
+    state
+        .store
+        .set_conversation_pin(&context.actor, path.conversation_id, true, &key)
+        .await?;
+    state
+        .store
+        .get_conversation(&context.actor, path.conversation_id)
+        .await
+        .map(Json)
+}
+
+/// Removes one conversation from the signed-in account's pins.
+pub(super) async fn unpin_conversation(
+    State(state): State<AppState>,
+    Authenticated(context): Authenticated,
+    ApiPath(path): ApiPath<ConversationPath>,
+    Idempotency(key): Idempotency,
+) -> AppResult<Json<Conversation>> {
+    state
+        .store
+        .set_conversation_pin(&context.actor, path.conversation_id, false, &key)
+        .await?;
+    state
+        .store
+        .get_conversation(&context.actor, path.conversation_id)
+        .await
+        .map(Json)
 }
 
 /// `GET /api/v1/conversations/{conversation}[?for=si:x]`: one conversation summary, with
@@ -251,6 +287,64 @@ pub(super) async fn list_messages(
             &page,
             query.include_bundled_members,
         )
+        .await
+        .map(Json)
+}
+
+/// Lists messages in one conversation that carry files, audio or link attachments.
+pub(super) async fn list_media_messages(
+    State(state): State<AppState>,
+    Authenticated(context): Authenticated,
+    ApiPath(path): ApiPath<ConversationPath>,
+    ApiQuery(query): ApiQuery<MediaQuery>,
+) -> AppResult<Json<MessagePage>> {
+    let page = PageRequest {
+        cursor: query.cursor,
+        limit: query.limit,
+    };
+    page.validated_limit()?;
+    state
+        .store
+        .list_media_messages(
+            &context.actor,
+            path.conversation_id,
+            &page,
+            query.kind.as_deref(),
+        )
+        .await
+        .map(Json)
+}
+
+/// Searches message text, transcripts and attachment names or links across the account's
+/// readable conversations. A conversation address narrows the search.
+pub(super) async fn search_messages(
+    State(state): State<AppState>,
+    Authenticated(context): Authenticated,
+    ApiQuery(query): ApiQuery<SearchQuery>,
+) -> AppResult<Json<MessagePage>> {
+    let query_text = query.q.trim();
+    validate_message_search_query(query_text)?;
+    let conversation = match query.conversation.as_deref().map(str::trim) {
+        Some(value) if !value.is_empty() => Some(
+            super::access::resolve_conversation_path(&state, &context, value, false)
+                .await?
+                .0,
+        ),
+        Some(_) => {
+            return Err(AppError::validation(
+                "conversation must name a conversation address or UUID",
+            ));
+        }
+        None => None,
+    };
+    let page = PageRequest {
+        cursor: query.cursor,
+        limit: query.limit,
+    };
+    page.validated_limit()?;
+    state
+        .store
+        .search_messages(&context.actor, conversation, query_text, &page)
         .await
         .map(Json)
 }
@@ -565,14 +659,15 @@ pub(super) async fn liveness() -> StatusCode {
 }
 
 /// PostgreSQL-backed readiness check.
-pub(super) async fn readiness(State(state): State<AppState>) -> StatusCode {
-    match state.store.readiness().await {
+pub(super) async fn readiness(State(state): State<AppState>) -> impl axum::response::IntoResponse {
+    let status = match state.store.readiness().await {
         Ok(()) => StatusCode::NO_CONTENT,
         Err(error) => {
             tracing::warn!(error = ?error, "readiness dependency check failed");
             StatusCode::SERVICE_UNAVAILABLE
         }
-    }
+    };
+    (status, [("x-dm-listeners", state.store.listener_status())])
 }
 
 /// Sends to an account, a group or a conversation address without a prior lookup; a
@@ -667,6 +762,8 @@ pub(super) struct CreateConversationRequest {
 pub(super) struct ListConversationsQuery {
     cursor: Option<String>,
     limit: Option<u16>,
+    #[serde(default)]
+    pinned: bool,
     #[serde(rename = "for")]
     for_account: Option<String>,
 }
@@ -684,6 +781,21 @@ pub(super) struct MessageListQuery {
     limit: Option<u16>,
     #[serde(default)]
     include_bundled_members: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct MediaQuery {
+    cursor: Option<String>,
+    limit: Option<u16>,
+    kind: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct SearchQuery {
+    q: String,
+    conversation: Option<String>,
+    cursor: Option<String>,
+    limit: Option<u16>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -734,6 +846,15 @@ fn validate_gif_query(query: &str) -> AppResult<()> {
     {
         return Err(AppError::validation(
             "GIF search query must contain 1 to 50 non-control characters",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_message_search_query(query: &str) -> AppResult<()> {
+    if query.is_empty() || query.chars().count() > 200 || query.chars().any(char::is_control) {
+        return Err(AppError::validation(
+            "q must contain 1 to 200 non-control characters",
         ));
     }
     Ok(())

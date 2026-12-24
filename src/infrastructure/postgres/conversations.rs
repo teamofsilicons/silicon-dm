@@ -1,7 +1,7 @@
 //! Conversations: one canonical direct conversation per exact set of accounts, groups,
 //! listing, and who may use a conversation (participant, custodian, invitee).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
@@ -14,8 +14,8 @@ use crate::{
     application::commands::CreateConversationCommand,
     domain::{
         ActorId, ActorRef, ActorType, Conversation, ConversationAccess, ConversationChange,
-        ConversationPage, Cursor, MAX_CONVERSATION_PARTICIPANTS, Message, OrganizationId,
-        PageRequest,
+        ConversationPage, Cursor, IdempotencyKey, MAX_CONVERSATION_PARTICIPANTS, Message,
+        OrganizationId, PageRequest,
     },
 };
 
@@ -48,6 +48,12 @@ struct ParticipantRecord {
 #[derive(Serialize)]
 struct ConversationIdempotencyContent<'a> {
     participants: &'a [ActorRef],
+}
+
+#[derive(Serialize)]
+struct PinIdempotencyContent {
+    conversation_id: Uuid,
+    pinned: bool,
 }
 
 const CONVERSATION_COLUMNS: &str = r"
@@ -393,6 +399,7 @@ impl PostgresStore {
         subject: &ActorRef,
         page: &PageRequest,
         groups_only: bool,
+        pinned_only: bool,
     ) -> AppResult<ConversationPage> {
         let limit = page.validated_limit()?;
         let cursor = page
@@ -423,6 +430,12 @@ impl PostgresStore {
               AND participant.actor_id = $2
               AND conversation.superseded_by IS NULL
               AND (NOT $6 OR conversation.is_group)
+              AND (NOT $7 OR EXISTS (
+                    SELECT 1 FROM conversation_pins pin
+                    WHERE pin.conversation_id = conversation.id
+                      AND pin.actor_kind = $8::text::actor_kind
+                      AND pin.actor_id = $9
+              ))
               AND (conversation.updated_at, conversation.id)
                   < (COALESCE($3::timestamptz, 'infinity'::timestamptz),
                      COALESCE($4::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
@@ -436,6 +449,9 @@ impl PostgresStore {
         .bind(cursor_id)
         .bind(i64::from(limit) + 1)
         .bind(groups_only)
+        .bind(pinned_only)
+        .bind(subject.actor_type.as_str())
+        .bind(subject.id.as_str())
         .fetch_all(self.pool())
         .await?;
         self.conversation_page(viewer, subject, records, limit)
@@ -481,6 +497,81 @@ impl PostgresStore {
             .conversation_page(viewer, subject, vec![record], 1)
             .await?;
         page.items.into_iter().next().ok_or(AppError::NotFound)
+    }
+
+    /// Pins or unpins a conversation for one account. Pinning is independent for every
+    /// account and may be repeated safely.
+    ///
+    /// # Errors
+    /// Returns not found when the account cannot read the conversation, or a database failure.
+    pub async fn set_conversation_pin(
+        &self,
+        actor: &ActorRef,
+        conversation_id: Uuid,
+        pinned: bool,
+        key: &IdempotencyKey,
+    ) -> AppResult<()> {
+        self.require_reader(actor, conversation_id).await?;
+        let mut transaction = self.pool().begin().await?;
+        let operation = if pinned {
+            "conversations.pin"
+        } else {
+            "conversations.unpin"
+        };
+        let hash = request_hash(&PinIdempotencyContent {
+            conversation_id,
+            pinned,
+        })?;
+        if matches!(
+            claim(
+                &mut transaction,
+                &OrganizationId::accounts(),
+                actor,
+                operation,
+                key,
+                &hash,
+            )
+            .await?,
+            IdempotencyClaim::Acquired
+        ) {
+            if pinned {
+                sqlx::query(
+                    "INSERT INTO conversation_pins (actor_kind, actor_id, conversation_id)
+                     VALUES ($1::text::actor_kind, $2, $3)
+                     ON CONFLICT DO NOTHING",
+                )
+                .bind(actor.actor_type.as_str())
+                .bind(actor.id.as_str())
+                .bind(conversation_id)
+                .execute(&mut *transaction)
+                .await?;
+            } else {
+                sqlx::query(
+                    "DELETE FROM conversation_pins
+                     WHERE actor_kind = $1::text::actor_kind AND actor_id = $2 AND conversation_id = $3",
+                )
+                .bind(actor.actor_type.as_str())
+                .bind(actor.id.as_str())
+                .bind(conversation_id)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            complete(
+                &mut transaction,
+                &OrganizationId::accounts(),
+                actor,
+                operation,
+                key,
+                IdempotencyResult {
+                    resource_type: "conversation",
+                    resource_id: conversation_id,
+                    response_status: 200,
+                },
+            )
+            .await?;
+        }
+        transaction.commit().await.map_err(map_constraint_error)?;
+        Ok(())
     }
 
     /// Requires `actor` to be an effective participant and returns the conversation's
@@ -586,6 +677,21 @@ impl PostgresStore {
         let mut unread = self.unread_summaries(subject, &conversation_ids).await?;
         let mut drafts = self.draft_versions(subject, &conversation_ids).await?;
         let mut groups = self.groups_details(viewer, &conversation_ids).await?;
+        let pinned: HashSet<Uuid> = if conversation_ids.is_empty() {
+            HashSet::new()
+        } else {
+            sqlx::query_scalar(
+                "SELECT conversation_id FROM conversation_pins
+                 WHERE actor_kind = $1::text::actor_kind AND actor_id = $2 AND conversation_id = ANY($3)",
+            )
+            .bind(subject.actor_type.as_str())
+            .bind(subject.id.as_str())
+            .bind(&conversation_ids)
+            .fetch_all(self.pool())
+            .await?
+            .into_iter()
+            .collect()
+        };
         // Every row's last message in a batch (within the page's byte budget), not one by one.
         let last_ids: Vec<Uuid> = records
             .iter()
@@ -635,6 +741,7 @@ impl PostgresStore {
                     .last_read_sequence
                     .and_then(silicon_dm_protocol::message_code),
                 draft_version: drafts.remove(&record.id),
+                pinned: pinned.contains(&record.id),
                 created_at: record.created_at,
                 updated_at: record.updated_at,
             });

@@ -41,6 +41,9 @@ pub struct Conversation {
     /// takes), or null when it has none: a client asks for the draft only when there is one.
     #[serde(default)]
     pub draft_version: Option<i64>,
+    /// Whether the listed account pinned this conversation in its inbox.
+    #[serde(default)]
+    pub pinned: bool,
     /// Creation time.
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -113,6 +116,8 @@ pub enum ConversationChange {
     DescriptionChanged,
     /// The group picture changed.
     PictureChanged,
+    /// The owners changed who may rename, describe, picture or invite.
+    PermissionsChanged,
     /// Someone joined, left, was removed or invited, or an invitation was answered or withdrawn.
     MembersChanged,
     /// Owners were added or removed.
@@ -124,7 +129,7 @@ pub enum ConversationChange {
 
 impl ConversationChange {
     /// Every change, in the order the docs list them.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Created,
         Self::Invited,
         Self::Added,
@@ -136,6 +141,7 @@ impl ConversationChange {
         Self::Renamed,
         Self::DescriptionChanged,
         Self::PictureChanged,
+        Self::PermissionsChanged,
         Self::MembersChanged,
         Self::OwnersChanged,
         Self::Read,
@@ -156,6 +162,7 @@ impl ConversationChange {
             Self::Renamed => "renamed",
             Self::DescriptionChanged => "description_changed",
             Self::PictureChanged => "picture_changed",
+            Self::PermissionsChanged => "permissions_changed",
             Self::MembersChanged => "members_changed",
             Self::OwnersChanged => "owners_changed",
             Self::Read => "read",

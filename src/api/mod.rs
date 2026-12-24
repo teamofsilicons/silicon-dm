@@ -18,6 +18,7 @@ mod me;
 mod receipts;
 mod render;
 mod speech;
+mod stickers;
 mod sync;
 
 mod chat_requests;

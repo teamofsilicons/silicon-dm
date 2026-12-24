@@ -651,7 +651,8 @@ async fn run(cli: Cli) -> Result<Outcome> {
 /// Where the message JSON of --data is explained.
 const MESSAGE_JSON_HINT: &str = "Send a message.create body: {\"message\":\"hi\"} plus any of attachments (links, or {\"permanent_url\",\"name\",\"content_type\",\"size\"}), voice ({\"permanent_url\",\"duration_milliseconds\",…}) with voice_transcript, gif (as dm gifs search prints it), speech, metadata and reply_to_message_id. dm messages send --help has examples; dm docs wire-format describes every field.";
 
-fn content(content: Content) -> Result<MessageCreate> {
+/// The message a send or an edit carries; `sticker` is `dm messages send --sticker`.
+fn content(content: Content, sticker: Option<String>) -> Result<MessageCreate> {
     let mut m = if let Some(path) = content.data {
         read_json(&path, "a message", MESSAGE_JSON_HINT)?
     } else {
@@ -701,6 +702,9 @@ fn content(content: Content) -> Result<MessageCreate> {
     if content.reply_to.is_some() {
         m.reply_to_message_id = content.reply_to
     }
+    if let Some(id) = sticker {
+        m.sticker = Some(models::StickerRef { id });
+    }
     m.attachments
         .extend(content.attachments.into_iter().map(Attachment::link));
     if m.text.as_deref().is_none_or(str::is_empty)
@@ -708,14 +712,30 @@ fn content(content: Content) -> Result<MessageCreate> {
         && m.voice.is_none()
         && m.gif.is_none()
         && m.speech.is_none()
+        && m.sticker.is_none()
     {
         return Err(output::Refusal::arguments(
-            "There is nothing to send: the message has no text, speech, attachment, voice note or GIF.",
-            "Add --text TEXT, --speak SCRIPT, --attachment URL, or --data FILE with a voice note or a GIF; dm messages send --help shows each.",
+            "There is nothing to send: the message has no text, speech, attachment, voice note, GIF or sticker.",
+            "Add --text TEXT, --speak SCRIPT, --attachment URL, --sticker ID, or --data FILE with a voice note or a GIF; dm messages send --help shows each.",
         )
         .into());
     }
     Ok(m)
+}
+
+/// `URL` or `URL=EMOJI`, as `dm stickers create --sticker` takes it: what follows the last
+/// `=` is the emoji when it is not plain ASCII (a link's own `=` is followed by ASCII).
+fn sticker_input(value: &str) -> models::StickerInput {
+    match value.rsplit_once('=') {
+        Some((url, emoji)) if !emoji.is_empty() && !emoji.is_ascii() => models::StickerInput {
+            image_url: url.to_owned(),
+            emoji: Some(emoji.to_owned()),
+        },
+        _ => models::StickerInput {
+            image_url: value.to_owned(),
+            emoji: None,
+        },
+    }
 }
 
 fn activity(value: ActivityValue) -> Option<Activity> {
@@ -863,12 +883,13 @@ async fn relay_command(
             Messages::Send {
                 conversation,
                 content: input,
+                sticker,
                 dangerously_send_long_message,
                 dangerously_use_em_dash,
                 wait,
             } => {
                 queue_only = !wait && wait_seconds.is_none();
-                let mut message = content(input)?;
+                let mut message = content(input, sticker)?;
                 let actor = profile
                     .account
                     .as_ref()
@@ -907,7 +928,7 @@ async fn relay_command(
             } => {
                 // Edits keep the documented exemption from the 140-character and em-dash rules;
                 // a spoken edit's cues and voice are still checked before it is queued.
-                let content = content(input)?;
+                let content = content(input, None)?;
                 if let Some(spoken) = &content.speech {
                     speech::print_notes(&spoken.script);
                     speech::check_spoken_send(
@@ -1079,6 +1100,63 @@ async fn relay_command(
             Gifs::Trending => Operation::TrendingGifs,
             Gifs::Search { query } => Operation::SearchGifs { query },
             Gifs::Recent => Operation::RecentGifs,
+        },
+        Command::Stickers { command } => match command {
+            Stickers::List => Operation::ListStickerPacks,
+            Stickers::Store {
+                query,
+                mine,
+                limit,
+                offset,
+            } => Operation::ListStickerStore {
+                query,
+                mine,
+                limit,
+                offset,
+            },
+            Stickers::Show { pack } => Operation::GetStickerPack { pack_id: pack },
+            Stickers::Add { pack } => Operation::AddStickerPack { pack_id: pack },
+            Stickers::Remove { pack } => Operation::RemoveStickerPack { pack_id: pack },
+            Stickers::Create {
+                name,
+                description,
+                stickers,
+                publish,
+            } => Operation::CreateStickerPack {
+                name,
+                description,
+                published: publish,
+                stickers: stickers
+                    .iter()
+                    .map(|sticker| sticker_input(sticker))
+                    .collect(),
+                idempotency_key: key,
+            },
+            Stickers::Edit {
+                pack,
+                name,
+                description,
+                publish,
+                unpublish,
+            } => Operation::UpdateStickerPack {
+                pack_id: pack,
+                name,
+                description,
+                published: publish.then_some(true).or(unpublish.then_some(false)),
+            },
+            Stickers::Delete { pack } => Operation::DeleteStickerPack { pack_id: pack },
+            Stickers::AddSticker {
+                pack,
+                image_url,
+                emoji,
+            } => Operation::AddSticker {
+                pack_id: pack,
+                sticker: models::StickerInput { image_url, emoji },
+            },
+            Stickers::RemoveSticker { pack, sticker } => Operation::RemoveSticker {
+                pack_id: pack,
+                sticker_id: sticker,
+            },
         },
         Command::Emojis { command } => match command {
             Emojis::List => Operation::ListCustomEmoji,

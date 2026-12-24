@@ -26,20 +26,21 @@
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, Clock, CornerUpLeft, Pencil, Plus, Smile, X } from "lucide-react";
+import { ArrowUp, Check, Clock, CornerUpLeft, Pencil, Plus, Smile, Sticker, X } from "lucide-react";
 import { accountName, conversationHref, sameAccount } from "@/lib/chat/address";
 import { editMessage } from "@/lib/chat/api";
 import { replaceMessage, upsertMessage, type MessagePages } from "@/lib/chat/cache";
 import { canEditHere, editContent, replyPreviewOf } from "@/lib/chat/compose";
 import { localDraftText, useDraft } from "@/lib/chat/draft-store";
 import type { DraftHint } from "@/lib/chat/drafts";
+import { useStickersOffered } from "@/lib/chat/hooks";
 import { chatKeys } from "@/lib/chat/keys";
 import { plainPreview } from "@/lib/chat/markdown";
 import { messageGist } from "@/lib/chat/preview";
 import { queueSend } from "@/lib/chat/outbox-store";
 import { reportActivity } from "@/lib/chat/presence";
 import { applyMessage } from "@/lib/chat/sync";
-import type { AccountRef, Gif, Message } from "@/lib/chat/types";
+import type { AccountRef, Gif, Message, MessageSticker } from "@/lib/chat/types";
 import { ApiError } from "@/lib/errors";
 import { notify, notifyError } from "@/lib/notify";
 import { provideShortcuts, useShortcut, useShortcutKeys } from "@/lib/shortcuts/react";
@@ -54,6 +55,7 @@ import { AttachMenu } from "./attach-menu";
 import { DropOverlay } from "./drop-overlay";
 import { planDrop, type DropQuestion } from "./drop-plan";
 import { EmojiPicker, EmojiTrigger } from "../emoji/emoji-picker";
+import { StickerPicker, StickerTrigger } from "../stickers/sticker-picker";
 import { GifAnchor, GifPicker } from "./gif-picker";
 import { LinkBar } from "./link-bar";
 import { filesToAttach } from "./paste";
@@ -193,6 +195,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const [link, setLink] = useState<{ prefill: string } | null>(null);
   const [gif, setGif] = useState<{ query: string } | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [stickersOpen, setStickersOpen] = useState(false);
+  const stickersOffered = useStickersOffered();
   const [notice, setNotice] = useState<Saying | null>(null);
   /** A drop of folders with many files waits for a yes (a folder's contents were never seen); `after`: said once answered. */
   const [question, setQuestion] = useState<(DropQuestion & { after: string[] }) | null>(null);
@@ -283,6 +287,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     setNotice(null);
     reportActivity(null);
     onSent();
+  };
+
+  /** A sticker goes at once, as a message of its own (with the reply it answers); the words being written stay. */
+  const sendSticker = (sticker: MessageSticker) => {
+    const replyCode = draft.replyTo;
+    queueSend(address, { sticker, ...(replyCode ? { reply: { "message-id": replyCode } } : {}) }, replyTarget ? replyPreviewOf(replyTarget) : null);
+    if (replyCode) draft.setReplyTo(null);
+    setStickersOpen(false);
+    onSent();
+    focus();
   };
 
   /** Enter, the send button and the microphone's sendWhenReady: now, as soon as the uploads are done, or not (and why). */
@@ -738,6 +752,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 <IconAction label="Add an emoji" icon={<Smile strokeWidth={1.75} aria-hidden="true" />} tooltipSide="top" aria-haspopup="dialog" />
               </EmojiTrigger>
             </EmojiPicker>
+            {stickersOffered ? (
+              editing ? (
+                <IconAction label="Send a sticker" icon={<Sticker strokeWidth={1.75} aria-hidden="true" />} unavailable="Finish or cancel the edit first: a sticker goes as a new message" tooltipSide="top" />
+              ) : (
+                <StickerPicker open={stickersOpen} onOpenChange={setStickersOpen} onClosed={focus} onPick={sendSticker}>
+                  <StickerTrigger asChild>
+                    <IconAction label="Send a sticker" icon={<Sticker strokeWidth={1.75} aria-hidden="true" />} tooltipSide="top" aria-haspopup="dialog" />
+                  </StickerTrigger>
+                </StickerPicker>
+              )
+            ) : null}
             <ComposerVoice bridge={bridge} />
           </ComposerActions>
         </div>

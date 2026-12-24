@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * A group in the details panel: its name and description (an owner renames it in place with Silicon UI's InlineEdit;
- * its address never changes), its members with presence and roles, adding members (the account picker; a refusal is
- * the service's words), the invitations still open, and leaving (held, so a stray tap never leaves). Each member's
+ * A group in the details panel: its name and description (renamed in place with Silicon UI's InlineEdit; its address
+ * never changes), its members with presence and roles, adding members (the account picker; a refusal is the service's
+ * words), the invitations still open, and leaving (held, so a stray tap never leaves). Each member's
  * menu has Message, Copy id and, for owners, Make owner / Remove as owner and Remove from group, which asks in place;
- * a custodian who is not an owner may still take its own Silicons out.
+ * a custodian who is not an owner may still take its own Silicons out. Members rename, describe, picture and invite
+ * too, each unless the group's permissions keep it to the owners (group-settings.tsx is where owners say so).
  *
  * A custodian's "Viewing as" view shows all of it read only. While the panel shows, the group is asked for again every
  * 30 s, and what changed reaches the thread's header and the conversation list too.
@@ -150,6 +151,10 @@ export function GroupDetailsPanel({ address, conversation, presence }: { address
   // there at once instead of appearing when the group's full details arrive; a change needs no version but a rename,
   // and that one fetches it (group-actions.ts).
   const canManage = !readOnly && amOwner;
+  // What a member may do too. A service without permissions (an older one) keeps all four to the owners.
+  const permissions = summary?.permissions;
+  const may = (what: "name" | "description" | "picture" | "invite") => canManage || (!readOnly && permissions?.[what] === "everyone");
+  const canInvite = may("invite") || (!readOnly && isListed(perspective, keySet(permissions?.invite_members ?? [])));
   const inGroup = useMemo(() => [...members, ...(group?.pending_invitations ?? [])], [members, group]);
   // Presence is one request per account every 15 s while the panel shows, so a big group asks for the first 24 people
   // listed (owners first) rather than everyone.
@@ -233,17 +238,17 @@ export function GroupDetailsPanel({ address, conversation, presence }: { address
       <section className={styles.section} aria-label="The group">
         <div className={styles.pictureRow}>
           <GroupAvatar name={name} pictureUrl={summary?.picture_url} size="row" decorative />
-          {canManage ? <>
+          {may("picture") ? <>
             <input ref={pictureInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" hidden onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void changePicture(file); }} />
             <Button type="button" size="sm" variant="secondary" disabled={pictureBusy} onClick={() => pictureInput.current?.click()}>{pictureBusy ? "Saving picture…" : summary?.picture_url ? "Change picture" : "Add picture"}</Button>
             {summary?.picture_url ? <Button type="button" size="sm" variant="ghost" disabled={pictureBusy} onClick={() => { setPictureBusy(true); setPictureError(null); void actions.update({ picture_url: "" }).catch(failure => setPictureError(ApiError.from(failure))).finally(() => setPictureBusy(false)); }}>Remove picture</Button> : null}
           </> : null}
         </div>
         {pictureError ? <ErrorAlert error={pictureError} title="The picture was not changed" /> : null}
-        {canManage ? <p className={styles.note}>Select the name or description to edit it. Group pictures use a public link.</p> : null}
-        {canManage ? (
-          <div className={styles.groupHead}>
-            {/* The name only: its description takes line breaks (Shift+Enter) as usual. */}
+        {may("name") || may("description") ? <p className={styles.note}>Select the {may("name") && may("description") ? "name or description" : may("name") ? "name" : "description"} to edit it. Group pictures use a public link.</p> : null}
+        <div className={styles.groupHead}>
+          {may("name") ? (
+            /* The name only: its description takes line breaks (Shift+Enter) as usual. */
             <div className={styles.nameField} onKeyDownCapture={noLineBreaks}>
               <InlineEdit as="h3" variant="title" multiline label="Group name" value={name} className={styles.groupName}
                 validate={next => {
@@ -261,6 +266,8 @@ export function GroupDetailsPanel({ address, conversation, presence }: { address
                   }
                 }} />
             </div>
+          ) : <h3 className={styles.groupTitle}>{name}</h3>}
+          {may("description") ? (
             <InlineEdit as="p" variant="body" multiline label="Description" value={description} placeholder="Add a description: what the group is for" className={styles.groupDescription}
               validate={next => ([...next].length > 4000 ? `That is ${[...next].length} characters; a description has at most 4000.` : null)}
               onSave={async next => {
@@ -272,26 +279,21 @@ export function GroupDetailsPanel({ address, conversation, presence }: { address
                   throw failure;
                 }
               }} />
-            {/* The field says a save failed and offers Try again; a refusal also gets the service's reason. When the network
-                is down the field's own words are enough (one message, not two). */}
-            {renameError && renameError.status !== 0 ? <ErrorAlert error={renameError} title="The group was not changed" /> : null}
-          </div>
-        ) : (
-          <div className={styles.groupHead}>
-            <h3 className={styles.groupTitle}>{name}</h3>
-            {description ? <p className={styles.text}>{description}</p> : null}
-          </div>
-        )}
+          ) : description ? <p className={styles.text}>{description}</p> : null}
+          {/* The field says a save failed and offers Try again; a refusal also gets the service's reason. When the network
+              is down the field's own words are enough (one message, not two). */}
+          {renameError && renameError.status !== 0 ? <ErrorAlert error={renameError} title="The group was not changed" /> : null}
+        </div>
       </section>
 
       <section className={styles.section} aria-labelledby="details-members">
         <div className={styles.sectionHead}>
           <h3 id="details-members" className={styles.heading} tabIndex={-1}>Members <span className={styles.count}>{members.length}</span></h3>
-          {canManage && !adding ? (
+          {canInvite && !adding ? (
             <Button ref={addButton} size="sm" variant="ghost" onClick={() => setAdding(true)}><UserPlus size={16} strokeWidth={1.75} aria-hidden="true" />Add members</Button>
           ) : null}
         </div>
-        {adding && canManage ? (
+        {adding && canInvite ? (
           <AddMembers inGroup={inGroup} onAdd={ids => actions.invite(ids)} onDone={() => { setAdding(false); requestAnimationFrame(() => addButton.current?.focus()); }} />
         ) : null}
         {query.error && !members.length ? <ErrorAlert error={ApiError.from(query.error)} title="Members could not be loaded" action={<Button size="sm" variant="secondary" onClick={() => void query.refetch()}>Try again</Button>} /> : null}

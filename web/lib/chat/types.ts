@@ -155,6 +155,10 @@ export interface Message {
   read_at: string | null;
   /** The app that sent it for its sender (a User verification proof), such as `interface`. */
   via_app?: string;
+  /** The interface name supplied by the sender, when it has one. */
+  interface?: string | null;
+  /** The interface URL supplied by the sender, when it has one. */
+  interface_url?: string | null;
   attachment_details?: AttachmentDetail[];
   voice?: VoiceNote | null;
   gif?: Gif | null;
@@ -169,6 +173,8 @@ export interface Message {
   reactions?: Reaction[];
   /** The custom emoji its words name as `:name:`, with the picture each stood for when it was sent (DM 0.18). */
   custom_emojis?: MessageEmoji[];
+  /** The sticker this message is (DM 0.19); its picture is also the message's one attachment, for older clients. */
+  sticker?: MessageSticker | null;
 }
 
 /** One emoji on a message and every account that reacted with it. `image_url` marks a custom emoji (`:name:`). */
@@ -185,14 +191,69 @@ export interface MessageEmoji {
   image_url: string;
 }
 
+/** One sticker of a pack (DM 0.19): a picture sent as a message of its own, named by its id. */
+export interface Sticker {
+  id: string;
+  image_url: string;
+  /** The Unicode emoji it stands for, when it has one. */
+  emoji?: string;
+}
+
+/** The sticker a message is, as it was when sent (its pack may have changed or gone since). */
+export interface MessageSticker extends Sticker {
+  pack_id: string;
+}
+
+/** A sticker pack as you see it: DM's own (no `owner`), or one an account made. */
+export interface StickerPack {
+  id: string;
+  name: string;
+  description: string;
+  /** Listed in the store. Any pack is read and added by its id. */
+  published: boolean;
+  owner?: AccountRef;
+  /** Who drew one of DM's own packs, and under which licence. */
+  credit?: string;
+  /** You have added it to your stickers. */
+  installed: boolean;
+  /** You made it, and so may change it. */
+  editable: boolean;
+  installs: number;
+  link?: string;
+  stickers: Sticker[];
+  created_at: string;
+  updated_at: string;
+}
+
+/** One page of the store (GET /api/v1/sticker-packs). */
+export interface StickerPackPage {
+  items: StickerPack[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 /** One of your own custom emoji (GET /api/v1/emojis). */
 export interface CustomEmoji extends MessageEmoji {
   id: string;
   created_at: string;
 }
 
+export type GroupAllowed = "everyone" | "owners";
+
+/** What a group's members may do; owners always may. Absent from a service older than group permissions. */
+export interface GroupPermissions {
+  name: GroupAllowed;
+  description: GroupAllowed;
+  picture: GroupAllowed;
+  invite: GroupAllowed;
+  /** Members who may invite besides the owners while `invite` is `owners`. */
+  invite_members?: AccountRef[];
+}
+
 export interface GroupSummary {
   picture_url?: string;
+  permissions?: GroupPermissions;
   name: string;
   description: string;
   owners: AccountRef[];
@@ -226,6 +287,8 @@ export interface ConversationSummary {
   last_read_message_id?: string | null;
   /** The listed account's draft version here (what GET …/draft answers), or null when it has none; absent on an older service. */
   draft_version?: number | null;
+  /** Whether the listed account pinned this conversation. */
+  pinned?: boolean;
 }
 
 export interface Page<T> {
@@ -242,7 +305,7 @@ export interface Page<T> {
  */
 export type ConversationChange =
   | "created" | "invited" | "added" | "invitation_accepted" | "invitation_declined" | "invitation_cancelled"
-  | "left" | "removed" | "renamed" | "description_changed" | "picture_changed" | "members_changed" | "owners_changed" | "read";
+  | "left" | "removed" | "renamed" | "description_changed" | "picture_changed" | "permissions_changed" | "members_changed" | "owners_changed" | "read";
 
 export type SyncEvent =
   | { event_id: string; sequence: number; type: "message" | "message_status"; conversation_id: string; message_id: string }
@@ -335,6 +398,11 @@ export interface MessageCreate {
   voice?: DraftVoice;
   voice_transcript?: string | null;
   gif?: Gif;
+  /** A sticker goes alone (a reply may go with it): the service reads its `id`, the rest draws the waiting send. */
+  sticker?: MessageSticker;
+  /** Optional interface context supplied by the sender. Empty values are accepted. */
+  interface?: string;
+  interface_url?: string;
   reply?: { "message-id": string } | null;
   metadata?: Record<string, unknown>;
   /** A Silicon's spoken message (spec §4.3). The website never speaks as a Carbon, but the type is the service's. */
