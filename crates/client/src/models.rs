@@ -462,6 +462,10 @@ pub struct Message {
     /// The app that sent the message for its sender with a User verification proof (for
     /// example `interface`); `None` when the sender sent it itself.
     pub via_app: Option<String>,
+    /// Whether this message is pinned in its conversation.
+    pub pinned: bool,
+    /// When the conversation pinned this message.
+    pub pinned_at: Option<String>,
     /// Name, type and size of each of `content.attachments`, in the same order, when the
     /// service knows them (DM 0.17 and later; empty from earlier services).
     pub attachment_details: Vec<AttachmentDetails>,
@@ -623,6 +627,10 @@ struct MessageWire {
     pub deleted_at: Option<String>,
     #[serde(default)]
     pub via_app: Option<String>,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub pinned_at: Option<String>,
     // Read from the rendered message in `Message::deserialize`: their shapes differ from the
     // write shapes the flattened content uses (a rendered voice note has `url`).
     #[serde(skip)]
@@ -715,6 +723,12 @@ impl Serialize for Message {
         });
         if let Some(app) = &self.via_app {
             value["via_app"] = Value::String(app.clone());
+        }
+        if self.pinned {
+            value["pinned"] = Value::Bool(true);
+            if let Some(at) = &self.pinned_at {
+                value["pinned_at"] = Value::String(at.clone());
+            }
         }
         if let Some(interface) = &self.content.interface {
             value["interface"] = Value::String(interface.clone());

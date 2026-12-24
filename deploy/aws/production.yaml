@@ -596,6 +596,8 @@ Resources:
                 dm.sticker_collections, dm.message_stickers TO :"runtime_role";
             -- Named for review: the per-account inbox pins of 0063 (covered above too).
             GRANT SELECT, INSERT, UPDATE, DELETE ON dm.conversation_pins TO :"runtime_role";
+            -- Named for review: the conversation-wide message pins of 0064 (covered above too).
+            GRANT SELECT, INSERT, UPDATE, DELETE ON dm.message_pins TO :"runtime_role";
             -- Historical Hook sources remain owner-readable for retention and audit, but
             -- the API/worker role has no product path that may read or mutate them.
             REVOKE ALL PRIVILEGES ON TABLE dm.system_events FROM :"runtime_role";

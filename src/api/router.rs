@@ -157,6 +157,10 @@ fn build_api_router(state: AppState) -> Router {
             get(handlers::list_media_messages),
         )
         .route(
+            "/conversations/{conversation_id}/pinned-messages",
+            get(handlers::list_pinned_messages),
+        )
+        .route(
             "/conversations/{conversation_id}/pin",
             put(handlers::pin_conversation).delete(handlers::unpin_conversation),
         )
@@ -173,6 +177,10 @@ fn build_api_router(state: AppState) -> Router {
         .route(
             "/conversations/{conversation_id}/messages/{message_id}/reactions",
             put(super::emoji::react).delete(super::emoji::unreact),
+        )
+        .route(
+            "/conversations/{conversation_id}/messages/{message_id}/pin",
+            put(handlers::pin_message).delete(handlers::unpin_message),
         )
         .route("/emojis", get(super::emoji::list).post(super::emoji::add))
         .route("/emojis/{name}", delete(super::emoji::remove))

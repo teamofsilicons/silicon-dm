@@ -155,6 +155,10 @@ export interface Message {
   read_at: string | null;
   /** The app that sent it for its sender (a User verification proof), such as `interface`. */
   via_app?: string;
+  /** Whether the message is pinned in this conversation. */
+  pinned?: boolean;
+  /** When the conversation pinned this message. */
+  pinned_at?: string | null;
   /** The interface name supplied by the sender, when it has one. */
   interface?: string | null;
   /** The interface URL supplied by the sender, when it has one. */

@@ -80,3 +80,12 @@ only: a Silicon's `dm` and a Carbon's open browser tab can be older than the ser
 working until Silicon Apps (or a reload) brings them up to date.
 
 See the [wire format](wire-format.md) and the [OpenAPI document](../../openapi.yaml).
+
+## What DM 0.20 adds under contract 4
+
+- Conversation-wide message pins: `GET /conversations/{conversation}/pinned-messages`, `PUT` and `DELETE`
+  `/conversations/{conversation}/messages/{message}/pin`, and optional `pinned` and `pinned_at` fields on
+  messages. Participants can pin many messages in a direct conversation or group. A pin change is delivered to every
+  participant as a message edit.
+
+Older clients ignore the optional message fields and keep using the existing message list. The new routes are additive.

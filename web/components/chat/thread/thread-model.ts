@@ -132,6 +132,8 @@ export function sameMessageVersion(a: Message, b: Message): boolean {
     a.deleted_at === b.deleted_at &&
     a.delivered_at === b.delivered_at &&
     a.read_at === b.read_at &&
+    a.pinned === b.pinned &&
+    a.pinned_at === b.pinned_at &&
     a.message === b.message &&
     a.voice_transcript === b.voice_transcript &&
     a.attachments.length === b.attachments.length &&

@@ -236,6 +236,11 @@ impl PostgresStore {
         } else {
             sqlx::query("INSERT INTO message_history(message_id,deleted_at) VALUES($1,clock_timestamp()) ON CONFLICT(message_id) DO UPDATE SET deleted_at=clock_timestamp()")
                 .bind(id).execute(&mut *tx).await?;
+            // A tombstone cannot remain in the conversation's pinned list.
+            sqlx::query("DELETE FROM message_pins WHERE message_id=$1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
         }
         if let (Some(job), Some(_)) = (&speech, &content)
             && let Err(limit) =

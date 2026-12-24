@@ -50,7 +50,9 @@ app may call with a User verification proof ([below](#apps-acting-for-an-account
 | `GET`, `POST /conversations/{conversation}/messages` | History, newest first; send into the conversation | own, proof |
 | `GET /search?q=…` | Search message text, transcripts, attachment names and links, optionally narrowed by `conversation` | own, proof |
 | `GET /conversations/{conversation}/media` | Page full messages carrying files, audio or links (`kind=all|files|audio|links`) | own, proof |
+| `GET /conversations/{conversation}/pinned-messages` | Page every message pinned in a direct conversation or group, newest pin first | own, proof |
 | `GET`, `PATCH`, `DELETE /conversations/{conversation}/messages/{message}` | Read; edit (history kept); delete (tombstone; `?for=si:…` for a custodian) | own, proof |
+| `PUT`, `DELETE /conversations/{conversation}/messages/{message}/pin` | Pin or unpin a message for every participant; many messages may be pinned | own, proof |
 | `POST /conversations/{conversation}/messages/{message}/receipts` | `delivered` or `read` for one device | own, proof |
 | `POST /conversations/{conversation}/receipts` | Everything from others up to a message, read or delivered | own, proof |
 | `PUT`, `DELETE /conversations/{conversation}/messages/{message}/reactions` | React with any emoji or a custom `:name:` (several each; `replace: true` makes it your only one on the message); take your reaction off (`?emoji=`) | own, proof |
@@ -128,8 +130,8 @@ DM is configured to trust (`DM_PROOF_ISSUERS`):
 | Scope | Routes |
 | --- | --- |
 | `dm.conversations.read` | list conversations, read one conversation or a group; with `dm.messages.read`, the sync feed's conversation events (`include=conversations`) |
-| `dm.messages.read` | read messages and bundles, listen to a message, follow the sync feed |
-| `dm.messages.write` | start conversations, send, edit and delete messages |
+| `dm.messages.read` | read messages and bundles, list pinned messages, listen to a message, follow the sync feed |
+| `dm.messages.write` | start conversations, send, edit, delete, pin and unpin messages |
 | `dm.receipts.write` | delivered and read receipts, one by one or in bulk |
 | `dm.drafts.write` | read, save and discard drafts |
 

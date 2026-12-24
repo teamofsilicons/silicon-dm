@@ -16,7 +16,7 @@
  * (account-card.tsx).
  */
 import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent } from "react";
-import { CornerUpLeft, Ellipsis, Headphones, Pause, Pencil, RotateCw, SmilePlus, X } from "lucide-react";
+import { CornerUpLeft, Ellipsis, Headphones, Pause, Pencil, Pin, RotateCw, SmilePlus, X } from "lucide-react";
 import { ConfirmMorph } from "@/components/silicon-ui/confirm-morph/confirm-morph";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/silicon-ui/popover/popover";
 import { accountName, isiOf } from "@/lib/chat/address";
@@ -99,7 +99,7 @@ function metaOf(message: Message) {
   const routed = routingOf(message);
   const isi = isiOf(routed);
   const edited = !message.deleted_at && (message.history.length > 0 || !!message.updated_at);
-  return { isi, routed, edited, marked: edited || !!message.via_app || !!isi };
+  return { isi, routed, edited, marked: edited || !!message.via_app || !!isi || !!message.pinned };
 }
 
 /**
@@ -114,6 +114,7 @@ function Meta({ message, mine, state, full }: { message: Message; mine: boolean;
       {full ? <time dateTime={message.created_at} title={fullTime(message.created_at)} className={styles.time}>{clockTime(message.created_at)}</time> : null}
       {edited ? <Edited message={message} /> : null}
       {message.via_app ? <span className={styles.metaWord}>via {message.via_app}</span> : null}
+      {message.pinned ? <span className={styles.metaWord} aria-label="Pinned message">📌 Pinned</span> : null}
       {isi ? (
         <span className={styles.metaWord} title={`Routed to the ${isi} intent of ${target}`}>
           → {isi}<span className="sr-only">: routed to the {isi} intent of {target}</span>
@@ -241,6 +242,7 @@ function Toolbar({ message, mine, name, showTime, selected }: { message: Message
           // Hovering or focusing Listen starts preparing the audio, so pressing it plays at once.
           onPointerEnter={() => warmListen(actions.address, message)} onFocus={() => warmListen(actions.address, message)} />
       ) : null}
+      {actions.canPin(message) ? <IconAction size="sm" label={message.pinned ? "Unpin message" : "Pin message"} icon={<Pin aria-hidden="true" fill={message.pinned ? "currentColor" : "none"} />} onClick={() => actions.togglePin(message)} tooltipSide="top" /> : null}
       <IconAction size="sm" label="More actions" icon={<Ellipsis aria-hidden="true" />} onClick={openMenuFromButton} tooltipSide="top" aria-haspopup="menu" />
     </div>
   );

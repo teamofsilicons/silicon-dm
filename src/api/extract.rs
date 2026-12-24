@@ -122,7 +122,10 @@ pub(crate) fn route_requirement(method: &Method, path: &str) -> AuthRequirement 
         // The sync feed only references messages the account can already read, so an app
         // that may read them can follow new ones (Ting is off by default). Listening reads
         // a message too; its renders are charged to the account either way.
-        "messages" | "message" | "bundle" | "sync" | "speech" | "media" | "search" if read => {
+        "messages" | "message" | "bundle" | "sync" | "speech" | "media" | "search"
+        | "pinned_messages"
+            if read =>
+        {
             Some("dm.messages.read")
         }
         "create_conversation"
@@ -132,7 +135,9 @@ pub(crate) fn route_requirement(method: &Method, path: &str) -> AuthRequirement 
         | "reaction.add"
         | "reaction.remove"
         | "conversation.pin"
-        | "conversation.unpin" => Some("dm.messages.write"),
+        | "conversation.unpin"
+        | "message.pin"
+        | "message.unpin" => Some("dm.messages.write"),
         "receipt" | "receipts" => Some("dm.receipts.write"),
         "draft" | "put_draft" | "delete_draft" => Some("dm.drafts.write"),
         _ => None,
@@ -706,6 +711,10 @@ mod tests {
             Some("dm.messages.read")
         );
         assert_eq!(
+            scope(Method::GET, "/api/v1/conversations/x/pinned-messages"),
+            Some("dm.messages.read")
+        );
+        assert_eq!(
             scope(Method::PUT, "/api/v1/conversations/x/pin"),
             Some("dm.messages.write")
         );
@@ -718,6 +727,14 @@ mod tests {
                 Method::PUT,
                 "/api/v1/conversations/x/messages/00a/reactions"
             ),
+            Some("dm.messages.write")
+        );
+        assert_eq!(
+            scope(Method::PUT, "/api/v1/conversations/x/messages/00a/pin"),
+            Some("dm.messages.write")
+        );
+        assert_eq!(
+            scope(Method::DELETE, "/api/v1/conversations/x/messages/00a/pin"),
             Some("dm.messages.write")
         );
         for (method, path) in [

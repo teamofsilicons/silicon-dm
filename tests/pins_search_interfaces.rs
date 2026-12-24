@@ -18,6 +18,7 @@ const ADA_BOB: &str = "c:ada::c:bob";
 struct People {
     app: TestApp,
     ada: String,
+    bob: String,
 }
 
 async fn people() -> Result<People, BoxError> {
@@ -28,6 +29,7 @@ async fn people() -> Result<People, BoxError> {
     app.accounts.add_accounts(&[&ada, &bob, &cyd]).await;
     app.accounts.live_introspection().await;
     let ada_token = app.accounts.token(&ada);
+    let bob_token = app.accounts.token(&bob);
     let opened = app
         .post(
             "/api/v1/messages",
@@ -39,6 +41,7 @@ async fn people() -> Result<People, BoxError> {
     Ok(People {
         app,
         ada: ada_token,
+        bob: bob_token,
     })
 }
 
@@ -52,7 +55,7 @@ async fn send(app: &TestApp, token: &str, recipient: &str, body: Value) -> Resul
 
 #[tokio::test]
 async fn pins_search_media_and_interface_context_are_additive() -> Result<(), BoxError> {
-    let People { app, ada } = people().await?;
+    let People { app, ada, bob } = people().await?;
 
     let message = send(
         &app,
@@ -73,6 +76,44 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     .await?;
     assert_eq!(message["interface"], "Carbon desktop");
     assert_eq!(message["interface_url"], "https://desktop.example.test");
+
+    // Message pins are conversation-wide, so the same list works for direct chats and groups.
+    let message_id = message["message-id"].as_str().unwrap_or_default();
+    let message_pin_path = format!("/api/v1/conversations/{ADA_BOB}/messages/{message_id}/pin");
+    let message_pin = app
+        .call(
+            Method::PUT,
+            &message_pin_path,
+            Some(&ada),
+            None,
+            &[("idempotency-key", "message-pin-1".to_owned())],
+        )
+        .await?;
+    expect_status(&message_pin, StatusCode::OK)?;
+    assert_eq!(message_pin.1["pinned"], true);
+    assert!(message_pin.1["pinned_at"].is_string());
+    let message_pin_replay = app
+        .call(
+            Method::PUT,
+            &message_pin_path,
+            Some(&ada),
+            None,
+            &[("idempotency-key", "message-pin-1".to_owned())],
+        )
+        .await?;
+    assert_eq!(message_pin_replay.1["message-id"], message["message-id"]);
+    let pinned_messages = app
+        .get(
+            &format!("/api/v1/conversations/{ADA_BOB}/pinned-messages"),
+            &ada,
+        )
+        .await?;
+    expect_status(&pinned_messages, StatusCode::OK)?;
+    assert_eq!(pinned_messages.1["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        pinned_messages.1["items"][0]["message-id"],
+        message["message-id"]
+    );
 
     let audio = send(
         &app,
@@ -210,6 +251,73 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
         .await?;
     expect_status(&unpin, StatusCode::OK)?;
     assert_eq!(unpin.1["pinned"], false);
+
+    let message_unpin = app
+        .call(
+            Method::DELETE,
+            &message_pin_path,
+            Some(&ada),
+            None,
+            &[("idempotency-key", "message-unpin-1".to_owned())],
+        )
+        .await?;
+    expect_status(&message_unpin, StatusCode::OK)?;
+    assert_eq!(message_unpin.1["pinned"], false);
+    let no_pinned_messages = app
+        .get(
+            &format!("/api/v1/conversations/{ADA_BOB}/pinned-messages"),
+            &ada,
+        )
+        .await?;
+    assert_eq!(
+        no_pinned_messages.1["items"].as_array().map(Vec::len),
+        Some(0)
+    );
+
+    // The same endpoints resolve a group address and fan the pin to all members.
+    let group = app
+        .post(
+            "/api/v1/groups",
+            &ada,
+            json!({"name": "Pinned archive", "member_ids": ["c:bob"]}),
+        )
+        .await?;
+    expect_status(&group, StatusCode::CREATED)?;
+    let group_id = group.1["id"].as_str().unwrap_or_default().to_owned();
+    let accepted = app
+        .post(
+            &format!("/api/v1/groups/{group_id}/accept"),
+            &bob,
+            json!(null),
+        )
+        .await?;
+    expect_status(&accepted, StatusCode::OK)?;
+    let group_message = send(&app, &ada, &group_id, json!({"message": "group pin"})).await?;
+    let group_message_id = group_message["message-id"].as_str().unwrap_or_default();
+    let group_pin_path =
+        format!("/api/v1/conversations/{group_id}/messages/{group_message_id}/pin");
+    let group_pin = app
+        .call(
+            Method::PUT,
+            &group_pin_path,
+            Some(&bob),
+            None,
+            &[("idempotency-key", "group-message-pin-1".to_owned())],
+        )
+        .await?;
+    expect_status(&group_pin, StatusCode::OK)?;
+    assert_eq!(group_pin.1["pinned"], true);
+    let group_pinned = app
+        .get(
+            &format!("/api/v1/conversations/{group_id}/pinned-messages"),
+            &ada,
+        )
+        .await?;
+    expect_status(&group_pinned, StatusCode::OK)?;
+    assert_eq!(
+        group_pinned.1["items"][0]["message-id"],
+        group_message["message-id"]
+    );
 
     let invalid = app
         .post(

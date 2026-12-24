@@ -36,6 +36,10 @@ export interface ThreadActions {
   /** Takes the delete question away: any (Esc), or only `code`'s (a question answered a moment ago never takes a newer one). */
   cancelDelete: (code?: string) => void;
   confirmDelete: (message: Message) => Promise<void>;
+  /** Pinning is available to participants, never in a custodian's read-only view. */
+  canPin: (message: Message) => boolean;
+  /** Pins or unpins a message for everyone in the conversation. */
+  togglePin: (message: Message) => void;
   openDetails: (message: Message) => void;
   /** Opens the message menu at a point (right click) or under the message (keyboard, the ⋯ button). */
   openMenu: (message: Message, at: { x: number; y: number }) => void;

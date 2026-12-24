@@ -1070,6 +1070,63 @@ impl Client {
         )
         .await
     }
+    /// Lists the messages pinned in a conversation, newest pin first.
+    pub async fn pinned_messages(
+        &self,
+        conversation: impl std::fmt::Display,
+        page: &PageRequest,
+    ) -> Result<Page<Message>> {
+        let conversation = conversation.to_string();
+        validate_conversation_id(&conversation)?;
+        self.json(
+            self.request(
+                Method::GET,
+                &format!("conversations/{conversation}/pinned-messages"),
+            )?
+            .query(page),
+        )
+        .await
+    }
+    /// Pins one message for every participant in its conversation.
+    pub async fn pin_message(
+        &self,
+        conversation: impl std::fmt::Display,
+        message: impl std::fmt::Display,
+        key: &str,
+    ) -> Result<Message> {
+        self.set_message_pin(conversation, message, true, key).await
+    }
+    /// Removes one message from its conversation's pinned-message list.
+    pub async fn unpin_message(
+        &self,
+        conversation: impl std::fmt::Display,
+        message: impl std::fmt::Display,
+        key: &str,
+    ) -> Result<Message> {
+        self.set_message_pin(conversation, message, false, key)
+            .await
+    }
+    async fn set_message_pin(
+        &self,
+        conversation: impl std::fmt::Display,
+        message: impl std::fmt::Display,
+        pinned: bool,
+        key: &str,
+    ) -> Result<Message> {
+        let message = message.to_string();
+        validate_message_reference(&message)?;
+        let conversation = conversation.to_string();
+        validate_conversation_id(&conversation)?;
+        let method = if pinned { Method::PUT } else { Method::DELETE };
+        self.json(
+            self.request(
+                method,
+                &format!("conversations/{conversation}/messages/{message}/pin"),
+            )?
+            .header("Idempotency-Key", key),
+        )
+        .await
+    }
     /// Pins a conversation for the signed-in account. Pinning is independent per account.
     pub async fn pin_conversation(
         &self,

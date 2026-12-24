@@ -15,14 +15,15 @@
  * no padding or title of its own. A custodian's "Viewing as" view shows everything and changes nothing.
  */
 import { useMemo, useState } from "react";
-import { ChevronRight, ExternalLink, File, Link2, MessageSquarePlus, Music, Settings2 } from "lucide-react";
+import { ChevronRight, ExternalLink, File, Link2, MessageSquarePlus, Music, Pin, Settings2 } from "lucide-react";
 import { Button } from "@/components/silicon-ui/button/button";
 import { accountName, custodianWords, directParticipants, otherParticipants, sameAccount } from "@/lib/chat/address";
 import type { AccountRef, ConversationSummary, Presence } from "@/lib/chat/types";
 import { openDialog } from "../dialogs/store";
 import { useChat } from "../shell/chat-context";
 import { useDetails } from "../shell/details";
-import { useMedia } from "@/lib/chat/hooks";
+import { useMedia, usePinnedMessages } from "@/lib/chat/hooks";
+import { plainPreview } from "@/lib/chat/markdown";
 import type { Message } from "@/lib/chat/types";
 import { AddressSection } from "./address-section";
 import { GroupDetailsPanel } from "./group-details";
@@ -108,7 +109,29 @@ function MediaIndex({ address }: { address: string }) {
   );
 }
 
-export function DetailsPanel({ conversation, address, presence }: { conversation: ConversationSummary | undefined; address: string; presence: Map<string, Presence> }) {
+function PinnedMessagesIndex({ address, view, onJump }: { address: string; view: string | null; onJump?: (code: string) => void }) {
+  const pinned = usePinnedMessages(address, view);
+  if (pinned.isPending || pinned.error || !pinned.messages.length) return null;
+  return (
+    <section className={styles.section} aria-labelledby="conversation-pinned-messages">
+      <div className={styles.sectionHead}>
+        <h3 id="conversation-pinned-messages" className={styles.heading}>Pinned messages <span className={styles.count}>{pinned.messages.length}</span></h3>
+      </div>
+      <ul role="list" className={styles.pinnedList}>
+        {pinned.messages.map(message => {
+          const preview = plainPreview(message.message || message.voice_transcript || (message.attachments.length ? "Attachment" : "Pinned message"), 120);
+          return <li key={message["message-id"]} className={styles.pinnedItem}>
+            <Pin size={15} aria-hidden="true" />
+            <button type="button" className={styles.pinnedButton} onClick={() => onJump?.(message["message-id"])}>{preview || "Pinned message"}</button>
+          </li>;
+        })}
+      </ul>
+      {pinned.hasNextPage ? <Button size="sm" variant="ghost" onClick={() => void pinned.fetchNextPage()}>Load more</Button> : null}
+    </section>
+  );
+}
+
+export function DetailsPanel({ conversation, address, presence, onJump }: { conversation: ConversationSummary | undefined; address: string; presence: Map<string, Presence>; onJump?: (code: string) => void }) {
   const { me, view, viewed, perspective, readOnly } = useChat();
   // The group whose settings are showing: another conversation opens on its details, as always.
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
@@ -163,6 +186,7 @@ export function DetailsPanel({ conversation, address, presence }: { conversation
       )}
 
       <AddressSection address={address} view={view} group={isGroup} />
+      <PinnedMessagesIndex address={address} view={view} onJump={onJump} />
       <MediaIndex address={address} />
 
       {view || custodians.length ? (

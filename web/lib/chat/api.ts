@@ -159,6 +159,19 @@ export function listMedia(address: string, kind: "all" | "files" | "audio" | "li
   });
 }
 
+/** Lists the messages currently pinned in a conversation, newest pin first. */
+export function listPinnedMessages(address: string, options: { view?: string | null; cursor?: string | null; limit?: number; signal?: AbortSignal } = {}) {
+  return dm<Page<Message>>(`${conversationPath(address)}/pinned-messages`, {
+    query: { cursor: options.cursor ?? undefined, limit: options.limit ?? 50, for: options.view ?? undefined },
+    signal: options.signal,
+  });
+}
+
+/** Pins or unpins one message for every participant in its conversation. */
+export function setMessagePinned(address: string, code: string, pinned: boolean, idempotencyKey: string | true = true) {
+  return dm<Message>(`${messagePath(address, code)}/pin`, { method: pinned ? "PUT" : "DELETE", idempotencyKey });
+}
+
 export const getMessage = (address: string, code: string, options: { view?: string | null; signal?: AbortSignal } = {}) =>
   dm<Message>(messagePath(address, code), { query: forQuery(options.view), signal: options.signal });
 

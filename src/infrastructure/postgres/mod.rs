@@ -16,6 +16,7 @@ mod http_presence;
 mod idempotency;
 pub mod link_identities;
 mod listener;
+mod message_pins;
 mod messages;
 mod presence;
 mod public_messages;

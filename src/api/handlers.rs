@@ -315,6 +315,65 @@ pub(super) async fn list_media_messages(
         .map(Json)
 }
 
+/// Lists the messages currently pinned in one conversation, newest pin first.
+pub(super) async fn list_pinned_messages(
+    State(state): State<AppState>,
+    Authenticated(context): Authenticated,
+    ApiPath(path): ApiPath<ConversationPath>,
+    ApiQuery(query): ApiQuery<PinnedMessagesQuery>,
+) -> AppResult<Json<MessagePage>> {
+    let page = PageRequest {
+        cursor: query.cursor,
+        limit: query.limit,
+    };
+    page.validated_limit()?;
+    state
+        .store
+        .list_pinned_messages(&context.actor, path.conversation_id, &page)
+        .await
+        .map(Json)
+}
+
+/// Pins one message for every participant in its conversation.
+pub(super) async fn pin_message(
+    State(state): State<AppState>,
+    Authenticated(context): Authenticated,
+    ApiPath(path): ApiPath<MessagePath>,
+    Idempotency(key): Idempotency,
+) -> AppResult<Json<Message>> {
+    state
+        .store
+        .set_message_pin(
+            &context.actor,
+            path.conversation_id,
+            path.message_id,
+            true,
+            &key,
+        )
+        .await
+        .map(Json)
+}
+
+/// Removes one message from the conversation's pinned-message list.
+pub(super) async fn unpin_message(
+    State(state): State<AppState>,
+    Authenticated(context): Authenticated,
+    ApiPath(path): ApiPath<MessagePath>,
+    Idempotency(key): Idempotency,
+) -> AppResult<Json<Message>> {
+    state
+        .store
+        .set_message_pin(
+            &context.actor,
+            path.conversation_id,
+            path.message_id,
+            false,
+            &key,
+        )
+        .await
+        .map(Json)
+}
+
 /// Searches message text, transcripts and attachment names or links across the account's
 /// readable conversations. A conversation address narrows the search.
 pub(super) async fn search_messages(
@@ -788,6 +847,12 @@ pub(super) struct MediaQuery {
     cursor: Option<String>,
     limit: Option<u16>,
     kind: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct PinnedMessagesQuery {
+    cursor: Option<String>,
+    limit: Option<u16>,
 }
 
 #[derive(Debug, Default, Deserialize)]

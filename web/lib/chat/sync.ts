@@ -185,6 +185,9 @@ export function refetchAfterReset(queryClient: QueryClient, expired: boolean): v
 /** Puts one fetched message where it belongs in the caches. Returns whether it is fresh for its conversation. */
 export function applyMessage(queryClient: QueryClient, me: AccountRef, message: Message): IncomingInfo {
   queryClient.setQueryData<MessagePages>(chatKeys.messages(message.conversation_id), data => upsertMessage(data, message));
+  // Pins are conversation-wide and arrive as the same message update as edits and reactions.
+  // Reconcile the pinned index immediately for every participant who has it open.
+  void queryClient.invalidateQueries({ queryKey: chatKeys.pinnedMessages(message.conversation_id), exact: true });
   let found = true;
   let fresh = false;
   queryClient.setQueryData<ConversationPages>(chatKeys.conversations(), data => {

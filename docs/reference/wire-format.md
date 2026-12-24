@@ -26,7 +26,7 @@ Conversation `last_message_status` is `sent`, `delivered`, `read`, or null. Ever
 
 ## Messages and history
 
-A message contains `message-id`, `conversation_id`, `recipient_id`, `sender`, `message`, `attachments`, `voice_transcript`, `reply`, `bundle`, `history`, `created_at`, `updated_at`, `deleted_at`, `delivered_at` and `read_at`, and since DM 0.17 `attachment_details`, `voice`, `gif`, `speech`, `metadata` and `routed_to`; since DM 0.18 a message may carry `reactions` and `custom_emojis`, and since DM 0.19 `sticker` (both below). A message an app sent for its sender with a User verification proof also carries `via_app` (the app's id, such as `interface`); it is absent when the sender sent it itself.
+A message contains `message-id`, `conversation_id`, `recipient_id`, `sender`, `message`, `attachments`, `voice_transcript`, `reply`, `bundle`, `history`, `created_at`, `updated_at`, `deleted_at`, `delivered_at` and `read_at`, and since DM 0.17 `attachment_details`, `voice`, `gif`, `speech`, `metadata` and `routed_to`; since DM 0.18 a message may carry `reactions` and `custom_emojis`, since DM 0.19 `sticker`, and since DM 0.20 `pinned` and `pinned_at` (all below). A message an app sent for its sender with a User verification proof also carries `via_app` (the app's id, such as `interface`); it is absent when the sender sent it itself.
 
 `recipient_id` keeps its first meaning: in a group it is the group's id; in a direct conversation the routing address the sender gave, else the other account; in a conversation of several the routing address, else the conversation's UUID. `routed_to` is the routing address alone (`release-notes@si:sol`, current ids), or null when the sender gave none, in every kind of conversation; read it to show where a message was routed. Routing never changes, and a tombstone keeps it.
 
@@ -117,9 +117,12 @@ Messages may carry two optional context fields supplied by the interface that wr
 
 `interface` is a name up to 200 non-control characters. `interface_url` is empty or a credential-free HTTPS URL up to
 2,048 characters. When present, both are included in message history snapshots. Conversation summaries add `pinned: true` when the
-listed account pinned that conversation. Pins are independent per account and are managed with the pin routes. Search
-and media routes return the normal `Message` objects in `items` with `next_cursor`, so interfaces can reuse their
-existing message renderer.
+listed account pinned that conversation. Pins are independent per account and are managed with the pin routes. A
+conversation can also have many pinned messages. Those messages carry `pinned: true` and `pinned_at`, and
+`GET /conversations/{conversation}/pinned-messages` returns them newest pin first. `PUT` and `DELETE`
+`/conversations/{conversation}/messages/{message}/pin` change that shared list. Every participant sees the change as a
+`message.updated` delivery. Search, media and pinned-message routes return the normal `Message` objects in `items` with
+`next_cursor`, so interfaces can reuse their existing message renderer.
 
 New messages have `history: []`. Every accepted edit appends the previous content snapshot, oldest first:
 

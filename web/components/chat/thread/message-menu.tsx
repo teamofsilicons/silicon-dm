@@ -6,7 +6,7 @@
  * keys. Focus goes back to the message when it closes.
  */
 import { useEffect, useRef } from "react";
-import { Braces, Copy, CornerUpLeft, Headphones, Link2, Pause, Pencil, SmilePlus, Trash2 } from "lucide-react";
+import { Braces, Copy, CornerUpLeft, Headphones, Link2, Pause, Pencil, Pin, SmilePlus, Trash2 } from "lucide-react";
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
 import { canEditHere } from "@/lib/chat/compose";
 import type { Message } from "@/lib/chat/types";
@@ -73,6 +73,7 @@ export function MessageMenu({ state, onClose }: { state: MenuState | null; onClo
             {mine && !actions.readOnly && canEditHere(message) ? <DropdownMenuItem icon={<Pencil size={16} strokeWidth={1.75} />} shortcut={keys("message.edit")} onSelect={() => actions.edit(message)}>Edit</DropdownMenuItem> : null}
             <DropdownMenuItem icon={<Copy size={16} strokeWidth={1.75} />} shortcut={keys("message.copy")} onSelect={() => actions.copyText(message)}>Copy text</DropdownMenuItem>
             <DropdownMenuItem icon={<Link2 size={16} strokeWidth={1.75} />} shortcut={keys("message.copyLink")} onSelect={() => actions.copyLink(message)}>Copy link</DropdownMenuItem>
+            {actions.canPin(message) ? <DropdownMenuItem icon={<Pin size={16} strokeWidth={1.75} />} onSelect={() => actions.togglePin(message)}>{message.pinned ? "Unpin message" : "Pin message"}</DropdownMenuItem> : null}
             {voice.listen && canListen(message) ? (
               <DropdownMenuItem icon={playing ? <Pause size={16} strokeWidth={1.75} /> : <Headphones size={16} strokeWidth={1.75} />} shortcut={keys("message.listen")} onSelect={() => actions.listen(message)}>{playing ? "Pause" : "Listen"}</DropdownMenuItem>
             ) : null}

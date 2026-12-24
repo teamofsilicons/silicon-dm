@@ -37,6 +37,9 @@
 .banner[data-tone="offline"] { color: var(--warning); }
 .banner[data-tone="offline"] svg { flex: none; }
 .bannerShort { display: none; }
+.pinBanner { display: flex; width: 100%; flex: none; align-items: center; justify-content: center; gap: 8px; border: 0; border-bottom: 1px solid var(--border-subtle); padding: var(--space-2) var(--space-5); background: var(--surface-muted); color: var(--foreground); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.pinBanner:hover, .pinBanner:focus-visible { background: var(--accent-subtle); outline: none; }
+.pinBannerHint { color: var(--text-muted); font-size: var(--text-xs); }
 .inlineError { flex: none; padding: var(--space-3) var(--space-5) 0; }
 /* The address a link named, in "This conversation is not here". */
 .problemAddress { font-family: var(--font-mono); font-size: .9em; overflow-wrap: anywhere; }

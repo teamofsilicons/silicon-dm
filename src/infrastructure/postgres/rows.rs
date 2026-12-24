@@ -103,6 +103,12 @@ struct BundleReferenceRecord {
     role: String,
 }
 
+#[derive(Debug, FromRow)]
+struct MessagePinRecord {
+    message_id: Uuid,
+    pinned_at: OffsetDateTime,
+}
+
 /// What a message's JSON adds to the sizes [`MESSAGE_SIZE_ESTIMATE`] counts (its other
 /// fields, attachments and the like), so a batch of small messages is planned close to its
 /// real size.
@@ -319,7 +325,31 @@ impl PostgresStore {
         self.apply_latest_revisions(&ids, &mut messages).await?;
         self.apply_emoji(&ids, &mut messages).await?;
         self.apply_stickers(&ids, &mut messages).await?;
+        self.apply_message_pins(&ids, &mut messages).await?;
         Ok(messages)
+    }
+
+    async fn apply_message_pins(&self, ids: &[Uuid], messages: &mut [Message]) -> AppResult<()> {
+        let pins = sqlx::query_as::<_, MessagePinRecord>(
+            "SELECT message_id, pinned_at FROM message_pins WHERE message_id = ANY($1)",
+        )
+        .bind(ids)
+        .fetch_all(self.pool())
+        .await?;
+        let pins = pins
+            .into_iter()
+            .map(|pin| (pin.message_id, pin.pinned_at))
+            .collect::<HashMap<_, _>>();
+        for message in messages {
+            if message.deleted_at.is_some() {
+                message.pinned = false;
+                message.pinned_at = None;
+            } else if let Some(pinned_at) = pins.get(&message.id) {
+                message.pinned = true;
+                message.pinned_at = Some(*pinned_at);
+            }
+        }
+        Ok(())
     }
 
     async fn apply_latest_revisions(
@@ -337,6 +367,13 @@ impl PostgresStore {
         for message in messages {
             if let Some(revision) = revisions.remove(&message.id) {
                 let original = serde_json::to_value(&*message).map_err(AppError::internal)?;
+                // Pin state belongs to the conversation, not to editable message content. Keep
+                // it out of history snapshots so an unpin cannot look like a content edit.
+                let mut original = original;
+                if let Some(object) = original.as_object_mut() {
+                    object.remove("pinned");
+                    object.remove("pinned_at");
+                }
                 message.history = revision
                     .history
                     .0
@@ -425,6 +462,8 @@ fn map_message(
         read_at: record.read_at,
         failure_reason: record.failure_reason,
         via_app: record.via_app,
+        pinned: false,
+        pinned_at: None,
         interface: record.interface,
         interface_url: record.interface_url,
         reactions: Vec::new(),

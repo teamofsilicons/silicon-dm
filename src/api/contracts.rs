@@ -140,6 +140,17 @@ pub(super) async fn describe(State(state): State<AppState>) -> AppResult<Json<se
         "many": true,
         "idempotency": "pin and unpin require Idempotency-Key"
     });
+    contracts["features"]["message_pins"] = json!({
+        "minimum_client": "0.20.0",
+        "list": "/api/v1/conversations/{conversation}/pinned-messages",
+        "message_field": "pinned (and pinned_at when true)",
+        "pin": "PUT /api/v1/conversations/{conversation}/messages/{message}/pin",
+        "unpin": "DELETE /api/v1/conversations/{conversation}/messages/{message}/pin",
+        "many": true,
+        "visible_to": "every participant in the conversation",
+        "idempotency": "pin and unpin require Idempotency-Key",
+        "delivery": "a pin change delivers the message again as an edit"
+    });
     contracts["features"]["message_search"] = json!({
         "minimum_client": "0.19.0",
         "path": "/api/v1/search",

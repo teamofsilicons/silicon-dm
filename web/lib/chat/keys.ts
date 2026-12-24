@@ -13,6 +13,7 @@ export const chatKeys = {
   conversation: (address: string, view?: string | null) => ["dm", "conversation", address, viewKey(view)] as const,
   /** An infinite query: pages newest first, each page's items newest first (as the service returns them). */
   messages: (address: string, view?: string | null) => ["dm", "messages", address, viewKey(view)] as const,
+  pinnedMessages: (address: string, view?: string | null) => ["dm", "pinned-messages", address, viewKey(view)] as const,
   search: (query: string, view?: string | null) => ["dm", "search", query, viewKey(view)] as const,
   media: (address: string, kind: string, view?: string | null) => ["dm", "media", address, kind, viewKey(view)] as const,
   bundle: (address: string, bundle: string, view?: string | null) => ["dm", "bundle", address, bundle, viewKey(view)] as const,

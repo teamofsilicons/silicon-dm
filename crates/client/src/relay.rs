@@ -123,6 +123,11 @@ pub enum Operation {
         #[serde(default)]
         include_bundled_members: bool,
     },
+    ListPinnedMessages {
+        conversation_id: String,
+        #[serde(default)]
+        page: PageRequest,
+    },
     GetMessage {
         conversation_id: String,
         message_id: String,
@@ -139,6 +144,16 @@ pub enum Operation {
         idempotency_key: String,
     },
     DeleteMessage {
+        conversation_id: String,
+        message_id: String,
+        idempotency_key: String,
+    },
+    PinMessage {
+        conversation_id: String,
+        message_id: String,
+        idempotency_key: String,
+    },
+    UnpinMessage {
         conversation_id: String,
         message_id: String,
         idempotency_key: String,
@@ -440,6 +455,8 @@ impl Operation {
                 | Self::SendMessage { .. }
                 | Self::EditMessage { .. }
                 | Self::DeleteMessage { .. }
+                | Self::PinMessage { .. }
+                | Self::UnpinMessage { .. }
                 | Self::Receipt { .. }
                 | Self::PutDraft { .. }
                 | Self::DeleteDraft { .. }
@@ -610,6 +627,10 @@ impl Operation {
                     .messages(conversation_id, page, *include_bundled_members)
                     .await?,
             )?,
+            Self::ListPinnedMessages {
+                conversation_id,
+                page,
+            } => serde_json::to_value(client.pinned_messages(conversation_id, page).await?)?,
             Self::GetMessage {
                 conversation_id,
                 message_id,
@@ -640,6 +661,24 @@ impl Operation {
             } => serde_json::to_value(
                 client
                     .delete_message(conversation_id, message_id, idempotency_key)
+                    .await?,
+            )?,
+            Self::PinMessage {
+                conversation_id,
+                message_id,
+                idempotency_key,
+            } => serde_json::to_value(
+                client
+                    .pin_message(conversation_id, message_id, idempotency_key)
+                    .await?,
+            )?,
+            Self::UnpinMessage {
+                conversation_id,
+                message_id,
+                idempotency_key,
+            } => serde_json::to_value(
+                client
+                    .unpin_message(conversation_id, message_id, idempotency_key)
                     .await?,
             )?,
             Self::Receipt {

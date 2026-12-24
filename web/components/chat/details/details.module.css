@@ -98,6 +98,10 @@
 .addressValue { min-width: 0; color: var(--foreground); font-family: var(--font-mono); font-size: .8125rem; overflow-wrap: anywhere; }
 .copyRow { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .mediaTabs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.pinnedList { display: grid; min-width: 0; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.pinnedItem { display: flex; min-width: 0; align-items: center; gap: var(--space-2); color: var(--accent-ink); }
+.pinnedButton { min-width: 0; overflow: hidden; border: 0; padding: 4px 0; background: none; color: var(--foreground); font: inherit; font-size: var(--text-sm); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.pinnedButton:hover, .pinnedButton:focus-visible { color: var(--accent-ink); text-decoration: underline; text-underline-offset: .2em; outline: none; }
 .mediaList { display: grid; min-width: 0; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .mediaItem { display: flex; min-width: 0; align-items: center; gap: var(--space-2); color: var(--text-muted); }
 .mediaLink { min-width: 0; flex: 1; overflow: hidden; color: var(--foreground); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }

@@ -282,6 +282,16 @@ pub struct Message {
     /// example `interface`); absent when the sender sent it itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_app: Option<String>,
+    /// Whether this message is currently pinned in its conversation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
+    /// When this message was pinned, if it is pinned in its conversation.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "time::serde::rfc3339::option"
+    )]
+    pub pinned_at: Option<OffsetDateTime>,
     /// Emoji the participants reacted with, oldest first; none on a deleted message.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reactions: Vec<super::Reaction>,

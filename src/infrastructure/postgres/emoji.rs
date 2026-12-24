@@ -288,7 +288,7 @@ impl PostgresStore {
     /// Takes the directory, then the message row, in the order a send and an edit take them
     /// (AGENTS.md, Lock order), so concurrent reactions on one message queue behind each
     /// other and each delivery revision is used once.
-    async fn lock_message_in(
+    pub(crate) async fn lock_message_in(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         partition: &OrganizationId,

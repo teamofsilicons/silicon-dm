@@ -873,6 +873,10 @@ async fn relay_command(
                 page: page.page(),
                 include_bundled_members,
             },
+            Messages::Pinned { conversation, page } => Operation::ListPinnedMessages {
+                conversation_id: conversation,
+                page: page.page(),
+            },
             Messages::Show {
                 conversation,
                 message,
@@ -944,6 +948,22 @@ async fn relay_command(
                 conversation,
                 message,
             } => Operation::DeleteMessage {
+                conversation_id: conversation,
+                message_id: message,
+                idempotency_key: key,
+            },
+            Messages::Pin {
+                conversation,
+                message,
+            } => Operation::PinMessage {
+                conversation_id: conversation,
+                message_id: message,
+                idempotency_key: key,
+            },
+            Messages::Unpin {
+                conversation,
+                message,
+            } => Operation::UnpinMessage {
                 conversation_id: conversation,
                 message_id: message,
                 idempotency_key: key,

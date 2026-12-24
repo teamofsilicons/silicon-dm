@@ -16,11 +16,11 @@ import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { ButtonLink } from "@/components/foundation/button-link";
 import { Button } from "@/components/silicon-ui/button/button";
 import { accountName, conversationHref, conversationKind, conversationTitle, directParticipants, inboxHref, isGroupAddress, messageUrl, otherParticipants, sameAccount, type ConversationKind } from "@/lib/chat/address";
-import { deleteMessage, react, unreact } from "@/lib/chat/api";
+import { deleteMessage, react, setMessagePinned, unreact } from "@/lib/chat/api";
 import { reactedBy, withReaction } from "@/lib/chat/emoji";
 import { draftHint, type DraftHint } from "@/lib/chat/drafts";
 import { findMessage, replaceMessage, upsertMessage, type MessagePages } from "@/lib/chat/cache";
-import { OLDER_PAGE_LIMIT, useConversation, useEmojiOffered, useMessages } from "@/lib/chat/hooks";
+import { OLDER_PAGE_LIMIT, useConversation, useEmojiOffered, useMessages, usePinnedMessages } from "@/lib/chat/hooks";
 import { chatKeys } from "@/lib/chat/keys";
 import { discardSend, retrySend, useConversationOutbox } from "@/lib/chat/outbox-store";
 import { useParticipantsPresence } from "@/lib/chat/presence";
@@ -83,6 +83,7 @@ export function ConversationView({ address }: { address: string }) {
   const listening = useListenAnnouncement(address);
   const { conversation, error: conversationError } = useConversation(address, view);
   const thread = useMessages(address, view);
+  const pinnedMessages = usePinnedMessages(address, view, !!conversation || thread.isSuccess);
   const outbox = useConversationOutbox(address);
   const pending = readOnly ? [] : outbox;
   const composer = useRef<ComposerHandle>(null);
@@ -219,6 +220,24 @@ export function ConversationView({ address }: { address: string }) {
           throw failure;
         }
       },
+      canPin: message => !readOnly && !message.deleted_at,
+      togglePin: message => {
+        const code = message["message-id"];
+        const messagesKey = chatKeys.messages(address, view);
+        const current = findMessage(queryClient.getQueryData<MessagePages>(messagesKey), code) ?? message;
+        const pinned = !current.pinned;
+        const optimistic: Message = { ...current, pinned, pinned_at: pinned ? new Date().toISOString() : null };
+        queryClient.setQueryData<MessagePages>(messagesKey, data => replaceMessage(data, optimistic));
+        setMessagePinned(address, code, pinned)
+          .then(updated => {
+            applyMessage(queryClient, perspective, updated);
+            void queryClient.invalidateQueries({ queryKey: chatKeys.pinnedMessages(address, view), exact: true });
+          })
+          .catch(failure => {
+            queryClient.setQueryData<MessagePages>(messagesKey, data => replaceMessage(data, current));
+            notify.error(plainFailure(failure), pinned ? "The message was not pinned" : "The message was not unpinned");
+          });
+      },
       openDetails: message => setDetailsFor(message),
       openMenu: (message, at) => setMenu({ message, ...at }),
       jumpTo: code => {
@@ -306,6 +325,7 @@ export function ConversationView({ address }: { address: string }) {
   const empty = thread.isSuccess && !thread.messages.length && !pending.length;
   const unloaded = !!failure && !thread.messages.length;
 
+  const latestPinned = pinnedMessages.messages[0] ?? null;
   return (
     <ThreadActionsProvider value={actions}>
       <ThreadPeopleProvider value={people}>
@@ -313,6 +333,13 @@ export function ConversationView({ address }: { address: string }) {
           <ThreadHeader address={address} view={view} title={title} kind={kind} conversation={conversation} others={others} presence={presence} busy={busy} offline={!online && !readOnly}
             onCopy={(text, what) => void copy(text, what)}
             onMarkRead={!readOnly && conversation ? () => void markAllRead([conversation]) : null} />
+          {latestPinned ? (
+            <button type="button" className={styles.pinBanner} onClick={() => list.current?.jumpTo(latestPinned["message-id"])}>
+              <span aria-hidden="true">📌</span>
+              <span>{pinnedMessages.messages.length === 1 ? "1 pinned message" : `${pinnedMessages.messages.length} pinned messages`}</span>
+              <span className={styles.pinBannerHint}>Show latest</span>
+            </button>
+          ) : null}
           {conversation?.superseded_by ? (
             <p className={styles.banner} role="note">
               This history continues in <Link href={conversationHref(conversation.superseded_by, { view })}>the current conversation</Link>.
@@ -362,7 +389,7 @@ export function ConversationView({ address }: { address: string }) {
         <ReactionPicker target={reacting} onClose={() => setReacting(null)} />
         <MessageDetailsDialog message={detailsFor} address={address} view={view} where={where} onClose={() => setDetailsFor(null)} />
         <DetailsPortal title={isGroupAddress(address) ? "Group details" : "Details"}>
-          <DetailsPanel conversation={conversation} address={address} presence={presence} />
+          <DetailsPanel conversation={conversation} address={address} presence={presence} onJump={code => list.current?.jumpTo(code)} />
         </DetailsPortal>
       </ThreadPeopleProvider>
     </ThreadActionsProvider>

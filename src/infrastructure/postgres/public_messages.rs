@@ -533,6 +533,8 @@ fn public_message(value: &mut Value, facts: &Facts) -> AppResult<()> {
         "gif":content["gif"], "speech":content["speech"], "sticker":content["sticker"], "metadata":content["metadata"],
         "interface":content["interface"], "interface_url":content["interface_url"],
         "reply":if value["deleted_at"].is_null() {reply} else {Value::Null}, "bundle":value["bundle"], "history":history, "created_at":value["created_at"],
+        "pinned":value.get("pinned").cloned().unwrap_or(Value::Bool(false)),
+        "pinned_at":value.get("pinned_at").cloned().unwrap_or(Value::Null),
         "updated_at":value["updated_at"],
         "deleted_at":value["deleted_at"], "delivered_at":value["delivered_at"], "read_at":value["read_at"]
     });

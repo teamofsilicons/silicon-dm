@@ -756,6 +756,20 @@ pub enum Messages {
         #[arg(long)]
         include_bundled_members: bool,
     },
+    /// Messages pinned in a conversation, newest pin first.
+    #[command(
+        after_help = "Every participant sees the same pinned-message list. Pass next_cursor back with --cursor for older pins.
+EXAMPLES
+  dm messages pinned c:ada
+  dm messages pinned g:product-design --limit 20
+NEXT: dm messages pin c:ada 00a; dm messages unpin c:ada 00a"
+    )]
+    Pinned {
+        #[arg(help = CONVERSATION)]
+        conversation: String,
+        #[command(flatten)]
+        page: Pagination,
+    },
     /// One message with its edit history and deletion state.
     #[command(
         after_help = "EXAMPLES\n  dm messages show c:ada 00a\n  dm messages show g:product-design 01c --json\nNEXT: dm messages send c:ada --reply-to 00a --text '…'; dm messages listen c:ada 00a"
@@ -804,6 +818,34 @@ pub enum Messages {
         after_help = "The tombstone keeps the message's place and code; its content goes for everyone. A custodian deletes its Silicon's messages with the same command.\nEXAMPLES\n  dm messages delete c:ada 00a\n  dm messages delete c:ada::si:scout 012     as si:scout's custodian\nNEXT: dm messages list c:ada"
     )]
     Delete {
+        #[arg(help = CONVERSATION)]
+        conversation: String,
+        #[arg(help = MESSAGE)]
+        message: String,
+    },
+    /// Pin a message for every participant in its conversation.
+    #[command(
+        after_help = "Pinning is conversation-wide, so every participant sees it. A conversation may have many pinned messages. Repeat the command with the same --idempotency-key only when retrying the same request.
+EXAMPLES
+  dm messages pin c:ada 00a
+  dm messages pin g:product-design 01f
+NEXT: dm messages pinned c:ada; dm messages unpin c:ada 00a"
+    )]
+    Pin {
+        #[arg(help = CONVERSATION)]
+        conversation: String,
+        #[arg(help = MESSAGE)]
+        message: String,
+    },
+    /// Remove a message from the conversation's pinned-message list.
+    #[command(
+        after_help = "Taking a message out changes nothing when it is already unpinned.
+EXAMPLES
+  dm messages unpin c:ada 00a
+  dm messages unpin g:product-design 01f
+NEXT: dm messages pinned c:ada"
+    )]
+    Unpin {
         #[arg(help = CONVERSATION)]
         conversation: String,
         #[arg(help = MESSAGE)]

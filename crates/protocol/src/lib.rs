@@ -78,8 +78,11 @@ pub fn http_type(method: &str, path: &str) -> &'static str {
         ("POST", ["conversations", _, "messages"]) => "message.create",
         (_, ["conversations", _, "messages"]) => "messages",
         (_, ["conversations", _, "media"]) => "media",
+        (_, ["conversations", _, "pinned-messages"]) => "pinned_messages",
         ("PUT", ["conversations", _, "pin"]) => "conversation.pin",
         ("DELETE", ["conversations", _, "pin"]) => "conversation.unpin",
+        ("PUT", ["conversations", _, "messages", _, "pin"]) => "message.pin",
+        ("DELETE", ["conversations", _, "messages", _, "pin"]) => "message.unpin",
         ("PATCH", ["conversations", _, "messages", _]) => "message.updated",
         ("DELETE", ["conversations", _, "messages", _]) => "message.deleted",
         (_, ["conversations", _, "messages", _]) => "message",
@@ -129,6 +132,7 @@ pub fn http_response_type(method: &str, path: &str) -> &'static str {
         "voice.set" => "voice",
         "reaction.add" | "reaction.remove" => "message",
         "conversation.pin" | "conversation.unpin" => "conversation",
+        "message.pin" | "message.unpin" => "message",
         "emoji.add" => "emoji",
         "sticker_pack.install"
         | "sticker_pack.create"
@@ -406,6 +410,24 @@ mod creation_tests {
                 "/api/v1/conversations/c:a::si:b/pin",
                 "conversation.unpin",
                 "conversation",
+            ),
+            (
+                "GET",
+                "/api/v1/conversations/c:a::si:b/pinned-messages",
+                "pinned_messages",
+                "pinned_messages",
+            ),
+            (
+                "PUT",
+                "/api/v1/conversations/c:a::si:b/messages/00a/pin",
+                "message.pin",
+                "message",
+            ),
+            (
+                "DELETE",
+                "/api/v1/conversations/c:a::si:b/messages/00a/pin",
+                "message.unpin",
+                "message",
             ),
         ] {
             assert_eq!(super::http_type(method, path), request, "{method} {path}");

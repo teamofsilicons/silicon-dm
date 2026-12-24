@@ -15,7 +15,7 @@ import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from "@t
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { labeledChat, labeledGroup, labeledMessage, useBook } from "./contacts";
 import { ApiError } from "@/lib/errors";
-import { getConversation, getGroup, getMe, getContracts, listConversations, listCustomEmoji, listInvitations, listMessages, listChatInvitations, listStickerPacks, listMedia, searchMessages } from "./api";
+import { getConversation, getGroup, getMe, getContracts, listConversations, listCustomEmoji, listInvitations, listMessages, listChatInvitations, listStickerPacks, listMedia, listPinnedMessages, searchMessages } from "./api";
 import { mergeListHead, mergeNewestMessages, messagesOldestFirst, summariesOf, type ConversationPages, type MessagePages } from "./cache";
 import { useConversationEvents } from "./features";
 import { chatKeys } from "./keys";
@@ -157,6 +157,22 @@ export function useMedia(address: string, kind: "all" | "files" | "audio" | "lin
     getNextPageParam: last => last.next_cursor ?? undefined,
     enabled,
     staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    meta: { toast: false },
+  });
+  const messages = useMemo(() => result.data?.pages.flatMap(page => page.items) ?? [], [result.data]);
+  return { ...result, messages };
+}
+
+/** Pinned messages for the conversation, including a custodian's read-only view. */
+export function usePinnedMessages(address: string, view: string | null, enabled = true) {
+  const result = useInfiniteQuery({
+    queryKey: chatKeys.pinnedMessages(address, view),
+    queryFn: ({ pageParam, signal }) => listPinnedMessages(address, { view, cursor: pageParam, limit: 50, signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.next_cursor ?? undefined,
+    enabled,
+    staleTime: 15_000,
     refetchOnWindowFocus: false,
     meta: { toast: false },
   });

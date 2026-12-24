@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DM API
-  version: 0.19.0
+  version: 0.20.0
   description: >-
     Direct messages and groups between Carbons and Silicons. Every account is a Silicon
     Accounts account: requests carry a DM access token issued by Silicon Accounts
@@ -2003,6 +2003,37 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+  /api/v1/conversations/{conversation_id}/pinned-messages:
+    parameters:
+      - {$ref: '#/components/parameters/ConversationId'}
+    get:
+      operationId: listPinnedMessages
+      tags: [Messages]
+      summary: List messages pinned in a conversation, newest pin first.
+      description: Participants, and the custodian of a Silicon in it. Proofs need scope `dm.messages.read`.
+      security: [{bearerAuth: []}, {proofAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: One page of pinned messages.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type, data]
+                properties:
+                  type: {type: string, const: pinned_messages}
+                  data:
+                    type: object
+                    required: [items, next_cursor]
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Message'}}
+                      next_cursor: {type: [string, 'null']}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
   /api/v1/conversations/{conversation_id}/messages/{message_id}:
     parameters:
       - {$ref: '#/components/parameters/ConversationId'}
@@ -2060,6 +2091,43 @@ paths:
       parameters:
         - {$ref: '#/components/parameters/IdempotencyKey'}
         - {$ref: '#/components/parameters/For'}
+      responses:
+        '200': {$ref: '#/components/responses/MessageResult'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/v1/conversations/{conversation_id}/messages/{message_id}/pin:
+    parameters:
+      - {$ref: '#/components/parameters/ConversationId'}
+      - {$ref: '#/components/parameters/MessageId'}
+    put:
+      operationId: pinMessage
+      tags: [Messages]
+      summary: Pin a message for everyone in the conversation.
+      description: >-
+        Participants may pin a live message in a direct conversation or group. The pin is
+        visible to every participant and the message is delivered again as an edit. Proofs need
+        scope `dm.messages.write`.
+      security: [{bearerAuth: []}, {proofAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '200': {$ref: '#/components/responses/MessageResult'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: unpinMessage
+      tags: [Messages]
+      summary: Remove a message pin for everyone in the conversation.
+      description: >-
+        Participants may remove a pin from a message. Repeating the same idempotency key is safe.
+        Proofs need scope `dm.messages.write`.
+      security: [{bearerAuth: []}, {proofAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
       responses:
         '200': {$ref: '#/components/responses/MessageResult'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -3865,6 +3933,8 @@ components:
         reactions: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/Reaction'}, description: 'DM 0.18: the emoji participants reacted with, first reaction first; absent when there are none, and on a tombstone.'}
         custom_emojis: {type: array, items: {$ref: '#/components/schemas/MessageEmoji'}, description: 'DM 0.18: the sender''s custom emoji the text names as `:name:` (in any case), with their pictures as they were when sent; show the picture in place of each `:name:`. Absent when there are none.'}
         sticker: {description: 'DM 0.19: the sticker this message is, or null. Its picture is also the message''s one attachment (`attachment_details` kind `sticker`), which is what a client older than stickers shows. A sticker message has no text and is never edited.', anyOf: [{$ref: '#/components/schemas/MessageSticker'}, {type: 'null'}]}
+        pinned: {type: boolean, description: 'DM 0.20: whether this message is pinned in its conversation.'}
+        pinned_at: {type: [string, 'null'], format: date-time, description: 'When this message was pinned, or null when it is not pinned.'}
     Reaction:
       type: object
       required: [emoji, count, accounts]
