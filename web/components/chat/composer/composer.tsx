@@ -599,6 +599,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const shownPending = !question && pending;
   const shownNotice = !question && !pending ? notice : null;
   const offlineDraft = draft.save === "offline";
+  const draftConflict = draft.save === "conflict";
   return (
     <div className={styles.composer} data-composer="">
       {editing ? (
@@ -802,7 +803,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       {/* What the composer says, through a live region that is always on the page: each saying is a new element in it,
           so screen readers read it (a region that appears already holding its words is not read), the same words twice
           included. Cancel stays outside it. */}
-      <div className={styles.noteRow} data-kind={shownPending ? "pending" : shownNotice || offlineDraft ? "notice" : "none"}>
+      <div className={styles.noteRow} data-kind={shownPending ? "pending" : shownNotice || offlineDraft || draftConflict ? "notice" : "none"}>
         <div className={styles.noteWords} role="status" aria-live="polite">
           {shownPending ? (
             <p className={styles.note} data-tone="pending">{waitingWords(items, online)}</p>
@@ -810,10 +811,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             <p key={shownNotice.id} className={styles.note}>{shownNotice.words}</p>
           ) : null}
           {offlineDraft ? <p className={styles.note}>Offline: your draft is kept in this browser and saves when you are back.</p> : null}
+          {draftConflict ? <p className={styles.note}>Your draft changed on another device. This browser could not keep both versions, so neither was replaced. Copy your text, then check browser storage and try again.</p> : null}
         </div>
         {/* Esc does the same; a phone has no Esc, so the wish can be taken back by touch too. */}
         {shownPending ? <button type="button" className={styles.noteAction} data-sq="surface" aria-label="Cancel sending" aria-keyshortcuts="Escape" title="Cancel sending (Esc)" onClick={cancelWaiting}>Cancel</button> : null}
       </div>
+      {!editing && (draft.canRestore || draft.canRedo) ? <div className={styles.noteRow} data-kind="notice">
+        {draft.canRestore ? <button type="button" className={styles.noteAction} data-sq="surface" onClick={() => { draft.restore(); focus(); }}>Restore earlier draft</button> : null}
+        {draft.canRedo ? <button type="button" className={styles.noteAction} data-sq="surface" onClick={() => { draft.redo(); focus(); }}>Restore newer draft</button> : null}
+      </div> : null}
       <p className="sr-only" role="status" aria-live="polite">{announcement ? <span key={announcement.id}>{announcement.words}</span> : null}</p>
       {/* During an edit the layer says why nothing can be dropped (attachments go with a new message) before the drop. */}
       <DropOverlay blocked={editing ? ATTACH_AFTER_EDIT : null} filesOff={uploadsOff} maxBytes={maxBytes} capped={capped} onDrop={snapshot => void takeDrop(snapshot)} />

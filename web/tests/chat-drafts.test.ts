@@ -20,6 +20,11 @@ test("a clean local draft adopts newer text written on another device", () => {
   assert.deepEqual(result.draft, { text: "new on the laptop", replyTo: null, version: 4, dirty: false, updatedAt: 5000 });
 });
 
+test("a stale server response cannot replace a newer draft already saved in this tab", () => {
+  const latest = local({ text: "latest", version: 9 });
+  assert.deepEqual(mergeDraft(latest, server({ text: "old", version: 8 }), 6000), { draft: latest, action: "none" });
+});
+
 test("a draft the service no longer has was sent or discarded elsewhere: a saved one clears, an unsaved one is pushed", () => {
   assert.deepEqual(mergeDraft(local({ version: 4 }), null, 2000), { draft: null, action: "clear" });
   const unsaved = mergeDraft(local({ text: "still typing", dirty: true, version: 4 }), null, 2000);
@@ -53,6 +58,7 @@ test("edits mark the draft unsaved; a save that raced newer typing leaves it uns
   assert.equal(savedDraft(more, { text: "hello", replyTo: null }, 1).dirty, false);
   assert.equal(savedDraft(more, { text: "h", replyTo: null }, 1).dirty, true, "the save carried older text");
   assert.equal(savedDraft(more, { text: "h", replyTo: null }, 1).version, 1);
+  assert.equal(savedDraft({ ...more, version: 5 }, { text: "h", replyTo: null }, 3).version, 5, "a late save answer cannot regress the token");
   assert.equal(hasContent({ text: "   ", replyTo: null }), false);
   assert.equal(hasContent({ text: "", replyTo: "00a" }), true, "a reply on its own is worth keeping");
 });
