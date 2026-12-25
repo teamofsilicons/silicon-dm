@@ -1,5 +1,7 @@
 # Silicon DM website
 
+Last updated: 2026-12-26
+
 The chat app Carbons use: conversations at `/c`, a conversation at `/c/<address>`, the settings at `/settings`.
 Next.js 16, React 19 and Silicon UI. `components/chat/README.md` is the map of the chat (routes, frame, data, keyboard,
 each area, testing); `DESIGN.md` is the look.
