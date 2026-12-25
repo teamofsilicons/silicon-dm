@@ -71,8 +71,10 @@ export async function serviceFetch(path: string, init: RequestInit & { method: s
   await ensureFreshSession();
   if (service) {
     const headers = { ...init.headers };
-    if (init.method === "GET") delete headers["x-dm-contract-version"];
-    const response = await fetch(`${service}${path}`, { ...init, headers, credentials: "include", cache: "no-store" });
+    const read = init.method === "GET";
+    if (read) delete headers["x-dm-contract-version"];
+    // Chrome forgets a change's preflight under "no-store" and asks again every time; no change is ever cached anyway.
+    const response = await fetch(`${service}${path}`, { ...init, headers, credentials: "include", cache: read ? "no-store" : "default" });
     if (response.status !== 401) return response;
   }
   return fetch(`/api${path}`, { ...init, credentials: "same-origin", cache: "no-store" });
