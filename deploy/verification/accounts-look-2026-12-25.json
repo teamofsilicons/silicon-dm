@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-25",
+  "scope": "website only",
+  "source_revision": "06abaffe44bd623a41307f603e69697a60faa3a4",
+  "version": "0.20.0",
+  "pull_request": "https://github.com/teamofsilicons/silicon-dm/pull/30",
+  "image_build": "https://github.com/teamofsilicons/silicon-dm/actions/runs/51710516750",
+  "website_image": "sha256:b71b8b2027921a9c829f11a9047ef8458bcbba1e69d1e2c3885a9c1c563fd32f",
+  "previous_website_image": "sha256:685e9b37919f4206722a98066eee45ae75db7ddbc28eeb1a5cb118424d1369b6",
+  "previous_website_container": "dm-accounts-web-before-1798166324",
+  "stage": "/opt/silicon-accounts-apps/dm/accounts-look-06abaff",
+  "checks": {
+    "website": 200,
+    "sign_in_page": 200,
+    "chat_signed_out": "307 to sign-in",
+    "landing_first_paint_ms": { "before": 5404, "after": 3140 },
+    "landing_loaded_ms": { "before": 8774, "after": 4700 },
+    "landing_transferred_kb": { "before": 434, "after": 318 },
+    "landing_measured_from": "a fresh Chrome about 230 ms from the server, middle of five loads, minutes apart",
+    "signed_in_read_only": "conversation list, one conversation with its details panel, Contacts and Settings: no console errors, no failed requests"
+  },
+  "pr_merged": false
+}
