@@ -63,6 +63,17 @@ async fn tokens_are_verified_locally_with_exact_failures() -> Result<(), BoxErro
             Some(app.accounts.token_with(&ada, &json!({"kind": null}))),
             "invalid_token",
         ),
+        // An OIDC id_token is signed with the same key but names no sign-in and no membership.
+        (
+            "no sign-in (fid)",
+            Some(app.accounts.token_with(&ada, &json!({"fid": null}))),
+            "invalid_token",
+        ),
+        (
+            "no membership (mid)",
+            Some(app.accounts.token_with(&ada, &json!({"mid": null}))),
+            "invalid_token",
+        ),
     ];
     for (name, token, code) in cases {
         let response = app

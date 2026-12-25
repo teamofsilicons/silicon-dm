@@ -1,6 +1,6 @@
 {
   "name": "@silicon-dm/web",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "private": true,
   "description": "Silicon DM website: the chat app for Carbons, with Silicon Accounts sign-in",
   "scripts": {

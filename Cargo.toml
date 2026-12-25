@@ -4,7 +4,7 @@ resolver = "3"
 
 [package]
 name = "silicon-dm"
-version = "0.20.0"
+version = "0.20.1"
 edition = "2024"
 rust-version = "1.98"
 license = "LicenseRef-Proprietary"
@@ -29,8 +29,8 @@ path = "src/bin/dm_migrate.rs"
 
 [dependencies]
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-silicon-dm-protocol = { path = "crates/protocol", version = "0.20.0", features = ["http"] }
-silicon-accounts-client = "0.4.0"
+silicon-dm-protocol = { path = "crates/protocol", version = "0.20.1", features = ["http"] }
+silicon-accounts-client = "0.9.1"
 aes-gcm = "0.10.3"
 anyhow = "1.0.100"
 async-trait = "0.1.89"
@@ -65,11 +65,11 @@ url = { version = "2.5.7", features = ["serde"] }
 uuid = { version = "1.26.0", features = ["serde", "v4", "v7"] }
 
 [dev-dependencies]
-ed25519-dalek = { version = "2.2.0", features = ["pkcs8"] }
-jsonwebtoken = { version = "11.1.0", default-features = false, features = ["rust_crypto"] }
+ed25519-dalek = { version = "3.0.0", features = ["pkcs8"] }
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
 tempfile = "3.27"
 tower = { version = "0.5.2", features = ["util"] }
-silicon-dm-client = { path = "crates/client", version = "0.20.0", features = ["runtime"] }
+silicon-dm-client = { path = "crates/client", version = "0.20.1", features = ["runtime"] }
 testcontainers = "0.27.3"
 testcontainers-modules = { version = "0.15.0", features = ["postgres"] }
 wiremock = "0.6.5"
