@@ -409,8 +409,8 @@ test("the empty field's words fit the field: a long name is cut at a word with a
   });
   const whole = `Message Composer check ${stamp}`;
   await expect.poll(async () => (await drawn()).text).toBe(whole);
-  // At 360 px "Composer" fits whole, so the cut is at the word's end; at 320 even it does not, so at a character.
-  for (const [width, cut] of [[320, /…$/], [360, /^Message Composer( check)?…$/]] as const) {
+  // At 412 px "Composer" fits whole, so the cut is at the word's end; at 320 even it does not, so at a character.
+  for (const [width, cut] of [[320, /…$/], [412, /^Message Composer( check)?…$/]] as const) {
     await page.setViewportSize({ width, height: 700 });
     // The words follow the field's new width a frame after it changes: asked until they have.
     await expect.poll(async () => {

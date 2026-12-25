@@ -316,6 +316,9 @@
 
 @media (max-width: 767px) {
   .composer { padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); }
+  /* The buttons sit closer, so a 320 px phone's field still shows its words. */
+  .row { gap: var(--space-1); }
+  .actions { gap: 0; }
   .field, .fieldMirror { font-size: 16px; }
   /* Phones: one quiet list, each item a slim row. */
   .tray { max-height: 156px; grid-template-columns: minmax(0, 1fr); gap: 6px; }
