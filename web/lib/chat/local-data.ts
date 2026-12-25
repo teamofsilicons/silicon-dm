@@ -9,7 +9,7 @@
  */
 import { freezeStorage, keysStartingWith, removeKeys } from "./storage";
 
-const PER_ACCOUNT = ["dm:outbox:v1:", "dm:draft:v1:", "dm:tray:v1:", "dm:screen:v1:"];
+const PER_ACCOUNT = ["dm:outbox:v1:", "dm:draft:v1:", "dm:draft-backup:v1:", "dm:draft-redo:v1:", "dm:tray:v1:", "dm:screen:v1:"];
 const SHARED = ["dm:photo-shapes:v1"];
 const SESSION = ["dm:sync-cursor:v1:"];
 

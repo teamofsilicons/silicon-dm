@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeDraft, clearDraft, draftOf } from "../lib/chat/draft-store";
+import { changeDraft, clearDraft, draftOf, lookForDraft, redoDraft, restoreDraft } from "../lib/chat/draft-store";
 import { adoptStored, type LocalDraft } from "../lib/chat/drafts";
 
 /* A browser tab, as far as the store needs one: localStorage and the storage event other tabs' writes raise. */
@@ -73,12 +73,195 @@ test("what another tab wrote: taken when nothing is unsaved here; unsaved words 
   assert.equal(adoptStored(unsaved, draft({ version: 1 })), unsaved);
 });
 
+test("a newer edit in another tab wins over this tab's older unsaved draft", () => {
+  const older = draft({ text: "old draft", dirty: true, updatedAt: 1000 });
+  const newer = draft({ text: "the newer long draft", dirty: true, updatedAt: 2000 });
+  assert.deepEqual(adoptStored(older, newer), newer);
+  assert.deepEqual(adoptStored(newer, older), newer, "a delayed storage event cannot put older text back");
+});
+
+test("a large replacement can be restored without losing the replacement", () => {
+  const account = "u-recovery", address = "g:recovery";
+  const long = "A long draft with the details that need to be kept.";
+  changeDraft(account, address, { text: long });
+  changeDraft(account, address, { text: "A short draft" });
+  assert.equal(draftOf(account, address)?.text, "A short draft");
+  restoreDraft(account, address);
+  assert.equal(draftOf(account, address)?.text, long);
+  redoDraft(account, address);
+  assert.equal(draftOf(account, address)?.text, "A short draft");
+  clearDraft(account, address, false);
+  assert.equal(stored.has(`dm:draft-backup:v1:${account}:${address}`), false, "sending or discarding removes local backups");
+});
+
+test("a one-character removal can be restored", () => {
+  const account = "u-small", address = "g:small";
+  changeDraft(account, address, { text: "abcd" });
+  changeDraft(account, address, { text: "abc" });
+  restoreDraft(account, address);
+  assert.equal(draftOf(account, address)?.text, "abcd");
+  clearDraft(account, address, false);
+});
+
+test("a continuous run of deletions retains the draft from before the run", () => {
+  const account = "u-burst", address = "g:burst";
+  const original = "abcdefghijklmnopqrstuvwxyz";
+  changeDraft(account, address, { text: original });
+  for (let length = original.length - 1; length >= 1; length--) changeDraft(account, address, { text: original.slice(0, length) });
+  restoreDraft(account, address);
+  assert.equal(draftOf(account, address)?.text, original);
+  clearDraft(account, address, false);
+});
+
+test("earlier and newer recovery points can be traversed", () => {
+  const account = "u-history", address = "g:history";
+  changeDraft(account, address, { text: "abcd" });
+  changeDraft(account, address, { text: "abc" });
+  changeDraft(account, address, { text: "abcxyz" });
+  changeDraft(account, address, { text: "abcxy" });
+  restoreDraft(account, address);
+  assert.equal(draftOf(account, address)?.text, "abcxyz");
+  restoreDraft(account, address);
+  assert.equal(draftOf(account, address)?.text, "abcd");
+  redoDraft(account, address);
+  assert.equal(draftOf(account, address)?.text, "abcxyz");
+  redoDraft(account, address);
+  assert.equal(draftOf(account, address)?.text, "abcxy");
+  clearDraft(account, address, false);
+});
+
+test("an older dirty tab saves the newer shared edit when its timer fires", async () => {
+  const service = stubService();
+  try {
+    const account = "u-race", address = "g:race";
+    changeDraft(account, address, { text: "stale old draft" });
+    const older = JSON.parse(stored.get(keyOf(account, address))!) as LocalDraft;
+    otherTabWrites(keyOf(account, address), { ...older, text: "the newer long draft", updatedAt: older.updatedAt + 1 });
+    await new Promise(resolve => setTimeout(resolve, 1700));
+    assert.equal(service.drafts.get(address)?.text, "the newer long draft");
+    clearDraft(account, address, false);
+  } finally {
+    service.restore();
+  }
+});
+
+test("an old save answering late cannot replace text typed in another tab", async () => {
+  const service = stubService(300);
+  try {
+    const account = "u-inflight", address = "g:inflight";
+    changeDraft(account, address, { text: "old words" });
+    await new Promise(resolve => setTimeout(resolve, 1600));
+    const old = JSON.parse(stored.get(keyOf(account, address))!) as LocalDraft;
+    otherTabWrites(keyOf(account, address), { ...old, text: "newer complete draft", updatedAt: old.updatedAt + 1, dirty: true });
+    await new Promise(resolve => setTimeout(resolve, 2300));
+    assert.equal(draftOf(account, address)?.text, "newer complete draft");
+    assert.equal(service.drafts.get(address)?.text, "newer complete draft");
+    clearDraft(account, address, false);
+  } finally {
+    service.restore();
+  }
+});
+
+test("a failed save cannot write over a newer draft whose storage event is still queued", async () => {
+  const original = globalThis.fetch;
+  let fail!: (reason: Error) => void;
+  globalThis.fetch = (() => new Promise<Response>((_resolve, reject) => { fail = reject; })) as typeof fetch;
+  const account = "u-failed-save", address = "g:failed-save";
+  try {
+    changeDraft(account, address, { text: "old words" });
+    await new Promise(resolve => setTimeout(resolve, 1600));
+    const old = JSON.parse(stored.get(keyOf(account, address))!) as LocalDraft;
+    stored.set(keyOf(account, address), JSON.stringify({ ...old, text: "newer words", updatedAt: old.updatedAt + 1, dirty: true }));
+    fail(new Error("network"));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(draftOf(account, address)?.text, "newer words");
+    assert.equal((JSON.parse(stored.get(keyOf(account, address))!) as LocalDraft).text, "newer words");
+    clearDraft(account, address, false);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("a conflicting draft from another device is recoverable after the local edit is saved", async () => {
+  const original = globalThis.fetch;
+  const remote = "Words written on the other device";
+  let puts = 0;
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      if (++puts === 1) return json(409, { type: "error", data: { error: { code: "draft_conflict", message: "changed" } } });
+      return json(200, { type: "draft", data: { version: 3 } });
+    }
+    return json(200, { type: "draft", data: { version: 2, message_content: remote, updated_at: "2026-10-18T00:00:00Z" } });
+  }) as typeof fetch;
+  const account = "u-conflict", address = "g:conflict";
+  try {
+    changeDraft(account, address, { text: "my local words" });
+    await new Promise(resolve => setTimeout(resolve, 1700));
+    assert.equal(puts, 2);
+    assert.equal(draftOf(account, address)?.text, "my local words");
+    restoreDraft(account, address);
+    assert.equal(draftOf(account, address)?.text, remote);
+    clearDraft(account, address, false);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("a conflict never overwrites the other device when browser storage cannot keep its draft", async () => {
+  const originalFetch = globalThis.fetch, originalSet = tab.localStorage.setItem;
+  let puts = 0;
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      puts++;
+      return json(409, { type: "error", data: { error: { code: "draft_conflict", message: "changed" } } });
+    }
+    return json(200, { type: "draft", data: { version: 2, message_content: "other device", updated_at: "2026-10-18T00:00:00Z" } });
+  }) as typeof fetch;
+  tab.localStorage.setItem = (key, value) => {
+    if (key.startsWith("dm:draft-backup:v1:")) throw new Error("quota");
+    originalSet(key, value);
+  };
+  const account = "u-quota", address = "g:quota";
+  try {
+    changeDraft(account, address, { text: "my local words" });
+    await new Promise(resolve => setTimeout(resolve, 1700));
+    assert.equal(puts, 1, "no retry overwrote the other draft");
+    assert.equal(draftOf(account, address)?.text, "my local words");
+    clearDraft(account, address, false);
+  } finally {
+    tab.localStorage.setItem = originalSet;
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("a draft read started before sending cannot restore the sent draft", async () => {
+  const original = globalThis.fetch;
+  let answer!: (response: Response) => void;
+  let requestStarted!: () => void;
+  const started = new Promise<void>(resolve => { requestStarted = resolve; });
+  globalThis.fetch = (() => new Promise<Response>(resolve => { answer = resolve; requestStarted(); })) as typeof fetch;
+  const account = "u-late-read", address = "g:late-read";
+  try {
+    const reading = lookForDraft(account, address, "unknown");
+    await started;
+    clearDraft(account, address, false);
+    answer(new Response(JSON.stringify({ type: "draft", data: { version: 1, message_content: "already sent", updated_at: "2026-10-18T00:00:00Z" } }), { status: 200, headers: { "content-type": "application/json" } }));
+    await reading;
+    assert.equal(draftOf(account, address), null);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("a draft sent in another tab leaves this tab's field, so it is never sent twice", () => {
   const key = keyOf("u-tabs", "g:sent-elsewhere");
   stored.set(key, JSON.stringify(draft({ text: "the words both tabs show" })));
   assert.equal(draftOf("u-tabs", "g:sent-elsewhere")?.text, "the words both tabs show");
   otherTabWrites(key, null);
   assert.equal(draftOf("u-tabs", "g:sent-elsewhere"), null);
+  assert.equal(stored.has("dm:draft-backup:v1:u-tabs:g:sent-elsewhere"), false);
 });
 
 test("a long draft typed in another tab is what this tab's next keystroke edits", async () => {

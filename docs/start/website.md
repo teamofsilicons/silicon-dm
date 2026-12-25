@@ -121,8 +121,9 @@ back. Every action is also in the message's menu: right-click the message, press
 toolbar), or press the menu key (or `⇧F10`) on a selected message. Nothing needs a mouse hover. On a phone, tap a
 message to select it: its actions open under it, and a tap anywhere else closes them.
 
-**Your words are never lost.** What you type is kept as a draft at once and follows you to your other devices and tabs
-(a message sent in one tab leaves the others' fields). A message you send appears straight away as Waiting, then Sent,
+**Drafts follow you.** What you type is kept in this browser at once and follows you to your other devices and tabs
+(a message sent in one tab leaves the others' fields). After a replacement, **Restore earlier draft** brings back
+the earlier words saved in this browser. A message you send appears straight away as Waiting, then Sent,
 Delivered and Read (two blue ticks). If the network drops, it waits and sends when you are back online; if DM refuses
 it, it says why and offers **Retry** and **Discard**. [Drafts and the outbox](../learn/drafts-and-outbox.md) and
 [Message states and receipts](../learn/message-states.md) explain how.

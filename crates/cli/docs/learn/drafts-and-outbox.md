@@ -27,9 +27,13 @@ metadata and the message you are replying to (`reply_to_message_id`).
   when it opens the conversation.
 - **Versions, not last-write-wins.** Every save carries the version it was based on (`If-Match` over HTTP,
   `--version` with `dm drafts put`; 0 creates). If the draft changed since, the service refuses the save with 409
-  `draft_conflict` and returns the newer draft, unchanged. Nothing is overwritten silently: two devices editing at once
-  must not quietly destroy one side's words. The website then keeps the text you are typing and saves it again on top
-  of the newer version, because the words in front of you are the ones you meant.
+  `draft_conflict` and returns the newer draft, unchanged. The website keeps the text you are typing and saves it
+  against that version; it also keeps the other text in this browser so you can restore it. If this browser cannot
+  keep that recovery copy, it leaves the other device's draft unchanged and asks you to copy your text.
+- **Recover a replacement.** When text in a draft is replaced or removed, the website keeps an earlier copy
+  in this browser. Choose **Restore earlier draft** below the composer to bring it back; choose **Restore newer draft** to return to
+  the replaced text. These copies stay on this browser, are limited to ten per conversation, and are removed when you
+  send the draft or sign out. They are not a cloud version history.
 - **Sending clears it.** When you send a message whose content matches your draft, the service deletes the draft in the
   same transaction that stores the message, so a sent message never lingers as a draft on another device. Sending
   something else leaves the draft alone.

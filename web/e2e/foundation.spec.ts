@@ -149,6 +149,32 @@ test("a draft sent in one tab leaves the other tab's field", async ({ browser })
   }
 });
 
+test("a large draft replacement can be restored after reloading", async ({ browser }) => {
+  const group = await ownGroup(`Draft recovery ${stamp()}`);
+  const { context, page } = await signedIn(browser, "ada");
+  try {
+    await page.goto(`/c/${group.id}`);
+    const long = `The complete draft keeps every important detail ${stamp()}`;
+    await field(page).fill(long);
+    await field(page).fill("short");
+    await expect(page.getByRole("button", { name: "Restore earlier draft" })).toBeVisible();
+    await page.reload();
+    await expect(field(page)).toHaveValue("short");
+    await page.getByRole("button", { name: "Restore earlier draft" }).click();
+    await expect(field(page)).toHaveValue(long);
+    await page.getByRole("button", { name: "Restore newer draft" }).click();
+    await expect(field(page)).toHaveValue("short");
+    await field(page).fill("shor");
+    await page.reload();
+    await expect(field(page)).toHaveValue("shor");
+    await page.getByRole("button", { name: "Restore earlier draft" }).click();
+    await expect(field(page)).toHaveValue("short");
+  } finally {
+    await context.close();
+    await group.leave();
+  }
+});
+
 test("a removal asked in place waits for an answer, and a click elsewhere keeps the keyboard there", async ({ browser }) => {
   const group = await ownGroup(`Question ${stamp()}`);
   const { context, page } = await signedIn(browser, "ada");

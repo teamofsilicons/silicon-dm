@@ -30,10 +30,53 @@ const RETRY_AFTER_MS = 10_000;
 /** Returning to the tab looks for another device's draft at most this often. */
 const LOOK_AGAIN_AFTER_MS = 30_000;
 const keyFor = (account: string, address: string) => `dm:draft:v1:${account}:${address}`;
+const backupKeyFor = (account: string, address: string) => `dm:draft-backup:v1:${account}:${address}`;
+const redoKeyFor = (account: string, address: string) => `dm:draft-redo:v1:${account}:${address}`;
+const BACKUP_LIMIT = 10;
+type DraftBackup = Pick<LocalDraft, "text" | "replyTo" | "updatedAt"> & { capturedAt?: number; afterUpdatedAt?: number };
 
-export type DraftSaveState = "idle" | "saving" | "saved" | "offline";
+/** Preserve the old words whenever a replacement removes text, even one character. */
+function removedWords(before: string, after: string): boolean {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  return before.length - start - end > 0;
+}
+
+const readHistory = (key: string): DraftBackup[] => {
+  const saved = readJson<unknown>(key, []);
+  return Array.isArray(saved) ? saved.filter((item): item is DraftBackup => !!item && typeof item.text === "string" && (item.replyTo === null || typeof item.replyTo === "string") && typeof item.updatedAt === "number").slice(-BACKUP_LIMIT) : [];
+};
+const backupsFor = (account: string, address: string) => readHistory(backupKeyFor(account, address));
+const redoFor = (account: string, address: string) => readHistory(redoKeyFor(account, address));
+
+function rememberReplacement(account: string, address: string, before: LocalDraft | null, after: LocalDraft | null) {
+  if (!before || !removedWords(before.text, after?.text ?? "")) return;
+  const backups = backupsFor(account, address);
+  const last = backups.at(-1);
+  // Group a continuous run of deletions: its first state survives, even when there are many keystrokes.
+  if (last?.afterUpdatedAt === before.updatedAt && last.capturedAt && Date.now() - last.capturedAt < SAVE_AFTER_MS) {
+    last.capturedAt = Date.now();
+    last.afterUpdatedAt = after?.updatedAt;
+    writeJson(backupKeyFor(account, address), backups);
+    return;
+  }
+  rememberDraft(account, address, before, after?.updatedAt);
+}
+
+function rememberDraft(account: string, address: string, before: DraftBackup, afterUpdatedAt?: number) {
+  const backups = backupsFor(account, address);
+  if (backups.at(-1)?.text === before.text && backups.at(-1)?.replyTo === before.replyTo) return true;
+  backups.push({ text: before.text, replyTo: before.replyTo, updatedAt: before.updatedAt, capturedAt: Date.now(), afterUpdatedAt });
+  return writeJson(backupKeyFor(account, address), backups.slice(-BACKUP_LIMIT));
+}
+
+export type DraftSaveState = "idle" | "saving" | "saved" | "offline" | "conflict";
 
 interface Entry {
+  account: string;
+  address: string;
   draft: LocalDraft | null;
   save: DraftSaveState;
   timer: ReturnType<typeof setTimeout> | null;
@@ -48,7 +91,7 @@ interface Entry {
   /** Counts the times the draft was sent or discarded: a save's late answer for an older one leaves the new one alone. */
   cleared: number;
   listeners: Set<() => void>;
-  snapshot: { draft: LocalDraft | null; save: DraftSaveState };
+  snapshot: { draft: LocalDraft | null; save: DraftSaveState; canRestore: boolean; canRedo: boolean };
 }
 
 const entries = new Map<string, Entry>();
@@ -62,9 +105,10 @@ function entryFor(account: string, address: string): Entry {
   let entry = entries.get(key);
   if (!entry) {
     const draft = readJson<LocalDraft | null>(key, null);
-    entry = { draft, save: "idle", timer: null, saving: null, loaded: false, looking: null, lookedAt: 0, hint: "unknown", cleared: 0, listeners: new Set(), snapshot: { draft, save: "idle" } };
+    entry = { account, address, draft, save: "idle", timer: null, saving: null, loaded: false, looking: null, lookedAt: 0, hint: "unknown", cleared: 0, listeners: new Set(), snapshot: { draft, save: "idle", canRestore: backupsFor(account, address).length > 0, canRedo: redoFor(account, address).length > 0 } };
     entries.set(key, entry);
     followOtherTabs();
+    if (draft?.dirty) schedule(account, address, entry);
   }
   return entry;
 }
@@ -77,10 +121,15 @@ function notify(entry: Entry) {
 /** What a draft looks like in storage: one with words, or an emptied one the service still has (to be deleted). */
 const storedForm = (draft: LocalDraft | null) => (draft && hasContent(draft) ? draft : draft && draft.version > 0 ? draft : null);
 
-function commit(account: string, address: string, entry: Entry, draft: LocalDraft | null, save: DraftSaveState = entry.save) {
+function commit(account: string, address: string, entry: Entry, draft: LocalDraft | null, save: DraftSaveState = entry.save, remember = true) {
+  if (remember) {
+    rememberReplacement(account, address, entry.draft, draft);
+    const stored = readJson<LocalDraft | null>(keyFor(account, address), null);
+    if (stored?.text !== entry.draft?.text || stored?.replyTo !== entry.draft?.replyTo) rememberReplacement(account, address, stored, draft);
+  }
   entry.draft = draft && (hasContent(draft) || draft.version > 0 || draft.dirty) ? draft : null;
   entry.save = save;
-  entry.snapshot = { draft: entry.draft, save };
+  entry.snapshot = { draft: entry.draft, save, canRestore: backupsFor(account, address).length > 0, canRedo: redoFor(account, address).length > 0 };
   writeJson(keyFor(account, address), storedForm(entry.draft));
   notify(entry);
 }
@@ -89,9 +138,12 @@ function commit(account: string, address: string, entry: Entry, draft: LocalDraf
 function adopt(entry: Entry, stored: LocalDraft | null) {
   const next = adoptStored(entry.draft, stored);
   if (next === entry.draft) return;
+  // Another tab removing the key means it sent or discarded the draft. Do not resurrect its words as a backup.
+  if (stored) rememberReplacement(entry.account, entry.address, entry.draft, next);
   entry.draft = next;
-  entry.snapshot = { draft: next, save: entry.save };
+  entry.snapshot = { draft: next, save: entry.save, canRestore: backupsFor(entry.account, entry.address).length > 0, canRedo: redoFor(entry.account, entry.address).length > 0 };
   notify(entry);
+  if (next?.dirty && !entry.saving) schedule(entry.account, entry.address, entry);
 }
 
 /** Reads one conversation's stored draft again (a composer mounting, the tab coming back: a write may have been missed). */
@@ -111,6 +163,13 @@ function followOtherTabs() {
       for (const entry of entries.values()) adopt(entry, null);
       return;
     }
+    if (event.key.startsWith("dm:draft-backup:v1:") || event.key.startsWith("dm:draft-redo:v1:")) {
+      for (const entry of entries.values()) if (event.key === backupKeyFor(entry.account, entry.address) || event.key === redoKeyFor(entry.account, entry.address)) {
+        entry.snapshot = { ...entry.snapshot, canRestore: backupsFor(entry.account, entry.address).length > 0, canRedo: redoFor(entry.account, entry.address).length > 0 };
+        notify(entry);
+      }
+      return;
+    }
     if (!event.key.startsWith(KEY_PREFIX)) return;
     const entry = entries.get(event.key);
     if (!entry) {
@@ -118,13 +177,8 @@ function followOtherTabs() {
       for (const listener of anyListeners) listener();
       return;
     }
-    let stored: LocalDraft | null = null;
-    try {
-      stored = event.newValue ? (JSON.parse(event.newValue) as LocalDraft) : null;
-    } catch {
-      stored = null;
-    }
-    adopt(entry, stored);
+    // Events can be queued while a tab is suspended; storage may already contain a later edit.
+    readStored(entry.account, entry.address, entry);
   });
 }
 
@@ -144,6 +198,7 @@ async function save(account: string, address: string, entry: Entry): Promise<voi
   if (entry.saving) return entry.saving;
   const run = async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
+      readStored(account, address, entry);
       const draft = entry.draft;
       if (!draft || !draft.dirty) return;
       const sent = { text: draft.text, replyTo: draft.replyTo };
@@ -156,11 +211,13 @@ async function save(account: string, address: string, entry: Entry): Promise<voi
         if (!hasContent(draft)) {
           if (draft.version > 0) await deleteDraft(address);
           if (stale()) return;
+          readStored(account, address, entry);
           commit(account, address, entry, entry.draft ? savedDraft({ ...entry.draft, version: 0 }, sent, 0) : null, "saved");
           return;
         }
         const result = await putDraft(address, { message_content: draft.text, reply_to_message_id: draft.replyTo }, draft.version);
         if (stale()) return;
+        readStored(account, address, entry);
         commit(account, address, entry, entry.draft ? savedDraft(entry.draft, sent, result.version) : null, "saved");
         return;
       } catch (error) {
@@ -168,14 +225,36 @@ async function save(account: string, address: string, entry: Entry): Promise<voi
         const failure = ApiError.from(error);
         if (failure.status === 409) {
           // Another device saved first (or removed it): save this text again against what the service has now.
-          const server = await fetchServer(address).catch(() => null);
+          let server: ServerDraft | null;
+          try {
+            server = await fetchServer(address);
+          } catch {
+            // A failed read does not mean the other draft is absent. Keep the local words and retry later.
+            if (stale()) return;
+            readStored(account, address, entry);
+            commit(account, address, entry, entry.draft, "offline");
+            if (entry.timer) clearTimeout(entry.timer);
+            entry.timer = setTimeout(() => { entry.timer = null; void save(account, address, entry); }, RETRY_AFTER_MS);
+            return;
+          }
           if (stale()) return;
+          readStored(account, address, entry);
+          if (server && entry.draft && (server.text !== entry.draft.text || server.replyTo !== entry.draft.replyTo)) {
+            if (!rememberDraft(account, address, server)) {
+              // Without a recovery copy, retrying would overwrite words from the other device.
+              commit(account, address, entry, entry.draft, "conflict");
+              if (entry.timer) clearTimeout(entry.timer);
+              entry.timer = setTimeout(() => { entry.timer = null; void save(account, address, entry); }, RETRY_AFTER_MS);
+              return;
+            }
+          }
           if (entry.draft) commit(account, address, entry, { ...entry.draft, version: server?.version ?? 0, dirty: true }, "saving");
           continue;
         }
+        readStored(account, address, entry);
         commit(account, address, entry, entry.draft, failure.isNetwork ? "offline" : "idle");
         if (entry.timer) clearTimeout(entry.timer);
-        entry.timer = setTimeout(() => void save(account, address, entry), RETRY_AFTER_MS);
+        entry.timer = setTimeout(() => { entry.timer = null; void save(account, address, entry); }, RETRY_AFTER_MS);
         return;
       }
     }
@@ -219,12 +298,16 @@ function refresh(account: string, address: string, entry: Entry): Promise<void> 
     return Promise.resolve();
   }
   entry.looking ??= (async () => {
+    const generation = entry.cleared;
+    const versionBefore = entry.draft?.version ?? 0;
     let server: ServerDraft | null;
     try {
       server = await fetchServer(address);
     } catch {
       return;
     }
+    // A read started before a send or a save must not put back sent text or erase the saved draft.
+    if (entry.cleared !== generation || (!server && (entry.draft?.version ?? 0) > versionBefore)) return;
     entry.lookedAt = Date.now();
     // Typing may have happened while the answer was on its way: merge with the draft as it is now.
     settle(account, address, entry, server);
@@ -238,6 +321,10 @@ export interface DraftHandle {
   text: string;
   replyTo: string | null;
   save: DraftSaveState;
+  canRestore: boolean;
+  restore: () => void;
+  canRedo: boolean;
+  redo: () => void;
   setText: (text: string) => void;
   setReplyTo: (code: string | null) => void;
   /** The message was sent (or the Carbon discarded the draft): gone here and on the service. */
@@ -249,9 +336,29 @@ export interface DraftHandle {
 
 export function changeDraft(account: string, address: string, change: Partial<Pick<LocalDraft, "text" | "replyTo">>) {
   const entry = entryFor(account, address);
-  commit(account, address, entry, editDraft(entry.draft, change, Date.now()), entry.save);
+  readStored(account, address, entry);
+  if ((change.text !== undefined && change.text !== (entry.draft?.text ?? "")) || (change.replyTo !== undefined && change.replyTo !== (entry.draft?.replyTo ?? null))) writeJson(redoKeyFor(account, address), null);
+  commit(account, address, entry, editDraft(entry.draft, change, Math.max(Date.now(), (entry.draft?.updatedAt ?? 0) + 1)), entry.save);
   schedule(account, address, entry);
 }
+
+/** Move between recovery points, keeping the current words on the opposite stack. */
+function moveHistory(account: string, address: string, backwards: boolean) {
+  const entry = entryFor(account, address);
+  readStored(account, address, entry);
+  const sourceKey = backwards ? backupKeyFor(account, address) : redoKeyFor(account, address);
+  const targetKey = backwards ? redoKeyFor(account, address) : backupKeyFor(account, address);
+  const source = readHistory(sourceKey), target = readHistory(targetKey);
+  const previous = source.pop();
+  if (!previous) return;
+  if (entry.draft) target.push({ text: entry.draft.text, replyTo: entry.draft.replyTo, updatedAt: entry.draft.updatedAt });
+  writeJson(sourceKey, source.length ? source : null);
+  writeJson(targetKey, target.slice(-BACKUP_LIMIT));
+  commit(account, address, entry, editDraft(entry.draft, { text: previous.text, replyTo: previous.replyTo }, Math.max(Date.now(), (entry.draft?.updatedAt ?? 0) + 1)), entry.save, false);
+  schedule(account, address, entry);
+}
+export const restoreDraft = (account: string, address: string) => moveHistory(account, address, true);
+export const redoDraft = (account: string, address: string) => moveHistory(account, address, false);
 
 export function clearDraft(account: string, address: string, remote: boolean) {
   const entry = entryFor(account, address);
@@ -260,7 +367,9 @@ export function clearDraft(account: string, address: string, remote: boolean) {
   const hadServerDraft = (entry.draft?.version ?? 0) > 0;
   const onItsWay = entry.saving;
   entry.cleared += 1;
-  commit(account, address, entry, null, "idle");
+  writeJson(backupKeyFor(account, address), null);
+  writeJson(redoKeyFor(account, address), null);
+  commit(account, address, entry, null, "idle", false);
   if (!remote) return;
   if (onItsWay) {
     // A save on its way lands after this: the service would keep the words just sent as its draft (its clear on send
@@ -347,10 +456,10 @@ export function useDraft(account: string, address: string, enabled = true, hint:
     if (enabled) changeDraft(account, address, { replyTo });
   }, [account, address, enabled]);
   const clear = useCallback(() => clearDraft(account, address, enabled), [account, address, enabled]);
-  return { text: snapshot.draft?.text ?? "", replyTo: snapshot.draft?.replyTo ?? null, save: snapshot.save, setText, setReplyTo, clear };
+  return { text: snapshot.draft?.text ?? "", replyTo: snapshot.draft?.replyTo ?? null, save: snapshot.save, canRestore: snapshot.canRestore, restore: () => restoreDraft(account, address), canRedo: snapshot.canRedo, redo: () => redoDraft(account, address), setText, setReplyTo, clear };
 }
 
-const EMPTY_SNAPSHOT: { draft: LocalDraft | null; save: DraftSaveState } = { draft: null, save: "idle" };
+const EMPTY_SNAPSHOT: { draft: LocalDraft | null; save: DraftSaveState; canRestore: boolean; canRedo: boolean } = { draft: null, save: "idle", canRestore: false, canRedo: false };
 
 /** A conversation's draft as this tab holds it (what the composer shows). */
 export function draftOf(account: string, address: string): { text: string; replyTo: string | null; version: number } | null {

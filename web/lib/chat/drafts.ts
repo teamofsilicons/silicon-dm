@@ -59,6 +59,8 @@ export function mergeDraft(local: LocalDraft | null, server: ServerDraft | null,
     return local.version > 0 ? { draft: null, action: "clear" } : { draft: local, action: "none" };
   }
   if (!local) return { draft: { text: server.text, replyTo: server.replyTo, version: server.version, dirty: false, updatedAt: server.updatedAt || now }, action: isBlank(server) ? "none" : "adopt" };
+  // A GET started before a save may answer after it. Never let that older response undo the save.
+  if (server.version < local.version) return { draft: local, action: "none" };
   if (local.dirty) {
     const same = local.text === server.text && local.replyTo === server.replyTo;
     if (same) return { draft: { ...local, version: server.version, dirty: false }, action: "none" };
@@ -76,6 +78,13 @@ export function mergeDraft(local: LocalDraft | null, server: ServerDraft | null,
  * version the service no longer has. Returns `local` itself when nothing changes.
  */
 export function adoptStored(local: LocalDraft | null, stored: LocalDraft | null): LocalDraft | null {
+  // Tabs share a clock and each edit advances updatedAt. An older dirty tab must not re-save its
+  // words over a newer edit made in another tab, including after it returns from the page cache.
+  if (local && stored && local.updatedAt !== stored.updatedAt) {
+    const newer = stored.updatedAt > local.updatedAt ? stored : local;
+    const version = Math.max(local.version, stored.version);
+    return newer.version === version ? newer : { ...newer, version };
+  }
   if (local?.dirty) {
     const version = stored ? Math.max(local.version, stored.version) : 0;
     return version === local.version ? local : { ...local, version };
@@ -94,7 +103,7 @@ export function editDraft(current: LocalDraft | null, change: Partial<Pick<Local
 /** The service saved `saved` (the text that was sent to it) and answered `version`. */
 export function savedDraft(current: LocalDraft, saved: Pick<LocalDraft, "text" | "replyTo">, version: number): LocalDraft {
   const unchanged = current.text === saved.text && current.replyTo === saved.replyTo;
-  return { ...current, version, dirty: !unchanged };
+  return { ...current, version: Math.max(current.version, version), dirty: !unchanged };
 }
 
 /** Whether a draft is worth keeping or saving at all. */
