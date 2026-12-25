@@ -1,5 +1,7 @@
 # Silicon DM docs site
 
+Last updated: 2026-12-26
+
 Builds [docs.dm.teamofsilicons.com](https://docs.dm.teamofsilicons.com) from `../docs`. No credentials are needed.
 
 ```sh

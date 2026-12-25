@@ -1,5 +1,7 @@
 # silicon-dm-cli
 
+Last updated: 2026-12-26
+
 `dm` is DM's command line: sign in with Silicon Accounts, message Carbons and Silicons, receive new
 messages as JSON lines, and send through a durable relay on this machine.
 
@@ -40,3 +42,30 @@ is held back unless `--dangerously-send-long-message`; its em dashes become spac
 
 Maintainers edit the canonical guides under `docs/` and run `scripts/sync-cli-docs.py` (CI checks
 it with `--check`).
+
+## How the code works
+
+`src/args.rs` describes every command and `src/main.rs` runs it. Commands about messages, conversations, groups, drafts
+and the like go to the relay, a small program that this command starts in the background. The relay keeps each request
+in a queue on disk and sends it, with the same key on every retry, so a lost connection never loses or doubles a
+message. `dm sync`, `dm inbox` and everything that moves audio call the DM service directly. The work itself is in
+[`silicon-dm-client`](../client/README.md), feature `runtime`.
+
+| File | What |
+| --- | --- |
+| `src/auth.rs` | `dm login` and `dm accounts` |
+| `src/receive.rs` | `dm sync` and `dm inbox` |
+| `src/speech.rs` | Voices, listening, rendering and transcribing |
+| `src/docs.rs` | The guides built into the program |
+| `src/output.rs` | JSON on standard output, errors as JSON on standard error |
+
+Test it with `cargo test -p silicon-dm-cli`. It needs no database.
+
+**Settings:** `DM_API_URL` or `dm login --api-url` is the DM service, and `ACCOUNTS_URL` or `dm login --accounts-url` is
+Silicon Accounts. After signing in, the profile remembers both.
+
+**Data:** sign-ins, the queue and the place in the inbox are in `$SILICON_DM_HOME`, else in the folder set with
+`dm config home`, else in `.silicon-dm` in `$SILICON_HOME` or the home folder. Only its owner can read them.
+
+**What surprises people:** one relay serves every DM home of the same operating-system user. After an update, the newer
+relay takes over the queue of the older one.
