@@ -11,9 +11,8 @@ import { keyboardReferenceMarkdown } from "../lib/agent/files";
 import { SHORTCUTS } from "../lib/shortcuts/registry";
 
 const PAGE = new URL("../../docs/reference/keyboard-shortcuts.md", import.meta.url);
-// The website's image is built from web/ alone (web/Dockerfile.gateway), without the repository's docs; the repository's
-// own CI runs this test with them.
-const skip = existsSync(PAGE) ? false : "docs/ is not beside web/ here (the website's image build)";
+// A copy of web/ alone has no docs beside it; the repository's own CI runs this test with them.
+const skip = existsSync(PAGE) ? false : "docs/ is not beside web/ here (a copy of web/ alone)";
 
 test("the keyboard reference in the docs matches the shortcut registry", { skip }, () => {
   const page = readFileSync(PAGE, "utf8");

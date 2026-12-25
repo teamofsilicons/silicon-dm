@@ -9,9 +9,8 @@ import { test } from "node:test";
 import { llmsFullTxt } from "../lib/agent/files";
 
 const REFERENCE = new URL("../../docs/reference/cli.md", import.meta.url);
-// The website's image is built from web/ alone (web/Dockerfile.gateway), where the repository's docs are not present;
-// the repository's own CI runs these tests with them.
-const skip = existsSync(REFERENCE) ? false : "docs/ is not beside web/ here (the website's image build)";
+// A copy of web/ alone has no docs beside it; the repository's own CI runs these tests with them.
+const skip = existsSync(REFERENCE) ? false : "docs/ is not beside web/ here (a copy of web/ alone)";
 const reference = skip ? "" : readFileSync(REFERENCE, "utf8");
 
 /** "dm messages send", "dm login status", … : the first column of the reference's command tables. */

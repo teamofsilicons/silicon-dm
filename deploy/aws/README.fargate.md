@@ -16,9 +16,9 @@ appropriate VPC endpoints plus outbound connectivity to Silicon Accounts and Gip
 ## Images
 
 The manual [deployment image workflow](../../.github/workflows/deployment-images.yml) builds the backend runtime
-(including the RDS CA wrapper) and the website's server image on native ARM64 runners. It
-exports `dm-deployment-backend` and `dm-deployment-gateway` artifacts containing
-Docker image archives, revision/version/platform metadata, and `SHA256SUMS`.
+(including the RDS CA wrapper) on a native ARM64 runner. It
+exports a `dm-deployment-backend` artifact containing the
+Docker image archive, revision/version/platform metadata, and `SHA256SUMS`.
 Verify those checksums and the expected commit, authenticate `crane` to ECR, then
 run `crane push backend.tar <ecr-repository>:<release-tag>` to copy the archive;
 no local Docker daemon is needed. The matching `dm-deployment-bootstrap`

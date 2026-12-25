@@ -118,9 +118,9 @@ vercel deploy --prod
 The new version takes over at once, without a gap, and sign-ins carry over (they live in DynamoDB). `vercel rollback`
 returns to the version before. Upgrade the DM service first when the website needs its new routes.
 
-The host still runs the website's last version there, `dm@web` (port 4316), as the way back from the move of
-26 December 2026: pointing the name at the load balancer again brings it back, with the same sign-ins. End it with
-`systemctl disable --now dm@web` before the next `release.py install`, whose releases no longer hold a website.
+Vercel is the only place the website runs. It left the AWS host on 26 December 2026 (its service, files, settings,
+target group and load balancer rules), so pointing the name at the load balancer reaches nothing: go back with
+`vercel rollback`.
 
 - **The name** `dm.teamofsilicons.com` is an ALIAS record to the project's own `vercel-dns` name (an ALIAS, because CAA
   records share the name). Vercel renews its certificate.
@@ -239,14 +239,12 @@ default).
 
 ## The website
 
-The website is a Next.js server. Production runs it on [Vercel](#upgrading-the-website); as a server of its own
-(`node server.js`), the Fargate alternative is
-[`deploy/aws/web.yaml`](../../deploy/aws/web.yaml) ([its notes](../../deploy/aws/README.web.md)). It signs Carbons in, renders the pages, and saves
-Carbons' files and voice notes in Silicon Briefcase. With `API_BROWSER_ORIGIN`, browsers call the DM service themselves;
+The website is a Next.js server, and production runs it on [Vercel](#upgrading-the-website). It signs Carbons in, renders
+the pages, and saves Carbons' files and voice notes in Silicon Briefcase. With `API_BROWSER_ORIGIN`, browsers call the DM service themselves;
 without it, through the website's same-origin proxy (`/api/…`). With `BRIEFCASE_STORAGE_ORIGINS` they load files from
 Silicon Briefcase and, from 4 MiB up, send them to it. Its settings are in
-[configuration](../reference/configuration.md#the-website). The rest of this section is for a website that runs as a
-server of its own.
+[configuration](../reference/configuration.md#the-website). The rest of this section is for a website you run as a
+server of your own (built with `NEXT_OUTPUT=standalone`, started with `node server.js`).
 
 | Path | Required handling |
 | --- | --- |
@@ -372,12 +370,11 @@ The Carbon turned speech and uploads on for DM 0.17 (18 October 2026): speech wi
 [`deploy/aws/fargate.yaml`](../../deploy/aws/fargate.yaml) runs private ARM64 API and worker tasks behind a dedicated
 Application Load Balancer, with an encrypted RDS PostgreSQL instance; the stack owns its security groups, task roles,
 CloudWatch logs and rate-limiting WAF ([the Fargate guide](../../deploy/aws/README.fargate.md)). The
-[EC2 template](../../deploy/aws/production.yaml) ([its guide](../../deploy/aws/README.md)) remains available too, and
-[`deploy/aws/web.yaml`](../../deploy/aws/web.yaml) runs the website. Production does not use them today, and they lag
-behind it:
+[EC2 template](../../deploy/aws/production.yaml) ([its guide](../../deploy/aws/README.md)) remains available too.
+Neither runs the website, production does not use them today, and they lag behind it:
 
-- They pass neither `DM_DEEPGRAM_API_KEY` to the tasks nor `BRIEFCASE_API_URL` to the website. Add the secret and the
-  variable to both service task definitions, and the variable to the website's, before relying on them.
+- They do not pass `DM_DEEPGRAM_API_KEY` to the tasks. Add the secret and the variable to both service task
+  definitions before relying on them.
 - They default to the names of the pre-Accounts deployment: check every host name before applying one.
 
 Build and push reviewed ARM64 runtime and bootstrap images to `silicon-dm-production` in ECR, pass their immutable

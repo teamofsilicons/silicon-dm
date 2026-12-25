@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [backend, gateway]
+        image: [backend]
     env:
       IMAGE_KIND: ${{ matrix.image }}
     steps:
@@ -46,10 +46,6 @@ jobs:
                 --file deploy/aws/Dockerfile.bootstrap \
                 --build-arg "BACKEND_IMAGE=$image" --tag "$bootstrap" .
               printf 'BOOTSTRAP_TAG=%s\n' "$bootstrap" >> "$GITHUB_ENV"
-              ;;
-            gateway)
-              docker build --platform linux/arm64 "${labels[@]}" \
-                --file web/Dockerfile.gateway --tag "$image" web
               ;;
             *) exit 1 ;;
           esac
