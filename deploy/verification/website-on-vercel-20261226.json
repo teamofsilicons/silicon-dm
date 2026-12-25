@@ -1,0 +1,50 @@
+{
+  "change": "website-on-vercel",
+  "date": "2026-12-26",
+  "revision": "95060563f49a1bb3919afa1d6074dbaa655f5f05",
+  "version": "0.20.0",
+  "from": "dm@web on the AWS host, removed the same night",
+  "to": "the Vercel project silicon-dm-web, region iad1, deployment silicon-dm-609x9t20w",
+  "switched_at": "2026-12-25T20:20:38Z",
+  "dns": {
+    "record": "dm ALIAS",
+    "before": "silicon-dm-production-1863305545.us-east-1.elb.amazonaws.com, TTL 300",
+    "after": "9f44000d23ca2063.vercel-dns-017.com, TTL 60",
+    "way_back": "vercel rollback; the load balancer no longer serves the name"
+  },
+  "sign_ins": {
+    "table": "silicon-browser-sessions-production (us-east-2), keys dm#*, 52 sign-ins copied from the host on 2026-12-25",
+    "role": "silicon-dm-browser-sessions",
+    "role_may_be_assumed_by": "owner:saketdev12-5675s-projects:project:silicon-dm-web:environment:production",
+    "role_allows": "dynamodb:GetItem and dynamodb:PutItem on that table, only for keys dm#*",
+    "on_the_aws_host": "nothing left: the file and the inline policy DmBrowserSessionState were removed after all 52 sign-ins were found in the table, the same or newer"
+  },
+  "before_the_switch": [
+    "14 public paths answer as on AWS (status, size of files, redirects, security headers; the content policy also allows api.dm.teamofsilicons.com)",
+    "a sign-in begun on AWS is accepted on Vercel and the other way round, and Accounts accepts the app secret from both",
+    "a made-up code is recorded in the shared table through the role",
+    "a page on Vercel reads the DM service itself with the browser's cookie (0.26 to 0.33 s from India); another site's page is blocked"
+  ],
+  "after_the_switch": [
+    "both of the domain's name servers answer with Vercel; the 111 other names and the mail record answer as before",
+    "pages, uploads config and the start and refusal of a sign-in through the public name",
+    "the DM service and its worker were not touched",
+    "a Carbon's own browser stayed signed in: the conversations, 243 to 480 ms per direct call, and the sync long-poll for new messages"
+  ],
+  "found": [
+    "about 70 requests at once from one address made Vercel challenge that address (403, x-vercel-mitigated: challenge) for 10 to 20 minutes; another address was not affected"
+  ],
+  "not_checked": [
+    "a Carbon sending a message or a file from the website on Vercel"
+  ],
+  "removed_from_aws": {
+    "at": "2026-12-25T20:34Z",
+    "requests_there_in_the_12_minutes_before": 1,
+    "load_balancer": "the two rules for dm.teamofsilicons.com and the target group dm-accounts-web-20261010",
+    "network": "port 4316 between the load balancer and the host",
+    "host": "dm@web and its settings, sign-in file and cache; the website and Node in both releases; the stopped container dm-accounts-web; the old website install scripts",
+    "instead": "the host's release.py is the one without a website, so rollback works without the removed files",
+    "checked": "dm-api and dm-worker kept the same processes, api.dm answers, the previous release still runs on the host",
+    "left": "old website images and release folders on the host, with those of the DM service"
+  }
+}

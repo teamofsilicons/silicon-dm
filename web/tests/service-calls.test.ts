@@ -25,6 +25,7 @@ test("calls go to the service itself where the site names it: reads without a he
     assert.equal(read!.init.credentials, "include");
     assert.deepEqual(headersOf(read!.init), ["accept"]);
     assert.deepEqual(headersOf(change!.init), ["accept", "content-type", "idempotency-key", "x-dm-contract-version"]);
+    assert.deepEqual([read!.init.cache, change!.init.cache], ["no-store", "default"]);
     assert.equal(net.calls.length, 3);
     assert.equal(serviceUrl("/api/v1/x"), "https://api.dm.example/api/v1/x");
   } finally {

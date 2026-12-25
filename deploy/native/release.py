@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run DM on the production host itself, as systemd services: no containers.
+"""Run the DM service and its worker on the production host itself, as systemd services: no containers.
 
     python3 release.py install --stage <release.tar, release.json, SHA256SUMS> --revision <full commit>
     python3 release.py rollback
@@ -30,13 +30,12 @@ ETC = Path('/etc/silicon-dm')
 UNITS = Path('/etc/systemd/system')
 SETTINGS = Path('/opt/silicon-accounts-apps/dm/config')
 CA = 'rds-ca.pem'
-USER, UID = 'silicon-dm', 10001  # the containers' uid, so both can use the website's stored sign-ins
-ROLES = ['api', 'worker', 'web']
+USER, UID = 'silicon-dm', 10001
+ROLES = ['api', 'worker']  # the website runs on Vercel
 SERVICES = [f'dm@{role}.service' for role in ROLES]
 CONTAINERS = [f'dm-accounts-{role}' for role in ROLES]
 SECRET_ID = 'silicon-dm/accounts-production/runtime'
 KEPT = 3
-WEB = {'NODE_ENV': 'production', 'REFRESH_STATE_PATH': '/var/lib/dm-browser-sessions/state.sqlite'}
 
 
 def run(*args, **options):
@@ -94,14 +93,13 @@ def unpack(stage, revision):
         partial.mkdir(parents=True, mode=0o755)
         with tarfile.open(stage / 'release.tar') as archive:
             archive.extractall(partial, filter='data')
-        (partial / 'web/.next/cache').symlink_to('/var/cache/dm-web')
         partial.rename(release)
     return release
 
 
 def runs_here(release):
     """Every program finds its libraries on this host (ldd names a missing one, or a version of one, "not found")."""
-    for program in ['dm-api', 'dm-worker', 'dm-migrate', 'node']:
+    for program in ['dm-api', 'dm-worker', 'dm-migrate']:
         found = subprocess.run(['ldd', release / 'bin' / program], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True)
         if found.returncode or 'not found' in found.stdout:
@@ -123,8 +121,7 @@ def prepare():
     shutil.copyfile(SETTINGS.parent / CA, ETC / CA)
     (ETC / CA).chmod(0o644)
     for role in ROLES:
-        values = settings((SETTINGS / f'{role}.env').read_text())
-        private(ETC / f'{role}.env', systemd({**values, **WEB} if role == 'web' else values))
+        private(ETC / f'{role}.env', systemd(settings((SETTINGS / f'{role}.env').read_text())))
 
 
 def database():
@@ -167,8 +164,6 @@ def healthy():
     for what, url, check in [
         ('the service', 'http://127.0.0.1:8081/ready', lambda r: r.status == 204),
         ('speech', 'http://127.0.0.1:8081/api/v1/voices', lambda r: json.loads(r.read())['data']['enabled'] is True),
-        # The product's name, not landing copy, which changes.
-        ('the website', 'http://127.0.0.1:4316/', lambda r: b'Silicon DM' in r.read()),
     ]:
         deadline = time.monotonic() + 30
         while not answers(url, check):
@@ -194,8 +189,6 @@ def pointed(name):
 def start(release):
     point('current', release)
     shutil.copyfile(release / 'dm@.service', UNITS / 'dm@.service')
-    (UNITS / 'dm@web.service.d').mkdir(exist_ok=True)
-    shutil.copyfile(release / 'web.conf', UNITS / 'dm@web.service.d/web.conf')
     run('systemctl', 'daemon-reload')
     # A start after a failed one counts its restarts from zero.
     subprocess.run(['systemctl', 'reset-failed', *SERVICES], capture_output=True)

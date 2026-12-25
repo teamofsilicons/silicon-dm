@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Builds DM's production release: files for the host itself, never an image to run.
-#   docker build --file deploy/native/Dockerfile --build-context site=web --build-context deploy=deploy \
+#   docker build --file deploy/native/Dockerfile --build-context deploy=deploy \
 #     --output type=tar,dest=release.tar .
 ARG RUST_VERSION=1.98.0
 
@@ -20,19 +20,6 @@ COPY crates ./crates
 COPY docs ./docs
 RUN cargo build --locked --release --bins
 
-FROM node:24-bookworm-slim AS website
-WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
-COPY --from=site package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
-COPY --from=site . .
-RUN pnpm typecheck && pnpm lint && pnpm test && NEXT_OUTPUT=standalone pnpm build
-
 FROM scratch
 COPY --from=service /build/target/release/dm-api /build/target/release/dm-worker /build/target/release/dm-migrate /bin/
-COPY --from=website /usr/local/bin/node /bin/node
-COPY --from=website /app/.next/standalone /web
-COPY --from=website /app/.next/static /web/.next/static
-COPY --from=website /app/public /web/public
-COPY --from=deploy --chmod=755 native/dm-web /bin/dm-web
-COPY --from=deploy native/dm@.service native/web.conf runtime-grants.sql /
+COPY --from=deploy native/dm@.service runtime-grants.sql /

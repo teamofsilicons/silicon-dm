@@ -37,7 +37,7 @@ class ReleaseTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.stage = Path(folder.name).resolve() / "stage"
-        (self.stage / "files/web/.next").mkdir(parents=True)
+        (self.stage / "files").mkdir(parents=True)
         self.base = self.stage.parent / "silicon-dm"
         self.calls = []
         patches = {"BASE": self.base, "runs_here": lambda path: None, "prepare": lambda: None, "database": lambda: {},

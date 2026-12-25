@@ -1,8 +1,8 @@
 # Browser gateway and Vercel frontend
 
-> **Retired at Accounts cutover.** This is the old Solid gateway. The Next.js website and its
-> separate stack are documented in [README.web.md](README.web.md). Keep this stack and its state
-> only for rollback. Do not run its bootstrap with the new Next standalone image.
+> **Retired at Accounts cutover.** This is the old Solid gateway, and the website runs on Vercel
+> (`docs/operations/deployment.md`). Do not run this bootstrap, and do not delete the stack: the host
+> it created now runs the DM service and its worker.
 
 The SolidJS frontend runs on Vercel at `https://dm.teamofsilicons.com`.
 Its API and WebSocket traffic connects directly to
@@ -16,7 +16,7 @@ It does not replace the backend ECS services or databases. The ALB security
 group receives one egress rule to the gateway; gateway ingress is restricted to
 that ALB on port 4315. Administration uses SSM with no SSH or public host IP.
 
-The runtime image is built from `web/Dockerfile.gateway` with the `web` directory
+The runtime image was built from `web/Dockerfile.gateway` (now removed) with the `web` directory
 as context. Only gateway source, package manifests, and its build script enter
 the image. The image runs as UID 10001 with a read-only root, dropped
 capabilities, and no AWS credentials. EC2 IMDSv2 uses hop limit 1; the host handles
