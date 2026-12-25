@@ -26,6 +26,9 @@ pub const DEFAULT_ACCOUNTS_URL: &str = "https://accounts.teamofsilicons.com";
 pub const DEVICE_MAX_WAIT: Duration = Duration::from_secs(600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const USER_AGENT: &str = concat!("silicon-dm-client/", env!("CARGO_PKG_VERSION"));
+/// Sent as `off` by the direct calls, as the Accounts client does on its own, so that an
+/// Accounts deployment from before it removed telemetry records nothing.
+const TELEMETRY_OPT_OUT_HEADER: &str = "X-Accounts-Telemetry";
 
 /// How a Silicon gets a short-lived token for DM and hands it over (once it is signed in to
 /// Silicon Accounts: [`SILICON_ACCOUNTS_SIGN_IN`]).
@@ -262,7 +265,6 @@ impl PublicClient {
         let accounts = AccountsClient::builder()
             .base_url(&base)
             .user_agent(format!("dm/{}", env!("CARGO_PKG_VERSION")))
-            .telemetry(false)
             .build()
             .map_err(|error| accounts_error(&error, "configure the Silicon Accounts client"))?;
         let http = reqwest::Client::builder()
@@ -482,7 +484,7 @@ impl PublicClient {
         self.http
             .post(format!("{}/{path}", self.base))
             .header(reqwest::header::ACCEPT, "application/json")
-            .header(silicon_accounts_client::TELEMETRY_HEADER, "off")
+            .header(TELEMETRY_OPT_OUT_HEADER, "off")
             .form(form)
             .send()
             .await
