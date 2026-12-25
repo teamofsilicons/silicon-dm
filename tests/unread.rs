@@ -954,6 +954,15 @@ async fn read_events_race_sends_and_end_with_the_count_the_list_shows() -> Resul
         )?;
     }
     let starts = [head(&app, &ada).await?, head(&app, &cy).await?];
+    // A message to read from the first look on: a send takes longer than many looks.
+    let first = app
+        .post(
+            &format!("/api/v1/conversations/{group}/messages"),
+            &bob,
+            json!({"message": "bob begins"}),
+        )
+        .await?;
+    expect_status(&first, StatusCode::ACCEPTED)?;
     let rounds = 10;
     let senders = async {
         for round in 0..rounds {

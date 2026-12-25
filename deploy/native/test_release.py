@@ -1,9 +1,11 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tarfile
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -86,6 +88,8 @@ class ReleaseTests(unittest.TestCase):
         self.broken = set()
         for letter in "bcde":
             release.install(self.staged(letter * 40), letter * 40)
+            made = time.time() + ord(letter)  # these are made within one tick of the clock
+            os.utime(self.base / "releases" / (letter * 40), (made, made))
         self.assertEqual({path.name[0] for path in (self.base / "releases").iterdir()}, set("cde"))
         release.rollback()
         self.assertEqual((release.pointed("current").name[0], release.pointed("previous").name[0]), ("d", "e"))
