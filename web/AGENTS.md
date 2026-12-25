@@ -16,8 +16,9 @@ before relying on memory.
   `useShortcut`); **voice** through `lib/voice` (`index.ts` is its public face); **files** through `lib/upload`
   (`uploadFile`, `displayUrl`). Don't fetch, bind keys, play audio or show Briefcase links around them.
 - **Uploads are this website's job**, never the DM service's: `app/api/uploads/**` and `lib/server/briefcase.ts` save
-  files into the Carbon's own Briefcase as DM acting for them, and serve the bytes back only through
-  `/api/uploads/file` (inline only for pictures, audio, video and PDF; nosniff and a sandbox CSP always). Keep those
+  files into the Carbon's own Briefcase as DM acting for them. The bytes come back from Briefcase's own origin
+  (`BRIEFCASE_STORAGE_ORIGINS`), or through `/api/uploads/file` (inline only for pictures, audio, video and PDF; nosniff
+  and a sandbox CSP always). Keep those
   rules when you touch them: an uploaded file must never run as DM.
 - **Words**: Carbons and Silicons, a Silicon's custodian; never "AI agent", "human", "user account", "organization" or
   "org", "team" for a group of accounts, or the names of the retired sign-in and installer services. Errors say what

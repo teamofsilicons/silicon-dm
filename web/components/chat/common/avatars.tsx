@@ -8,7 +8,7 @@
 import { Avatar } from "@/components/silicon-ui/avatar/avatar";
 import { accountName } from "@/lib/chat/address";
 import type { AccountRef, Presence } from "@/lib/chat/types";
-import { displayUrl, isBriefcaseFile } from "@/lib/upload/display";
+import { isBriefcaseFile, previewUrl } from "@/lib/upload/display";
 import styles from "./common.module.css";
 
 export type FaceSize = "row" | "header" | "bubble" | "small";
@@ -45,7 +45,7 @@ export function AccountAvatar({ account, size = "row", presence, className, deco
 
 /** A group's face: the initials of its name on the beige of the current item. */
 export function GroupAvatar({ name, pictureUrl, size = "row", className, decorative }: FaceProps & { name: string; pictureUrl?: string }) {
-  return <Avatar name={name} src={pictureUrl && isBriefcaseFile(pictureUrl) ? displayUrl(pictureUrl) : undefined} size={BASE[size]} className={[styles.face, styles.groupFace, className].filter(Boolean).join(" ")} data-size={size} aria-hidden={decorative ? true : undefined} />;
+  return <Avatar name={name} src={pictureUrl && isBriefcaseFile(pictureUrl) ? previewUrl(pictureUrl) : undefined} size={BASE[size]} className={[styles.face, styles.groupFace, className].filter(Boolean).join(" ")} data-size={size} aria-hidden={decorative ? true : undefined} />;
 }
 
 /** The face of a conversation: the group's, or the one other account's. */

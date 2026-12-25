@@ -1,0 +1,44 @@
+# One DM process: dm@api, dm@worker, dm@web. deploy/native/release.py installs it.
+[Unit]
+Description=Silicon DM (%i)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/opt/silicon-dm/current/bin/dm-%i
+EnvironmentFile=/etc/silicon-dm/%i.env
+User=silicon-dm
+Restart=always
+RestartSec=2
+# The website cancels the uploads under way, the service answers what it has begun.
+TimeoutStopSec=30
+MemoryMax=768M
+TasksMax=256
+
+# Nothing on the host is writable but a private /tmp, and nothing is gained by breaking in.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -6,6 +6,9 @@ FROM rust:${RUST_VERSION}-bookworm AS builder
 
 WORKDIR /build
 
+# libopus, which compresses speech, is built with CMake.
+RUN apt-get update && apt-get install --yes --no-install-recommends cmake && rm -rf /var/lib/apt/lists/*
+
 COPY Cargo.toml Cargo.lock rust-toolchain.toml build.rs openapi.yaml ./
 COPY migrations ./migrations
 COPY src ./src

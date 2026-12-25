@@ -1,12 +1,15 @@
 /**
- * Uploading a file or a voice note into the signed-in Carbon's own Silicon Briefcase, through this website's server
- * (`POST /api/uploads`, spec §6.9). DM's service never handles files: a message carries only the link this returns.
+ * Uploading a file or a voice note into the signed-in Carbon's own Silicon Briefcase (spec §6.9): a large one straight
+ * to Briefcase's storage (sendDirect), anything else through this website's server (`POST /api/uploads`). DM's service
+ * never handles files: a message carries only the link this returns.
  *
  * Shared by the composer (the + menu, /upload, ⌘⇧U, paste, drag and drop) and the voice area (voice notes). The
  * composer area owns this module and the server side (app/api/uploads/**, lib/server/briefcase.ts); the voice area
  * imports it. Any size, up to Silicon Briefcase's 5 TiB per file (or the website operator's limit, GET /api/uploads/config):
  *
  *   1. preparing: the file's SHA-256, read in slices in a Web Worker (./hash.ts), with `onPrepare(done, total)`;
+ *      a file of 4 MiB or more then goes to Briefcase's storage in parts where that works here, and the rest is for
+ *      smaller files and for where it does not;
  *   2. sending: `POST /api/uploads?name=…&size=…&sha256=…` with the File itself as the body (XMLHttpRequest streams it
  *      from disk with its exact Content-Length, and is the only API that reports upload progress), `onProgress(sent,
  *      total)`; the website's server pipes it into Briefcase as it arrives;
@@ -20,8 +23,8 @@
  *
  * Offline, an upload waits for the connection instead of failing (what the website promises for everything you send:
  * it waits and goes out when you are back). A connection lost on the way stops the transfer at once (the browser's
- * `offline`), waits, and sends the file again from its first byte (Briefcase takes a file in one piece; its digest is
- * remembered, so it is not prepared twice), with `onRestart()` and `onProgress(0, size)` so the tray can say so. A
+ * `offline`) and waits; sent in parts, the file goes on from the parts that arrived, and through the website it goes
+ * again from its first byte (its digest is remembered, so it is not prepared twice), with `onRestart()` and `onProgress(0, size)` so the tray can say so. A
  * website that restarts while it has the file (a deploy: it answers `website_restarting`, a save it had is unknown to
  * the next one, or a gateway answers for it meanwhile) gets the file again the same way, after the wait it asks for.
  * Any other failure while the browser still believes it is online is reported as it is (the Carbon can retry it). Cancelling
@@ -30,7 +33,8 @@
 import { ApiError } from "@/lib/errors";
 import { ensureFreshSession, markSignedOut, refreshSessionNow } from "@/lib/client/session";
 import { rememberUploaded } from "./display";
-import { sha256Of, UnreadableFile } from "./hash";
+import { digestsOf, UnreadableFile } from "./hash";
+import { partSizeOf, type Digests } from "./sha256";
 
 /** What `POST /api/uploads` answers: the link a message carries. */
 export interface UploadedFile {
@@ -78,6 +82,18 @@ export interface UploadOptions {
 }
 
 const UPLOADS = "/api/uploads";
+const DIRECT = `${UPLOADS}/direct`;
+/**
+ * From this size up the browser sends a file to Briefcase's storage itself: a host near the Carbon, several parts at
+ * once, and a lost connection costs only the parts on their way. A smaller file arrives sooner in the one request
+ * through this website (a direct upload asks five things around its bytes).
+ */
+const DIRECT_FROM = 4 * 1024 * 1024;
+const PARTS_AT_ONCE = 6;
+/** A part that moved and then stopped for this long is given up and sent again (a connection that hangs, not breaks). */
+const PART_STALL_MS = 3 * 60_000;
+/** Rounds of a direct upload in a row that brought no part (or no answer) before it fails. */
+const DIRECT_FAILURES = 6;
 const SAVING = `${UPLOADS}/saving`;
 /** How many times a transfer cut by a lost connection (or a website restarting) starts again. */
 const RESENDS_AFTER_OFFLINE = 5;
@@ -206,11 +222,11 @@ function send(file: Blob, options: UploadOptions, contentType: string, sha256: s
   });
 }
 
-/** One upload with the session renewed first, and once more after `session_refresh_needed`. */
-async function sendSignedIn(file: Blob, options: UploadOptions, contentType: string, sha256: string): Promise<UploadedFile | StillSaving> {
+/** One request of an upload with the session renewed first, and once more after `session_refresh_needed`. */
+async function signedIn<T>(request: () => Promise<T>): Promise<T> {
   await ensureFreshSession();
   try {
-    return await send(file, options, contentType, sha256);
+    return await request();
   } catch (error) {
     if (!ApiError.is(error, "session_refresh_needed", "signed_out")) throw error;
     if (error.code === "signed_out") {
@@ -218,7 +234,7 @@ async function sendSignedIn(file: Blob, options: UploadOptions, contentType: str
       throw error;
     }
     await refreshSessionNow();
-    return send(file, options, contentType, sha256);
+    return request();
   }
 }
 
@@ -241,17 +257,14 @@ const pause = (ms: number, signal?: AbortSignal) =>
     signal?.addEventListener("abort", stop, { once: true });
   });
 
-/** Saves this tab is waiting for: cancelled at the website when the page goes (nothing would use the file). */
-const savingHere = new Set<string>();
+/** The addresses of uploads this tab is waiting for: cancelled there when the page goes (nothing would use the file). */
+const openHere = new Set<string>();
 let leavingWatched = false;
 
-/** Cancels a save at the website, even from a page that is going away (keepalive). Best effort: an unanswered save is cancelled anyway. */
-function cancelSave(id: string) {
-  try {
-    void fetch(`${SAVING}?${new URLSearchParams({ id })}`, { method: "DELETE", keepalive: true, credentials: "same-origin", cache: "no-store" }).catch(() => undefined);
-  } catch {
-    // keepalive refused (too much in flight): the website cancels a save nobody asks about by itself.
-  }
+/** Cancels an upload at the website, even from a page that is going away (keepalive). Best effort: one left behind ends by itself. */
+async function letGo(address: string): Promise<void> {
+  // Refused (too much in flight) or unanswered: the website cancels a save nobody asks about, and a reservation expires.
+  await fetch(address, { method: "DELETE", keepalive: true, credentials: "same-origin", cache: "no-store" }).catch(() => undefined);
 }
 
 function watchLeaving() {
@@ -260,7 +273,7 @@ function watchLeaving() {
   window.addEventListener("pagehide", event => {
     // A page kept for the back button comes back to its uploads; one that goes, cancels them.
     if (event.persisted) return;
-    for (const id of savingHere) cancelSave(id);
+    for (const address of openHere) void letGo(address);
   });
 }
 
@@ -270,7 +283,8 @@ function watchLeaving() {
  * connection meanwhile, so a blink is waited out (offline: until the browser is back); cancelling DELETEs the save.
  */
 async function untilSaved(id: string, signal?: AbortSignal): Promise<UploadedFile> {
-  savingHere.add(id);
+  const address = `${SAVING}?${new URLSearchParams({ id })}`;
+  openHere.add(address);
   watchLeaving();
   try {
     for (let failures = 0; ; ) {
@@ -306,10 +320,10 @@ async function untilSaved(id: string, signal?: AbortSignal): Promise<UploadedFil
       throw refusal(response.status, body, response.headers.get("retry-after"), "GET", SAVING);
     }
   } catch (error) {
-    if (isAbort(error) || signal?.aborted) cancelSave(id);
+    if (isAbort(error) || signal?.aborted) void letGo(address);
     throw error;
   } finally {
-    savingHere.delete(id);
+    openHere.delete(address);
   }
 }
 
@@ -332,16 +346,188 @@ function resendWait(error: unknown, attempt: number): number {
   return Math.min(RESEND_WAIT_MAX_MS, asked ? asked * 1000 : 2_000 * 2 ** attempt);
 }
 
+/* Straight to Briefcase's storage ------------------------------------------------------------------------------------ */
+
+/** What POST /api/uploads/direct answers: the reservation, and what the file is saved as. */
+interface Reserved {
+  upload_id: string;
+  capability: string;
+  parts_url: string;
+  stored_name: string;
+  name: string;
+  content_type: string;
+}
+
+/** A part Briefcase's storage does not hold yet: where its bytes go, with exactly these headers. */
+interface PartLink {
+  part_number: number;
+  url: string;
+  headers: Record<string, string>;
+}
+
+/** One request of a direct upload to this website's server, in its words when it refuses. */
+const askWebsite = <T>(method: "POST" | "PUT", params: Record<string, string>, options: { signal?: AbortSignal; contentType?: string }) =>
+  signedIn(async () => {
+    let response: Response;
+    try {
+      response = await fetch(`${DIRECT}?${new URLSearchParams(params)}`, { method, signal: options.signal, credentials: "same-origin", cache: "no-store", headers: options.contentType ? { "content-type": options.contentType } : {} });
+    } catch (error) {
+      if (isAbort(error)) throw error;
+      throw new ApiError({ status: 0, code: "network_error", message: "This website could not be reached.", hint: "Check the connection, then try again.", method, path: DIRECT });
+    }
+    const body = (await response.json().catch(() => null)) as ({ data?: T } & ErrorBody) | null;
+    if (response.ok && body?.data) return body.data;
+    throw refusal(response.status, body, response.headers.get("retry-after"), method, DIRECT);
+  });
+
+/** Sends one part: whether storage took it. A broken, hanging or refused transfer is false: a new link is asked for. */
+function sendPart(link: PartLink, bytes: Blob, onSent: (bytes: number) => void, signal?: AbortSignal): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(aborted());
+    const xhr = new XMLHttpRequest();
+    let stalled: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => xhr.abort();
+    const done = () => {
+      clearTimeout(stalled);
+      window.removeEventListener("offline", stop);
+      signal?.removeEventListener("abort", stop);
+    };
+    xhr.open("PUT", link.url);
+    for (const [name, value] of Object.entries(link.headers)) xhr.setRequestHeader(name, value);
+    xhr.upload.onprogress = event => {
+      // Counted from its first bytes: until then it may be waiting for one of the browser's connections to that host.
+      clearTimeout(stalled);
+      stalled = setTimeout(stop, PART_STALL_MS);
+      onSent(event.loaded);
+    };
+    xhr.onload = () => {
+      done();
+      if (xhr.status === 400 && /checksum|digest/i.test(xhr.responseText)) {
+        return reject(new ApiError({ status: 409, code: "file_changed", message: "The file's bytes are not the ones prepared for it: it changed after it was chosen, so it was not saved.", hint: "Choose the file again and send it.", method: "PUT", path: DIRECT }));
+      }
+      resolve(xhr.status >= 200 && xhr.status < 300);
+    };
+    xhr.onerror = () => {
+      done();
+      resolve(false);
+    };
+    xhr.onabort = () => {
+      done();
+      if (signal?.aborted) reject(aborted());
+      else resolve(false);
+    };
+    window.addEventListener("offline", stop);
+    signal?.addEventListener("abort", stop, { once: true });
+    xhr.send(bytes);
+  });
+}
+
+/**
+ * Sends a reserved file's parts until Briefcase's storage holds them all: asks which are missing (each with a link good
+ * for an hour), sends those, and asks again, so whatever breaks costs only the parts on their way. False when this
+ * file cannot go this way (its Briefcase keeps files in its owner's own storage, or nothing gets through to the storage
+ * from here), and then no part of it is there.
+ */
+async function sendParts(file: Blob, reserved: Reserved, digests: Digests, options: UploadOptions): Promise<boolean> {
+  const { signal } = options;
+  const partSize = partSizeOf(file.size);
+  const bytesOf = (part: number) => Math.min(partSize, file.size - (part - 1) * partSize);
+  let missing = Infinity;
+  for (let failures = 0; ; ) {
+    await whenOnline(signal);
+    let status = 0;
+    let links: PartLink[] = [];
+    try {
+      const response = await fetch(reserved.parts_url, { method: "POST", signal, credentials: "omit", cache: "no-store", headers: { "content-type": "application/json", "x-briefcase-upload-capability": reserved.capability }, body: JSON.stringify({ part_sha256: digests.parts }) });
+      status = response.status;
+      if (status === 202) links = ((await response.json()) as { parts: PartLink[] }).parts;
+    } catch (error) {
+      if (isAbort(error)) throw error;
+      status = 0;
+    }
+    if (status === 200) return true;
+    // After parts were sent: the answer that every byte is there was lost on the way (the capability ends with it), and
+    // publishing the file tells. Before: this file, or this Briefcase, takes no parts.
+    if (status >= 400 && status < 500 && status !== 408 && status !== 429) return missing !== Infinity;
+    failures = status === 202 && links.length < missing ? 0 : failures + 1;
+    if (failures > 1 && missing >= digests.parts.length) {
+      // A file that changed or went away since it was prepared cannot be read any more: say that instead.
+      await file.slice(0, 1).arrayBuffer().catch(() => { throw unreadable(); });
+      return false;
+    }
+    if (failures > DIRECT_FAILURES) throw new ApiError({ status: 0, code: "network_error", message: "The upload kept breaking on its way to Silicon Briefcase.", hint: "Check the connection, then try again.", method: "PUT", path: DIRECT });
+    if (failures) await pause(Math.min(30_000, 500 * 2 ** failures), signal);
+    if (status !== 202) continue;
+    missing = links.length;
+    const sent = new Map<number, number>();
+    const held = file.size - links.reduce((total, link) => total + bytesOf(link.part_number), 0);
+    const report = () => options.onProgress?.(Math.min(file.size, [...sent.values()].reduce((total, bytes) => total + bytes, held)), file.size);
+    report();
+    const sender = async () => {
+      for (let link = links.shift(); link; link = links.shift()) {
+        const { part_number: part } = link;
+        const start = (part - 1) * partSize;
+        const took = await sendPart(link, file.slice(start, start + bytesOf(part)), bytes => { sent.set(part, bytes); report(); }, signal);
+        // The rest would likely break the same way: the next round asks what is missing.
+        if (!took) links.length = 0;
+      }
+    };
+    await Promise.all(Array.from({ length: PARTS_AT_ONCE }, sender));
+    // A lost connection is not the storage's failure: that round does not count.
+    if (!browserOnline()) failures = -1;
+  }
+}
+
+/** Publishes a direct upload whose bytes are all there. Repeating it is safe, so a blink here never costs the bytes. */
+async function finishDirect(operation: string, reserved: Reserved, signal?: AbortSignal): Promise<string> {
+  for (let failures = 0; ; ) {
+    await whenOnline(signal);
+    try {
+      return (await askWebsite<{ url: string }>("PUT", { operation, upload: reserved.upload_id, name: reserved.stored_name }, { signal })).url;
+    } catch (error) {
+      failures += 1;
+      if (failures > DIRECT_FAILURES || !ApiError.is(error, "network_error", "website_restarting", "briefcase_unavailable", "accounts_unavailable")) throw error;
+      await pause(Math.min(8_000, 500 * 2 ** failures), signal);
+    }
+  }
+}
+
+/** Sends a file straight to Briefcase's storage; null when it has to go through this website instead. */
+async function sendDirect(file: Blob, options: UploadOptions, contentType: string, digests: Digests): Promise<UploadedFile | null> {
+  const operation = crypto.randomUUID();
+  const address = `${DIRECT}?${new URLSearchParams({ operation })}`;
+  openHere.add(address);
+  watchLeaving();
+  try {
+    const reserved = await askWebsite<Reserved>("POST", { operation, name: options.name, size: String(file.size), sha256: digests.sha256 }, { signal: options.signal, contentType });
+    if (!(await sendParts(file, reserved, digests, options))) {
+      // Let go first: until then its size counts toward the day's allowance beside the upload that follows.
+      await letGo(address);
+      return null;
+    }
+    options.onProgress?.(file.size, file.size);
+    return { url: await finishDirect(operation, reserved, options.signal), name: reserved.name, content_type: reserved.content_type, size: file.size };
+  } catch (error) {
+    // Not set up here, or a website older than this page (rolled back), which has no such route.
+    if (ApiError.is(error, "direct_upload_unavailable") || ApiError.from(error).status === 404) return null;
+    void letGo(address);
+    throw error;
+  } finally {
+    openHere.delete(address);
+  }
+}
+
 export async function uploadFile(file: Blob, options: UploadOptions): Promise<UploadedFile> {
   const contentType = options.contentType || file.type || "application/octet-stream";
-  let sha256: string;
+  let digests: Digests;
   try {
-    sha256 = await sha256Of(file, { signal: options.signal, onProgress: options.onPrepare });
+    digests = await digestsOf(file, { signal: options.signal, onProgress: options.onPrepare });
   } catch (error) {
     if (error instanceof UnreadableFile) throw unreadable();
     throw error;
   }
   let uploaded: UploadedFile | null = null;
+  let direct = file.size >= DIRECT_FROM;
   for (let attempt = 0; !uploaded; attempt++) {
     await whenOnline(options.signal);
     // Starting again from the first byte: the tray shows it.
@@ -350,7 +536,12 @@ export async function uploadFile(file: Blob, options: UploadOptions): Promise<Up
       options.onProgress?.(0, file.size);
     }
     try {
-      const sent = await sendSignedIn(file, options, contentType, sha256);
+      if (direct) {
+        uploaded = await sendDirect(file, options, contentType, digests);
+        direct = uploaded !== null;
+        continue;
+      }
+      const sent = await signedIn(() => send(file, options, contentType, digests.sha256));
       if ("saving" in sent) options.onSaving?.();
       uploaded = "saving" in sent ? await untilSaved(sent.saving, options.signal) : sent;
     } catch (error) {

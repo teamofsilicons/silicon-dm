@@ -3,9 +3,13 @@
  * Briefcase is still storing it, so the page asks GET /api/uploads/saving until it has the link. XMLHttpRequest, fetch
  * and the window are fakes here; what is checked is what the page asks, in what order, and what it does when a save is
  * cancelled, abandoned or the page goes away, and when the website restarts (a deploy) while it has the file.
+ *
+ * And a large file, sent straight to Briefcase's storage: a fake storage that checks every part against its SHA-256 as
+ * the real one does, with parts that break, answers that get lost, and the cases where the file goes through the website.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
+import { createHash } from "node:crypto";
 import { uploadFile } from "../lib/upload/client";
 
 type Listener = (event: { persisted?: boolean }) => void;
@@ -27,14 +31,17 @@ const listeners = new Map<string, Set<Listener>>();
 class FakeXhr {
   status = 0;
   response: unknown = null;
+  responseText = "";
   responseType = "";
   upload: { onprogress: ((event: { loaded: number; total: number; lengthComputable: boolean }) => void) | null; onload: (() => void) | null } = { onprogress: null, onload: null };
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
   onabort: (() => void) | null = null;
   private url = "";
+  private method = "";
   private headers: Record<string, string> = {};
-  open(_method: string, url: string) {
+  open(method: string, url: string) {
+    this.method = method;
     this.url = url;
   }
   setRequestHeader(name: string, value: string) {
@@ -47,6 +54,16 @@ class FakeXhr {
     queueMicrotask(() => this.onabort?.());
   }
   send(body: Blob) {
+    if (this.method === "PUT") {
+      void storage.put(this.url, this.headers, body).then(status => {
+        if (status === 0) return this.onerror?.();
+        this.upload.onprogress?.({ loaded: body.size, total: body.size, lengthComputable: true });
+        this.status = status;
+        this.responseText = status === 400 ? "<Error><Code>XAmzContentChecksumMismatch</Code></Error>" : "";
+        this.onload?.();
+      });
+      return;
+    }
     sent.push({ url: this.url, headers: this.headers, body });
     const [status, response] = posts.shift() ?? [500, null];
     setTimeout(() => {
@@ -58,6 +75,76 @@ class FakeXhr {
     }, 5);
   }
 }
+
+const digest = (bytes: Uint8Array, encoding: "hex" | "base64" = "hex") => createHash("sha256").update(bytes).digest(encoding);
+
+/** Briefcase's storage and the two JSON steps around it (POST and PUT /api/uploads/direct), for one file at a time. */
+class Storage {
+  /** The website's answers to POST, in order; then it reserves. */
+  refusals: Array<[number, unknown]> = [];
+  /** Statuses the parts call answers with instead of its own, in order (0: no answer at all). */
+  partsAnswers: number[] = [];
+  /** Answers to the PUT that publishes, in order (0: no answer); then it publishes. */
+  finishAnswers: number[] = [];
+  /** How often each part breaks on its way. */
+  breaks = new Map<number, number>();
+  asked = 0;
+  puts: number[] = [];
+  held = new Map<number, Uint8Array>();
+  reserved: URLSearchParams | null = null;
+  staged = false;
+
+  async answer(url: string, method: string, init: RequestInit): Promise<Response> {
+    if (url === "https://briefcase.test/parts") return this.parts(init);
+    assert.match(url, /^\/api\/uploads\/direct\?/);
+    const query = new URLSearchParams(url.split("?")[1]);
+    if (method === "POST") {
+      const refusal = this.refusals.shift();
+      if (refusal) return json(...refusal);
+      this.reserved = query;
+      return json(200, { type: "upload.direct", data: { upload_id: "up-1", capability: "cap-1", parts_url: "https://briefcase.test/parts", stored_name: "20261225-101112-k3f9a2-big.zip", name: "big.zip", content_type: "application/zip" } });
+    }
+    const status = this.finishAnswers.shift();
+    if (status === 0) throw new TypeError("Failed to fetch");
+    if (status) return json(status, { error: { code: "briefcase_unavailable", message: "no answer" } });
+    assert.equal(query.get("operation"), this.reserved!.get("operation"));
+    assert.deepEqual([query.get("upload"), query.get("name")], ["up-1", "20261225-101112-k3f9a2-big.zip"]);
+    if (!this.staged) return json(400, { error: { code: "upload_interrupted", message: "The file did not arrive completely, so nothing was saved." } });
+    return json(200, { type: "upload", data: { url: "https://briefcase.test/api/v1/public/x/apps/dm/big.zip?view=inline" } });
+  }
+
+  private parts(init: RequestInit): Response {
+    this.asked += 1;
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get("x-briefcase-upload-capability"), "cap-1");
+    assert.equal(init.credentials, "omit", "Briefcase gets the capability alone");
+    if (this.staged) return json(404, { error: { code: "not_found" } });
+    const { part_sha256: hashes } = JSON.parse(String(init.body)) as { part_sha256: string[] };
+    const missing = hashes.map((_, index) => index + 1).filter(part => !this.held.has(part));
+    if (!missing.length) this.staged = true;
+    const forced = this.partsAnswers.shift();
+    if (forced === 0) throw new TypeError("Failed to fetch");
+    if (forced) return json(forced, { error: { code: "refused" } });
+    if (this.staged) return json(200, { state: "staged" });
+    return json(202, { upload_id: "up-1", parts: missing.map(part => ({ part_number: part, url: `https://storage.test/${part}?round=${this.asked}`, headers: { "x-amz-checksum-sha256": Buffer.from(hashes[part - 1]!, "hex").toString("base64") } })) });
+  }
+
+  async put(url: string, headers: Record<string, string>, body: Blob): Promise<number> {
+    const part = Number(new URL(url).pathname.slice(1));
+    this.puts.push(part);
+    const bytes = new Uint8Array(await body.arrayBuffer());
+    const left = this.breaks.get(part) ?? 0;
+    if (left > 0) {
+      this.breaks.set(part, left - 1);
+      return 0;
+    }
+    assert.deepEqual(Object.keys(headers), ["x-amz-checksum-sha256"], "exactly the headers the link lists");
+    if (headers["x-amz-checksum-sha256"] !== digest(bytes, "base64")) return 400;
+    this.held.set(part, bytes);
+    return 200;
+  }
+}
+let storage = new Storage();
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
@@ -71,6 +158,7 @@ const fakeWindow = {
 };
 
 beforeEach(() => {
+  storage = new Storage();
   posts = [];
   asks = [];
   sent.length = 0;
@@ -81,6 +169,7 @@ beforeEach(() => {
   scope.fetch = async (input: string, init: RequestInit & { keepalive?: boolean } = {}) => {
     const method = init.method ?? "GET";
     fetched.push({ url: String(input), method, keepalive: init.keepalive === true });
+    if (method !== "GET" && method !== "DELETE") return storage.answer(String(input), method, init);
     if (method === "DELETE") return json(200, { type: "upload.cancel", data: { state: "cancelled" } });
     const next = asks.shift();
     if (!next) return json(404, { error: { code: "upload_unknown", message: "unknown", hint: "send again" } });
@@ -211,4 +300,113 @@ test("the website's own refusal in its words is never sent again by itself", asy
   posts = [[503, { error: { code: "briefcase_not_allowed", message: "Silicon Briefcase does not accept files from DM yet.", hint: "Send a link instead." } }]];
   await assert.rejects(uploadFile(file(), { name: "plan.pdf" }), (error: unknown) => (error as { code?: string }).code === "briefcase_not_allowed");
   assert.equal(sent.length, 1);
+});
+
+/* Straight to Briefcase's storage ------------------------------------------------------------------------------------ */
+
+const MIB = 1024 * 1024;
+/** 20 MiB in three parts (8, 8 and 4 MiB), each of its own bytes. */
+const bigBytes = Uint8Array.from({ length: 20 * MIB }, (_, index) => (index * 31 + (index >> 16)) & 0xff);
+const big = () => new File([bigBytes], "big.zip", { type: "application/zip" });
+const bigSaved = { url: "https://briefcase.test/api/v1/public/x/apps/dm/big.zip?view=inline", name: "big.zip", content_type: "application/zip", size: bigBytes.length };
+const cancels = () => fetched.filter(call => call.method === "DELETE").map(call => call.url);
+
+test("a large file goes to the storage itself in parts, every byte in its place, and nothing of it through the website", async () => {
+  const progress: number[] = [];
+  const uploaded = await uploadFile(big(), { name: "big.zip", onProgress: done => progress.push(done) });
+  assert.deepEqual(uploaded, bigSaved);
+  assert.equal(sent.length, 0);
+  assert.equal(storage.reserved!.get("sha256"), digest(bigBytes));
+  assert.equal(storage.reserved!.get("size"), String(bigBytes.length));
+  assert.deepEqual([...storage.held.keys()].sort(), [1, 2, 3]);
+  assert.equal(digest(Buffer.concat([1, 2, 3].map(part => storage.held.get(part)!))), digest(bigBytes));
+  assert.equal(progress.at(-1), bigBytes.length);
+  assert.ok(progress.includes(0));
+  assert.deepEqual(cancels(), [], "a finished upload is not cancelled");
+});
+
+test("a part that breaks is sent again, and only that one", async () => {
+  storage.breaks = new Map([[2, 1]]);
+  assert.deepEqual(await uploadFile(big(), { name: "big.zip" }), bigSaved);
+  assert.deepEqual([...storage.puts].sort(), [1, 2, 2, 3]);
+});
+
+test("answers lost on the way: the parts are asked for again, a lost \"all there\" is found out by publishing, and a lost publish is repeated", async () => {
+  // The first ask gets no answer; the one that finds every part there does not come back either, and the next says 404.
+  storage.partsAnswers = [0];
+  storage.finishAnswers = [0, 503];
+  const answer = storage.answer.bind(storage);
+  let lost = false;
+  storage.answer = async (url, method, init) => {
+    const response = await answer(url, method, init);
+    if (url.endsWith("/parts") && response.status === 200 && !lost) {
+      lost = true;
+      throw new TypeError("Failed to fetch");
+    }
+    return response;
+  };
+  assert.deepEqual(await uploadFile(big(), { name: "big.zip" }), bigSaved);
+  assert.equal(lost, true);
+  assert.deepEqual([...storage.puts].sort(), [1, 2, 3], "no byte went twice");
+  assert.equal(sent.length, 0);
+});
+
+test("where the storage cannot take it, the file goes through the website, once its reservation is let go", async () => {
+  const relayed = { type: "upload", data: { ...bigSaved } };
+  // This drive keeps its files elsewhere, or a Briefcase from before direct uploads.
+  for (const status of [409, 404]) {
+    storage = new Storage();
+    storage.partsAnswers = [status];
+    posts = [[200, relayed]];
+    sent.length = fetched.length = 0;
+    assert.deepEqual(await uploadFile(big(), { name: "big.zip" }), bigSaved);
+    assert.equal(storage.puts.length, 0);
+    assert.equal(sent.length, 1, String(status));
+    assert.deepEqual(cancels(), [`/api/uploads/direct?operation=${storage.reserved!.get("operation")}`]);
+  }
+  // The storage's host is blocked where this Carbon is: two rounds that bring nothing.
+  storage = new Storage();
+  storage.breaks = new Map([1, 2, 3].map(part => [part, 9]));
+  posts = [[200, relayed]];
+  sent.length = 0;
+  assert.deepEqual(await uploadFile(big(), { name: "big.zip" }), bigSaved);
+  assert.equal(sent.length, 1);
+  assert.ok(storage.puts.length <= 6, `${storage.puts.length} parts tried`);
+  // The website has it switched off, or is older than this page.
+  for (const refusal of [[409, { error: { code: "direct_upload_unavailable", message: "no" } }], [404, null]] as Array<[number, unknown]>) {
+    storage = new Storage();
+    storage.refusals = [refusal];
+    posts = [[200, relayed]];
+    sent.length = 0;
+    assert.deepEqual(await uploadFile(big(), { name: "big.zip" }), bigSaved);
+    assert.equal(storage.asked, 0);
+    assert.equal(sent.length, 1);
+  }
+});
+
+test("a refusal to reserve is the upload's own, in its words, and is not tried another way", async () => {
+  storage.refusals = [[507, { error: { code: "briefcase_full", message: "Your Silicon Briefcase is full, so the file was not saved." } }]];
+  await assert.rejects(uploadFile(big(), { name: "big.zip" }), (error: unknown) => (error as { code?: string }).code === "briefcase_full");
+  assert.equal(sent.length, 0);
+});
+
+test("a file whose bytes changed since it was prepared is refused by the storage, and said so", async () => {
+  const put = storage.put.bind(storage);
+  storage.put = (url, headers, body) => put(url, headers, url.includes("/2?") ? new Blob(["other bytes"]) : body);
+  await assert.rejects(uploadFile(big(), { name: "big.zip" }), (error: unknown) => (error as { code?: string }).code === "file_changed");
+  assert.equal(cancels().length, 1);
+});
+
+test("cancelling, or leaving the page, during a direct upload lets its reservation go", async () => {
+  storage.put = () => new Promise(() => undefined);
+  const cancel = new AbortController();
+  const upload = uploadFile(big(), { name: "big.zip", signal: cancel.signal });
+  while (!storage.asked) await new Promise(resolve => setTimeout(resolve, 5));
+  for (const listener of listeners.get("pagehide") ?? []) listener({ persisted: false });
+  assert.equal(cancels().length, 1);
+  cancel.abort();
+  await assert.rejects(upload, (error: unknown) => (error as { name?: string }).name === "AbortError");
+  assert.equal(new Set(cancels()).size, 1);
+  assert.equal(cancels().length, 2);
+  assert.ok(fetched.filter(call => call.method === "DELETE").every(call => call.keepalive));
 });

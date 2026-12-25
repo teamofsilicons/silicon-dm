@@ -187,9 +187,9 @@ Accounts event is 400 `invalid_webhook_body`.
 
 The website's server forwards the browser's calls to the DM service (`/api/…` on the website), so the service's codes
 above reach the browser unchanged, and the website shows the service's words. The DM service never handles files: the
-website's own server uploads a Carbon's file or voice note into the Carbon's Silicon Briefcase (`POST /api/uploads`),
-and serves the files in messages from its own address (`GET /api/uploads/file?url=…`), because Briefcase lets only its
-own pages load them. These codes are the website's own, in the same shape:
+website uploads a Carbon's file or voice note into the Carbon's Silicon Briefcase (`POST /api/uploads`, or
+`/api/uploads/direct` for one the page sends to Briefcase's storage itself), and can serve the files in messages from its
+own address (`GET /api/uploads/file?url=…`). These codes are the website's own, in the same shape:
 
 | Code | Status | What happened | What to do |
 | --- | --- | --- | --- |
@@ -202,6 +202,8 @@ own pages load them. These codes are the website's own, in the same shape:
 | `uploads_not_configured` | 503 | This website is not connected to Silicon Briefcase, so uploads are off. | Send a link instead (+ → Add a link). The site's maintainers: [When uploads are off](configuration.md#when-uploads-are-off). |
 | `too_many_uploads` | 429 | This account already has 6 files uploading on this website, so this one did not start (`Retry-After: 5`). | Retry it when one of them is done (the composer waits and retries by itself). |
 | `invalid_size`, `invalid_digest`, `size_mismatch` | 400 | The upload did not declare the file's size or SHA-256, or its length is not the declared size. | Reload the page and send the file again (the page declares both by itself). |
+| `invalid_upload` | 400 | A direct upload's request did not name its operation or upload by its UUID. | Reload the page and send the file again. |
+| `direct_upload_unavailable` | 409 | This website, or this Carbon's Briefcase, does not take a file straight into its storage. | Send it with `POST /api/uploads` (the page does that by itself). |
 | `length_required`, `encoded_body` | 411, 415 | The body was sent in chunks or compressed; Briefcase takes a file only as its own bytes with its exact length. | Send the file itself as the body (a browser does). |
 | `page_outdated` | 409 | The page is older than the website and does not hash files first. | Reload the page. |
 | `file_changed` | 409 | The bytes are not the ones hashed for the file: it changed on its way or after it was chosen. Nothing was saved. | Choose the file again. |

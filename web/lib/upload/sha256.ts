@@ -156,3 +156,51 @@ export function toHex(bytes: Uint8Array): string {
 
 /** The SHA-256 of bytes held in memory, as hex. */
 export const sha256Hex = (bytes: Uint8Array) => new Sha256().update(bytes).hex();
+
+const MIB = 1024 * 1024;
+const SLICE = 8 * MIB;
+/** A part read whole, for the browser's own SHA-256, is at most this (files up to 62 GB); larger ones go slice by slice. */
+const PART_AT_ONCE = 64 * MIB;
+
+/** What an upload declares: the whole file's SHA-256, and that of every part a direct upload sends (partSizeOf), in order. */
+export interface Digests {
+  sha256: string;
+  parts: string[];
+}
+
+/** Silicon Briefcase's part size for a file: a thousandth of it in whole MiB, at least 8 MiB (the last part is the rest). */
+export const partSizeOf = (size: number) => Math.max(8, Math.ceil(size / 1000 / MIB)) * MIB;
+
+/**
+ * Digests a file read in slices, so memory stays flat whatever its size: the next slice is read while this one is
+ * hashed, and a part that is one slice is digested by the browser's own code beside the whole file's here.
+ */
+export async function digestFile(file: Blob, onProgress: (done: number) => void): Promise<Digests> {
+  const partSize = partSizeOf(file.size);
+  const slice = partSize <= PART_AT_ONCE ? partSize : SLICE;
+  const read = (from: number) => (from < file.size ? file.slice(from, Math.min(from + slice, (Math.floor(from / partSize) + 1) * partSize, file.size)).arrayBuffer() : null);
+  const whole = new Sha256();
+  const parts: string[] = [];
+  let part = new Sha256();
+  let done = 0;
+  for (let next = read(0); next; ) {
+    const buffer: ArrayBuffer = await next;
+    if (!buffer.byteLength) throw new DOMException("The file ended before its size.", "NotReadableError");
+    const from = done;
+    done += buffer.byteLength;
+    next = read(done);
+    const ends = done % partSize === 0 || done === file.size;
+    const native = ends && from % partSize === 0 && globalThis.crypto?.subtle ? crypto.subtle.digest("SHA-256", buffer) : null;
+    whole.update(new Uint8Array(buffer));
+    if (native) parts.push(toHex(new Uint8Array(await native)));
+    else {
+      part.update(new Uint8Array(buffer));
+      if (ends) {
+        parts.push(part.hex());
+        part = new Sha256();
+      }
+    }
+    onProgress(done);
+  }
+  return { sha256: whole.hex(), parts };
+}

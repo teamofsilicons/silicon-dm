@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { Sha256, sha256Hex, toHex } from "../lib/upload/sha256";
+import { digestFile, partSizeOf, Sha256, sha256Hex, toHex } from "../lib/upload/sha256";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const reference = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -71,4 +71,23 @@ test("the length goes in as 64 bits: a total past 4 GiB of bits pads like node:c
     expected.update(block);
   }
   assert.equal(hash.hex(), expected.digest("hex"));
+});
+
+test("a file's parts: Briefcase's own part size, and every part's digest beside the whole file's, whatever reads them", async () => {
+  const MIB = 1024 * 1024;
+  const GIB = 1024 * MIB;
+  assert.deepEqual([1, 8 * MIB, 20 * MIB, 8000 * MIB, 8000 * MIB + 1, 100 * GIB, 5 * 1024 * GIB].map(size => partSizeOf(size) / MIB), [8, 8, 8, 8, 9, 103, 5243]);
+  const bytes = new Uint8Array(randomBytes(19 * MIB + 5));
+  const expected = { sha256: reference(bytes), parts: [0, 8, 16].map(start => reference(bytes.subarray(start * MIB, (start + 8) * MIB))) };
+  const steps: number[] = [];
+  assert.deepEqual(await digestFile(new Blob([bytes]), done => steps.push(done)), expected);
+  assert.deepEqual(steps, [8 * MIB, 16 * MIB, bytes.length]);
+  // Without the browser's own SHA-256 (a page not served over https), the same digests.
+  const own = Object.getOwnPropertyDescriptor(globalThis, "crypto")!;
+  Object.defineProperty(globalThis, "crypto", { value: {}, configurable: true });
+  try {
+    assert.deepEqual(await digestFile(new Blob([bytes]), () => undefined), expected);
+  } finally {
+    Object.defineProperty(globalThis, "crypto", own);
+  }
 });

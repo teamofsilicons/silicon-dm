@@ -1,6 +1,6 @@
 ---
 title: Deploy the DM service
-description: The runbook for production as it runs (the DM service, its worker and the website as containers on one host behind the load balancer) and the scripts that upgrade it, with database migrations and runtime grants, speech, ingress, the website and its uploads into Silicon Briefcase, rolling back, the decisions only the Carbon makes, the checks after every deployment, and the Fargate templates as the alternative.
+description: The runbook for production as it runs (the DM service, its worker and the website as systemd services on one host behind the load balancer) and the script that upgrades it, with database migrations and runtime grants, speech, ingress, the website and its uploads into Silicon Briefcase, rolling back, the decisions only the Carbon makes, the checks after every deployment, and the Fargate templates as the alternative.
 kind: instructive
 order: 80
 related:
@@ -11,8 +11,8 @@ related:
 
 # Deploy the DM service
 
-Production runs on one ARM64 host: the DM service, its worker and the website are containers there, behind the load
-balancer, and the scripts in [`deploy/parallel/`](../../deploy/parallel/) upgrade them. This runbook covers that path
+Production runs on one ARM64 host: the DM service, its worker and the website are systemd services there, without
+containers, behind the load balancer, and [`deploy/native/release.py`](../../deploy/native/release.py) upgrades them. This runbook covers that path
 first, then what every deployment needs whatever it runs on (configuration, ingress, the website's uploads), the
 decisions the Carbon makes, and the checks after a deployment. The Fargate templates in `deploy/aws/` are the
 alternative ([below](#the-alternative-fargate)).
@@ -22,82 +22,78 @@ responsible for production, or by someone they asked; nothing here runs from CI 
 
 ## Production
 
-| Part | Container (command) | Port on the host | Public name |
+| Part | Service (command) | Port on the host | Public name |
 | --- | --- | --- | --- |
-| The DM service | `dm-accounts-api` (`dm-api`) | 8081 | `https://api.dm.teamofsilicons.com` |
-| Its worker | `dm-accounts-worker` (`dm-worker`) | none | |
-| The website | `dm-accounts-web` (`node server.js`) | 4316 | `https://dm.teamofsilicons.com` |
+| The DM service | `dm@api` (`dm-api`) | 8081 | `https://api.dm.teamofsilicons.com` |
+| Its worker | `dm@worker` (`dm-worker`) | none | |
+| The website | `dm@web` (`node server.js`) | 4316 | `https://dm.teamofsilicons.com` |
 
-- **The host's network.** The containers use it directly (`--network host`), read-only, without capabilities, with a
-  64 MB tmpfs at `/tmp`. The website has another for Next's cache (`/app/.next/cache`); an upload touches neither.
-- **Memory.** 768 MB each for the service and the worker (a spoken message's render holds its audio in memory), and
-  512 MB for the website, which uploads of any size never fill (it holds none of a file's bytes).
+- **The host.** [`dm@.service`](../../deploy/native/dm@.service) runs each part as the account `silicon-dm` (10001),
+  without capabilities, on a read-only view of the host with its own `/tmp`. The website alone may write, to
+  `/var/lib/dm-browser-sessions` (its sign-ins) and `/var/cache/dm-web`; an upload touches neither. systemd restarts a
+  part that ends and starts them all with the host. `journalctl -u dm@api` reads a log, `systemctl status 'dm@*'` the
+  state.
+- **Releases** are folders in `/opt/silicon-dm/releases/`, named by their commit. `current` points at the one that runs
+  and `previous` at the one before it.
+- **Memory.** At most 768 MB each for the service and the worker (a spoken message's render holds its audio in memory),
+  and 512 MB for the website, which uploads of any size never fill (it holds none of a file's bytes).
 - **The load balancer** (`silicon-dm-production`) ends TLS, sends each public name to its port, speaks HTTP/2 to
   browsers, sets no body limit, and closes a connection on which nothing moved for 180 seconds, either way.
 - **The database** is RDS PostgreSQL `silicon_dm_accounts`. The migrator role `dm_accounts_migrator` owns its objects;
   the service and the worker run as `dm_accounts_runtime`.
-- **Settings.** Each container's environment is a 0600 file in `/opt/silicon-accounts-apps/dm/config/` (`api.env`,
-  `worker.env`, `migration.env`, `web.env`), which the scripts write from the Secrets Manager secret
-  `silicon-dm/accounts-production/runtime`. Never source those files as shell code, print them, or copy a secret out of
-  them.
+- **Settings.** Each part's environment is a 0600 file in `/opt/silicon-accounts-apps/dm/config/` (`api.env`,
+  `worker.env`, `migration.env`, `web.env`), one `KEY=value` a line, everything after the `=` taken as it is. Every
+  install writes them again as systemd reads them, in `/etc/silicon-dm/`. To change a setting, edit the first and install
+  the same release again. Never source those files as shell code, print them, or copy a secret out of them.
 - **The pre-Accounts deployment** keeps its own gateway on this host (port 4315) and its own service and database
   elsewhere, unchanged ([parallel production](../migration/parallel-production.md)).
 
 ## Upgrading production
 
-Run these as root on the host (through SSM), in this order:
+In this order; the last three as root on the host (through SSM):
 
-1. **Build the images.** Dispatch [`deployment-images.yml`](../../.github/workflows/deployment-images.yml) on the
-   reviewed commit. It builds two linux/arm64 images labelled with the commit and the version: the service's (`dm-api`,
-   `dm-worker` and `dm-migrate`) and the website's (`web/Dockerfile.gateway`), and exports each as an archive with its
-   metadata and `SHA256SUMS`. Stage both on the host and check the sums.
+1. **Build the release.** Dispatch [`deployment-images.yml`](../../.github/workflows/deployment-images.yml) on the
+   reviewed commit. Its job "ARM64 production release" builds [`deploy/native/Dockerfile`](../../deploy/native/Dockerfile):
+   the service's programs against the C library of the host's own system, the website and the Node.js that runs it. The artifact
+   `dm-production-release` has `release.tar`, `release.json` (the commit), `release.py` and `SHA256SUMS`.
 2. **Back up the database** with an RDS snapshot.
-3. **Upgrade the service and the worker.** `docker load` the service's archive, then:
+3. **Stage the artifact** in a new folder on the host and check it: `sha256sum --check SHA256SUMS`. The first time,
+   install `psql` for the grants: `dnf install postgresql17`.
+4. **Install it:**
 
    ```sh
-   python3 deploy/parallel/upgrade_service.py --image <image id> --revision <full commit> \
-     --grants deploy/runtime-grants.sql
+   python3 release.py install --stage . --revision <full commit>
    ```
 
-   It checks the image's platform, revision and version, and saves the running containers' configuration and
-   environment files in `/opt/silicon-accounts-apps/dm/best-chat-upgrade-<time>/`. Then it stops the service and the
-   worker, so no older process writes beside a newer one, and runs `dm-migrate` with `migration.env`. It applies
-   `deploy/runtime-grants.sql` as the migrator (a new table is unusable by the runtime role until it is granted). It
-   writes `api.env` and `worker.env`: the running settings, plus `DM_DEEPGRAM_API_KEY` from the secret's
-   `deepgram_api_key` field, written only into those two files and never printed. It starts both containers with 768 MB
-   (`--memory`) and waits for `/ready` (204) on `127.0.0.1:8081` and for `GET /api/v1/voices` to say `enabled: true`.
-   If any of that fails, it puts the old containers and their files back.
-4. **Upgrade the website.**
-
-   ```sh
-   python3 deploy/parallel/upgrade_web.py --stage <folder with gateway.tar, gateway.metadata.json, SHA256SUMS> \
-     --source <full commit>
-   ```
-
-   It checks the sums and the revision, loads the image, stops the running website and keeps it as
-   `dm-accounts-web-before-<time>`. Then [`install_web.py`](../../deploy/parallel/install_web.py) writes `web.env`
-   ([the website's settings](#the-websites-settings-in-production)), starts the new container and waits until `/`
-   answers 200 with the name "Silicon DM". If it does not, the previous container comes back.
+   It checks the sums and the commit, unpacks the release beside the running one and checks that its programs find
+   their libraries on this host, all while DM runs. Then it stops the three parts, so no older process writes beside a
+   newer one, runs `dm-migrate` with `migration.env`, applies `deploy/runtime-grants.sql` as the migrator (a new table is
+   unusable by the runtime role until it is granted) and starts the release. It waits for `/ready` (204) on
+   `127.0.0.1:8081`, for `GET /api/v1/voices` to say `enabled: true` and for the website to answer with the name "Silicon
+   DM", and checks that nothing had to restart. If any of that fails, what ran before runs again. It keeps the three
+   newest releases.
 5. Run the [acceptance checks](#acceptance-after-a-deployment).
 
-Upgrading stops each part for a moment. The CLI's relay retries what it sent meanwhile, and the browser's outbox does
-a few times and then offers Retry, so nothing written is lost. The website stops the uploads under way when it is told
-to stop and cancels their reservations at Briefcase, and the page sends each such file again from its first byte; see
-[stopping the website](#stopping-the-website).
+Upgrading stops DM for a moment. The CLI's relay retries what it sent meanwhile, and the browser's outbox does a few
+times and then offers Retry, so nothing written is lost. The website stops the uploads under way when it is told to stop
+and cancels their reservations at Briefcase, and the page sends each such file again from its first byte; see [stopping
+the website](#stopping-the-website).
 
-**Rolling back.** The previous containers keep their names with a suffix: `dm-accounts-api-before-0.17-<time>` and
-`dm-accounts-worker-before-0.17-<time>`, with their environment files in the backup folder, and
-`dm-accounts-web-before-<time>`. Stop and rename the new container, rename the old one back, and start it. 0.16 runs on
-the migrated database ([0.17's migrations](#the-migrations-of-017) say why for each). Its sync feed then meets
-positions it does not know, the ones 0.17's conversation events took, and answers 409 `sync_reset_required`: each
-client resets its sync once and refreshes its lists, and nothing is lost (0.16 writes no conversation events, so it
-happens once).
+**Rolling back.** `python3 release.py rollback` stops DM and starts the release before, with the same checks; run again,
+it returns to the newer one. It leaves the database as it is, which works because migrations only add. A release must say
+here when an older one cannot run on its migrations.
+
+**From containers.** The first install replaces the containers `dm-accounts-api`, `dm-accounts-worker` and
+`dm-accounts-web`. It only stops them, so a first install that fails, or `rollback` after it, starts them again. Remove
+them, Docker and the scripts in [`deploy/parallel/`](../../deploy/parallel/) once the native services have proven
+themselves. The last container version plays the audio it finds as WAV, so on the way back `release.py` also forgets the
+speech kept as Opus (migration 0065); it is rendered again when someone listens.
 
 ### The migrations of 0.17
 
 `dm-migrate` applies them in order (the journal is `public._sqlx_migrations`), without the statement timeout the
 service uses (`DM_DATABASE_STATEMENT_TIMEOUT_SECONDS` does not apply to it: a backfill on a large table must not be cut
-short), and on failure prints the whole chain of causes. Then run `deploy/runtime-grants.sql` (`upgrade_service.py`
+short), and on failure prints the whole chain of causes. Then run `deploy/runtime-grants.sql` (`release.py`
 does both).
 
 | Migration | What it does | DM 0.16 on the migrated database |
@@ -117,7 +113,7 @@ older than 30 days, which no client can still ask for.
 
 ### The website's settings in production
 
-`install_web.py` writes these into `web.env`:
+`web.env` has these (`release.py` adds `NODE_ENV` and `REFRESH_STATE_PATH`):
 
 | Variable | Value |
 | --- | --- |
@@ -128,6 +124,7 @@ older than 30 days, which no client can still ask for.
 | `PUBLIC_URL` | `https://dm.teamofsilicons.com` |
 | `HOSTNAME`, `PORT` | `0.0.0.0`, `4316` |
 | `BRIEFCASE_API_URL` | `https://api.briefcase.teamofsilicons.com`: uploads are on |
+| `BRIEFCASE_STORAGE_ORIGINS` | `https://d2o00dsgh91dpx.cloudfront.net,https://silicon-briefcase-production-234951665042-us-east-1.s3-accelerate.amazonaws.com,https://silicon-briefcase-production-234951665042-us-east-1.s3.us-east-1.amazonaws.com`: Briefcase's file host and its storage's two upload addresses, which browsers use directly |
 | `NEXT_TELEMETRY_DISABLED` | `1` |
 | `TING_BROWSER_ORIGIN` | `https://ting.teamofsilicons.com`; enable after registering `dm.syncChanged` and checking the [Ting rollout](../reference/ting.md#upgrading-the-producer) |
 
@@ -137,18 +134,16 @@ There is no `UPLOADS_MAX_BYTES`, so the website has no limit of its own and Brie
 
 ### Stopping the website
 
-The website stops the uploads under way when it is told to stop (`docker stop` sends SIGTERM). It takes no new one
+The website stops the uploads under way when it is told to stop (`systemctl stop` sends SIGTERM). It takes no new one
 (503 `website_restarting`), stops each transfer and each save that was still going after its last byte, and cancels
 their reservations at Briefcase with fresh proof tokens before the process exits. Its log says so, with how many it
 stopped (`dm: stopping; one upload was under way…`). Without that, each reservation would stay pending at Briefcase
 for up to a day, counted against the Carbon's daily allowance and their 32 unfinished uploads. The page sends each
 stopped file again from its first byte once the website is back.
 
-`docker stop` waits only 10 seconds by default before it kills the process, so the scripts give every part 30:
-`docker stop --time 30` for the website, the service and the worker, and `--stop-timeout 30` on the website's
-`docker run`. The website's cancels then have room even when Briefcase answers slowly, and the service finishes its
-requests (a sync long-poll holds up to 30 seconds; `DM_SHUTDOWN_TIMEOUT_SECONDS` is 30 by default). Stopping a part by
-hand, do the same. A deployment during a large upload costs that upload its progress, so check the website's log, or
+systemd gives every part 30 seconds to stop (`TimeoutStopSec`) before it kills the process. The website's cancels then
+have room even when Briefcase answers slowly, and the service finishes its requests (a sync long-poll holds up to 30
+seconds; `DM_SHUTDOWN_TIMEOUT_SECONDS` is 30 by default). A deployment during a large upload costs that upload its progress, so check the website's log, or
 wait, when that matters.
 
 ## The DM service's settings
@@ -171,7 +166,7 @@ including custodian changes) and, for the command, `device_flow` and `public_cli
 | `DM_PROOF_ISSUERS` | not needed | Apps allowed per proof scope |
 | `DM_TING_URL` | not needed | Ting's address when Ting delivers to Silicons ([`enable_ting.py`](../../deploy/parallel/enable_ting.py) set it in production); unset, clients sync with `GET /api/v1/sync` |
 | `DM_GIPHY_API_KEY` | not needed | Giphy key |
-| `DM_DEEPGRAM_API_KEY` | not needed | Deepgram key for voices, spoken messages, listening and transcription; `upgrade_service.py` writes it from the secret |
+| `DM_DEEPGRAM_API_KEY` | not needed | Deepgram key for voices, spoken messages, listening and transcription |
 | `DM_REPORTS_PER_HOUR` | not needed | Bug reports one account may send an hour (default 10) |
 
 Without `DM_DEEPGRAM_API_KEY` the service runs, says `speech.enabled: false` in `GET /api/v1/accounts`, and answers
@@ -228,9 +223,9 @@ default).
 
 ## The website
 
-The website is a Next.js server ([`web/Dockerfile.gateway`](../../web/Dockerfile.gateway), `node server.js`).
-Production runs it as `dm-accounts-web` on port 4316; the Fargate alternative is
+The website is a Next.js server (`node server.js`). Production runs it as `dm@web` on port 4316; the Fargate alternative is
 [`deploy/aws/web.yaml`](../../deploy/aws/web.yaml) ([its notes](../../deploy/aws/README.web.md)). Browsers talk only to
+it, except for files, which with `BRIEFCASE_STORAGE_ORIGINS` they load from Silicon Briefcase and, from 4 MiB up, send to
 it. It signs Carbons in, forwards their calls to the DM service through its same-origin proxy (`/api/…`), and saves
 their files and voice notes in Silicon Briefcase. Its settings are in
 [configuration](../reference/configuration.md#the-website).
@@ -239,6 +234,7 @@ their files and voice notes in Silicon Briefcase. Its settings are in
 | --- | --- |
 | `POST /api/uploads` | The request body is the file itself, of any size up to Briefcase's 5 TiB: no body limit, no request buffering (the website pipes the bytes on to Briefcase as they arrive; a proxy that buffers first holds the whole file and delays every byte), and no deadline for the whole request. An ordinary idle timeout is enough (60 seconds or more): bytes flow the whole time, and the website answers within about 20 seconds of the last one (see below). With nginx: `client_max_body_size 0; proxy_request_buffering off; proxy_http_version 1.1;` on that location, with `proxy_read_timeout` and `proxy_send_timeout` of at least 60 s |
 | `GET`, `DELETE /api/uploads/saving` | A file the website is still saving into Briefcase: each `GET` waits up to 25 seconds for the outcome (allow 60), `DELETE` cancels it |
+| `POST`, `PUT`, `DELETE /api/uploads/direct` | Small JSON around a file the browser sends to Briefcase's storage itself |
 | `GET`, `HEAD /api/uploads/config` | Small JSON; whether uploads are on, and the largest file |
 | `GET`, `HEAD /api/uploads/file` | Streams the files of messages (photos, audio, video) from Briefcase: keep `Range`, `If-Range` and `If-None-Match` on the way in and `206`, `Content-Range`, `Accept-Ranges` and `ETag` on the way out, never buffer or cache them (they are `Cache-Control: private`), and keep the website's `Content-Security-Policy: sandbox` and `nosniff` |
 | every page | Keep the website's own headers, in particular `Permissions-Policy: camera=(), microphone=(self), …`: voice notes and dictation need the microphone, and an edge that sends `microphone=()` instead turns them off |
@@ -262,7 +258,8 @@ included:
   seconds, longer than production's 180. An operator's `KEEP_ALIVE_TIMEOUT` (milliseconds, Next's own setting) takes
   its place. Behind a balancer whose idle timeout is longer than 180 seconds, set it above that timeout.
 
-**Uploads and the website's server.** An upload holds two connections for as long as its bytes take: the browser's, and
+**Uploads and the website's server.** With `BRIEFCASE_STORAGE_ORIGINS`, only files under 4 MiB, and those of a Briefcase
+that keeps its files in its owner's own storage, pass through the website. Such an upload holds two connections for as long as its bytes take: the browser's, and
 the website's own to Briefcase. Nothing is written to the website's disk and its memory stays bounded. Measured on a
 production build: a 6 GiB upload at 2 GB/s took a fresh server from 107 to 291 MB, three more at once added nothing, and
 at 100 MB/s it does not move. A request to a page can make it hold at most 1 MB. So the task's size does not limit a
@@ -310,7 +307,8 @@ Briefcase's own limits bound what a Carbon can send. Its operators set them:
   today). It bounds the largest single file until it grows.
 
 Set `BRIEFCASE_API_URL` on the website only once Briefcase lists `dm` (`UPLOADS_MAX_BYTES` only if you want a limit
-below Briefcase's 5 TiB). Then check an upload, a voice note and a photo in a message end to end, and one large file
+below Briefcase's 5 TiB), and `BRIEFCASE_STORAGE_ORIGINS` only once Briefcase takes direct uploads and serves previews.
+Taking `BRIEFCASE_STORAGE_ORIGINS` out again sends every byte through the website, as before it. Then check an upload, a voice note and a photo in a message end to end, and one large file
 (a few gigabytes) to see the timeouts above hold.
 
 ## Decisions for the Carbon
@@ -318,11 +316,11 @@ below Briefcase's 5 TiB). Then check an upload, a voice note and a photo in a me
 These change what DM may do for every Carbon and Silicon, and what it costs, so the Carbon responsible for production
 makes them; nothing in this repository makes them by itself.
 
-- **Speech in production.** A Deepgram key in DM's production secret (`deepgram_api_key`), which `upgrade_service.py`
-  passes to both the API and the worker as `DM_DEEPGRAM_API_KEY`. Deepgram then renders and transcribes, billed to that
+- **Speech in production.** A Deepgram key (`deepgram_api_key` in DM's production secret), as `DM_DEEPGRAM_API_KEY` in
+  `api.env` and `worker.env`. Deepgram then renders and transcribes, billed to that
   key, within the per-account limits in [configuration](../reference/configuration.md#speech).
 - **Uploads into Briefcase.** `dm` in production Briefcase's `BRIEFCASE_PROOF_ISSUERS` for the five upload scopes
-  above, and `BRIEFCASE_API_URL` on the website (`install_web.py` sets it). DM can then write into every Carbon's
+  above, and `BRIEFCASE_API_URL` on the website. DM can then write into every Carbon's
   Briefcase, only under `apps/dm/` and only with that Carbon's own sign-in, files of any size up to Briefcase's 5 TiB.
 - **How large a file can be in practice.** Briefcase's daily allowance (100 GiB a Briefcase by default), its upload
   deadline and its temporary disk, above.
@@ -345,12 +343,13 @@ The Carbon turned speech and uploads on for DM 0.17 (18 October 2026): speech wi
 8. With uploads on: on the website, attach a photo and record a voice note; both arrive, play and open from the
    other Carbon's browser (`GET /api/uploads/config` answers `enabled: true`, `capped: false` unless you set
    `UPLOADS_MAX_BYTES`). Then send a file of a few gigabytes: it prepares, shows its speed and time left, arrives,
-   and opens through the website (its download is streamed with `Range`). A file large enough that Briefcase takes
+   and opens. With `BRIEFCASE_STORAGE_ORIGINS`, the browser's network panel shows its bytes going to Briefcase's storage
+   and photos coming from Briefcase with `view=preview`, none of them through `/api/uploads`. Without it, a file large enough that Briefcase takes
    more than 20 seconds to store it (tens of gigabytes) says "Saving… this can take a few minutes" and then arrives.
    The website's log has no `upload failed: briefcase_not_allowed` line.
 9. On the host, `curl -sI http://127.0.0.1:4316/robots.txt` says `Keep-Alive: timeout=185`. The first answer after a
    start still says 5, because Node writes it before the website changes the setting.
-10. Record the image digests, the migration version and the observed outcomes (no secrets).
+10. Record the commit, the sum of `release.tar`, the migration version and the observed outcomes (no secrets).
 
 ## The alternative: Fargate
 

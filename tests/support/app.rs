@@ -173,6 +173,7 @@ impl TestApp {
             settings: Arc::new(settings),
             store,
             accounts: AccountRuntime::default(),
+            contract_usage: Arc::default(),
             sync: SyncHub::default(),
             speech,
         };

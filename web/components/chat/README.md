@@ -242,12 +242,16 @@ the files inside folders (`lib/upload/drop.ts`; hidden ones left out), and a pic
 its link (never fetched by DM's server). The path a file takes:
 
 1. **Preparing** (`lib/upload/hash.ts`, `sha256.ts`): its SHA-256, read in slices in a Web Worker (WebCrypto at once up
-   to 8 MiB), remembered per file so a file sent again is not read twice; Briefcase reserves an upload by its size and
+   to 8 MiB) together with each part's, remembered per file so a file sent again is not read twice; Briefcase reserves an upload by its size and
    digest.
-2. **Sending** (`lib/upload/client.ts` `uploadFile`): `POST /api/uploads?name=…&size=…&sha256=…` with the File itself as
+2. **Straight to the storage** (`client.ts` `sendDirect`, `app/api/uploads/direct/route.ts`): with
+   `BRIEFCASE_STORAGE_ORIGINS`, a file of 4 MiB or more is reserved by the website, sent by the page to Briefcase's storage
+   in parts (six at once; only the parts still missing go again) and published by the website; the next three steps are
+   for every other file, and for this one when Briefcase or the network takes no parts.
+3. **Sending** (`lib/upload/client.ts` `uploadFile`): `POST /api/uploads?name=…&size=…&sha256=…` with the File itself as
    the body, through XMLHttpRequest (it streams from disk with the exact Content-Length, and reports progress).
    Offline it waits; a connection lost on the way sends the file again from its first byte.
-3. **Saving** (`app/api/uploads/route.ts`, `lib/server/briefcase.ts`): the website's server pipes the bytes into the
+4. **Saving** (`app/api/uploads/route.ts`, `lib/server/briefcase.ts`): the website's server pipes the bytes into the
    Carbon's own Briefcase (`apps/dm/`) as they arrive, never holding them on disk or in memory: as DM acting for the
    Carbon (a User verification proof per upload, a fresh proof token per Briefcase request, revoked after), reserve,
    transfer with the exact Content-Length (asking `Expect: 100-continue`, so a refusal from the headers arrives before
@@ -260,7 +264,7 @@ its link (never fetched by DM's server). The path a file takes:
    `website_restarting`; the page sends the file again by itself) and stops those under way, cancelling their
    reservations (`stopUploads`; a save after its 202 is kept alive for Next's exit with `after()`). A cancel Briefcase
    refuses is logged and never reported as done.
-4. **Still saving**: when Briefcase has not answered 20 s after the last byte (it stores a large file for minutes
+5. **Still saving**: when Briefcase has not answered 20 s after the last byte (it stores a large file for minutes
    before it answers, and a load balancer cuts a request that stays silent), the server answers 202
    `{"type": "upload.saving", "data": {id, name, content_type, size}}` and goes on saving; the page asks
    `GET /api/uploads/saving?id=…` (each ask waits up to 25 s) until it has the link, and `DELETE` cancels it (the tray's
@@ -276,11 +280,12 @@ never logs a file's name or bytes. The tray shows each file's stage, bytes, spee
 100 items, DM's own limit for a message). A drop's loose files go in at once; a dropped folder with more than 20 files
 asks only about the folder's files and names what it left out (`composer/drop-plan.ts` `planDrop`). What the composer
 says goes through two always-mounted live regions, and the empty field's words fit its width
-(`composer/placeholder.ts` `fitPlaceholder`). `GET|HEAD /api/uploads/file?url=` is the only way the browser loads
-Briefcase's bytes (they come with `Cross-Origin-Resource-Policy: same-origin`): only the configured Briefcase's public
+(`composer/placeholder.ts` `fitPlaceholder`). With `BRIEFCASE_STORAGE_ORIGINS` the browser loads
+Briefcase's files from Briefcase itself, photos as its small previews (`previewUrl`). Otherwise they come through
+`GET|HEAD /api/uploads/file?url=`: only the configured Briefcase's public
 files, Range passed through, inline only for raster images, audio, video and PDF, everything else
 `application/octet-stream` as an attachment, always `nosniff` and a sandbox CSP, so an uploaded file can never run as
-DM. `lib/upload/display.ts` `displayUrl`: Briefcase links through the proxy; this tab's own pictures, audio and video
+DM. `lib/upload/display.ts` `displayUrl`: Briefcase links from Briefcase or through that route; this tab's own pictures, audio and video
 from local bytes, never other types, since a `blob:` URL is DM's origin.
 
 ### Voice (`voice/**`, `lib/voice/**`)

@@ -16,8 +16,9 @@ import { afterEach, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
 import { POST } from "../app/api/uploads/route";
 import { DELETE as cancelSave, GET as askSave } from "../app/api/uploads/saving/route";
-import { claimUploadSlot, cleanFileName, contentTypeFor, declaredFile, MAX_UPLOADS_PER_ACCOUNT, originalName, saveToBriefcase, SAVING_TIMING, sendBytes, stopUploads, storedName, UploadFailure, UploadProof, uploadsSettings, type EnabledUploads } from "../lib/server/briefcase";
+import { claimUploadSlot, cleanFileName, contentTypeFor, declaredFile, MAX_UPLOADS_PER_ACCOUNT, saveToBriefcase, SAVING_TIMING, sendBytes, stopUploads, storedName, UploadFailure, UploadProof, uploadsSettings, type EnabledUploads } from "../lib/server/briefcase";
 import { serverEnv } from "../lib/server/env";
+import { originalName } from "../lib/upload/display";
 import { sealSession, type StoredSession } from "../lib/server/session";
 import { applyTestEnv } from "./env";
 

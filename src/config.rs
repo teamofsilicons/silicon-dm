@@ -606,7 +606,7 @@ impl Settings {
         };
         let worker = WorkerSettings {
             batch_size: parse_or("DM_DELIVERY_BATCH_SIZE", "100")?,
-            poll_interval: duration_milliseconds("DM_DELIVERY_POLL_INTERVAL_MILLISECONDS", 250)?,
+            poll_interval: duration_milliseconds("DM_DELIVERY_POLL_INTERVAL_MILLISECONDS", 2_000)?,
             lease_duration: duration_seconds("DM_DELIVERY_LEASE_SECONDS", 30)?,
             max_attempts: parse_or("DM_DELIVERY_MAX_ATTEMPTS", "20")?,
             max_retry_delay: duration_seconds("DM_DELIVERY_MAX_RETRY_SECONDS", 300)?,

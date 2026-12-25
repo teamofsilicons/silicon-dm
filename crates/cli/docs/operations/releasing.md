@@ -37,6 +37,7 @@ by the workflow: each step that reaches people is a deliberate command.
    python3 scripts/sync-cli-docs.py --check
    python3 -m unittest discover -s scripts -p 'test_*.py'
    python3 -m unittest discover -s deploy/aws -p 'test_*.py'
+   python3 -m unittest discover -s deploy/native -p 'test_*.py'
    (cd docs-site && npm ci && npm run build && npm run check)
    (cd web && pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test && pnpm build)
    ```
@@ -134,13 +135,12 @@ from older releases keep working; add a redirect whenever you move a page.
 
 ## 6. Deploy the service
 
-A release that changes the service also needs a deployment: a new service image, its migrations and
-new task definitions ([deploying the service](deployment.md)). Deploy the service before you promote
+A release that changes the service also needs a deployment: a build of the reviewed commit and its
+migrations ([deploying the service](deployment.md)). Deploy the service before you promote
 a CLI that needs its new routes: the CLI refuses an older service rather than half-working with it.
 
 ## 7. Deploy the website
 
-The website ships with the service it talks to: build `web/Dockerfile.gateway` and deploy it after
-the service, as [`deploy/aws/README.web.md`](../../deploy/aws/README.web.md) and `web/README.md`
-describe. A Carbon's open tab keeps the
+The website is in the same production release as the service it talks to, so the step above deploys
+it too. A Carbon's open tab keeps the
 version it loaded until it reloads, which is one more reason contract 4 changes only by adding.

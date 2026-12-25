@@ -45,8 +45,10 @@ pub struct AudioMeta {
     pub duration_milliseconds: u32,
     /// 64 loudness values, 0 to 100.
     pub peaks: Vec<i16>,
-    /// Size of the WAV file.
+    /// Size of the cached file.
     pub bytes: u64,
+    /// Whether the cached file is Ogg Opus (WAV before DM compressed its renderings).
+    pub compressed: bool,
 }
 
 #[derive(FromRow)]
@@ -55,6 +57,7 @@ struct AudioMetaRecord {
     duration_ms: i32,
     peaks: Vec<i16>,
     bytes: i64,
+    compressed: bool,
     last_used_at: OffsetDateTime,
 }
 
@@ -65,6 +68,7 @@ impl AudioMetaRecord {
             duration_milliseconds: u32::try_from(self.duration_ms).map_err(AppError::internal)?,
             peaks: self.peaks,
             bytes: u64::try_from(self.bytes).map_err(AppError::internal)?,
+            compressed: self.compressed,
         })
     }
 }
@@ -361,7 +365,7 @@ impl PostgresStore {
     /// Database failures.
     pub async fn speech_audio_meta(&self, cache_key: &[u8; 32]) -> AppResult<Option<AudioMeta>> {
         let Some(record) = sqlx::query_as::<_, AudioMetaRecord>(
-            "SELECT etag, duration_ms, peaks, bytes, last_used_at FROM speech_audio WHERE cache_key = $1",
+            "SELECT etag, duration_ms, peaks, bytes, encoding = 'opus' AS compressed, last_used_at FROM speech_audio WHERE cache_key = $1",
         )
         .bind(cache_key.as_slice())
         .fetch_optional(self.pool())
@@ -380,7 +384,7 @@ impl PostgresStore {
         record.meta().map(Some)
     }
 
-    /// `length` bytes of the cached WAV `etag` from `start` (only those bytes are read; the
+    /// `length` bytes of the cached file `etag` from `start` (only those bytes are read; the
     /// column is stored uncompressed). `None` when the rendering was evicted or replaced, so
     /// one response never mixes two renderings.
     ///
@@ -414,7 +418,8 @@ impl PostgresStore {
     pub async fn store_speech_audio(
         &self,
         cache_key: &[u8; 32],
-        wav: &[u8],
+        audio: &[u8],
+        compressed: bool,
         duration_milliseconds: u32,
         peaks: &[i16],
     ) -> AppResult<AudioMeta> {
@@ -423,20 +428,21 @@ impl PostgresStore {
                 "a rendering needs 64 peaks"
             )));
         }
-        let etag = blake3::hash(wav).to_hex()[..32].to_owned();
-        let bytes = i64::try_from(wav.len()).map_err(AppError::internal)?;
+        let etag = blake3::hash(audio).to_hex()[..32].to_owned();
+        let bytes = i64::try_from(audio.len()).map_err(AppError::internal)?;
         let duration = i32::try_from(duration_milliseconds).map_err(AppError::internal)?;
         sqlx::query(
-            "INSERT INTO speech_audio (cache_key, wav, etag, duration_ms, peaks, bytes)
-             VALUES ($1, $2, $3, $4, $5, $6)
+            "INSERT INTO speech_audio (cache_key, wav, etag, duration_ms, peaks, bytes, encoding)
+             VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7 THEN 'opus' ELSE 'wav' END)
              ON CONFLICT (cache_key) DO NOTHING",
         )
         .bind(cache_key.as_slice())
-        .bind(wav)
+        .bind(audio)
         .bind(&etag)
         .bind(duration)
         .bind(peaks)
         .bind(bytes)
+        .bind(compressed)
         .execute(self.pool())
         .await
         .map_err(map_constraint_error)?;

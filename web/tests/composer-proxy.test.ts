@@ -9,9 +9,9 @@ import { afterEach, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
 import { GET as config } from "../app/api/uploads/config/route";
 import { GET, HEAD } from "../app/api/uploads/file/route";
-import { fileResponseHeaders, publicFileTarget, uploadsSettings, type EnabledUploads } from "../lib/server/briefcase";
+import { directFiles, directOrigins, fileResponseHeaders, publicFileTarget, uploadsSettings, type EnabledUploads } from "../lib/server/briefcase";
 import { sealSession, type StoredSession } from "../lib/server/session";
-import { displayUrl, downloadUrl, isBriefcaseFile, loadsByItself, remoteSite, showsFromLocalBytes } from "../lib/upload/display";
+import { displayUrl, downloadUrl, isBriefcaseFile, loadsByItself, loadsFrom, posterUrl, previewUrl, readable, remoteSite, showsFromLocalBytes, speechUrl } from "../lib/upload/display";
 import { applyTestEnv, json, mockFetch } from "./env";
 
 const ACCOUNT = { uuid: "nln", kind: "carbon" as const, id: "c:ada", display_name: "Ada", pfp_url: null, custodian: null };
@@ -266,4 +266,44 @@ test("what may load by itself as a message is shown: Briefcase files (through th
 test("your own upload shows from this tab's bytes only for pictures, recordings and video (a blob: URL is DM's origin)", () => {
   for (const type of ["image/png", "image/jpeg", "image/webp", "audio/webm;codecs=opus", "audio/mp4", "video/mp4", "IMAGE/PNG"]) assert.equal(showsFromLocalBytes(type), true, type);
   for (const type of ["text/html", "image/svg+xml", "application/pdf", "application/javascript", "text/plain", "application/octet-stream", "", "application/xhtml+xml"]) assert.equal(showsFromLocalBytes(type), false, type);
+});
+
+test("the configured Briefcase's files load from it directly; a link that only looks like one never does", () => {
+  const stored = "https://api.briefcase.test/api/v1/public/9e9693be-62a6-414c-9cb0-78453a2337f0/apps/dm/20261224-101112-k3f9a2-beach%20day.jpg";
+  const storage = "https://files.briefcase.test, https://bucket.storage.test";
+  const settings = enabled({ BRIEFCASE_API_URL: API, BRIEFCASE_STORAGE_ORIGINS: storage });
+  assert.deepEqual(directFiles(settings), { links: `${API}/api/v1/public/`, files: `${API}/api/v1/public/` });
+  assert.deepEqual(directOrigins(settings), [API, "https://files.briefcase.test", "https://bucket.storage.test"]);
+  assert.equal(directFiles(enabled({ BRIEFCASE_API_URL: API })), null, "without the storage's origins, every file comes through this website");
+  assert.deepEqual(directOrigins(uploadsSettings({ BRIEFCASE_STORAGE_ORIGINS: storage })), []);
+  loadsFrom(directFiles(settings));
+  try {
+    assert.equal(displayUrl(`${stored}?view=attachment#x`), `${stored}?view=inline&direct=true`);
+    assert.equal(previewUrl(stored), `${stored}?view=preview&direct=true`);
+    assert.equal(posterUrl(stored), `${stored}?view=preview&direct=true`);
+    assert.equal(downloadUrl(stored), `${stored}?view=attachment&direct=true&filename=beach%20day.jpg`);
+    assert.equal(speechUrl(stored, true), `${stored}?view=inline&direct=true&light=true`);
+    assert.equal(speechUrl(stored, false), displayUrl(stored));
+    assert.equal(readable(displayUrl(stored)), true);
+    // Anyone may run a site with such a path: loading from it would tell it who reads the message.
+    for (const other of [stored.replace("api.briefcase.test", "tracker.example"), stored.replace("api.briefcase.test", "api.briefcase.test.tracker.example"), stored.replace("https:", "http:"), stored.replace("api.briefcase.test", "api.briefcase.test:8443")]) {
+      for (const shown of [displayUrl(other), previewUrl(other), downloadUrl(other), speechUrl(other, true)]) assert.match(shown, /^\/api\/uploads\/file\?url=/, other);
+      assert.equal(posterUrl(other), undefined);
+    }
+    assert.equal(previewUrl("https://media.giphy.com/media/x/giphy.gif"), "https://media.giphy.com/media/x/giphy.gif");
+    assert.equal(readable("https://media.giphy.com/media/x/giphy.gif"), false);
+    // A stand-in on this machine: links say https (DM's service takes only those), the bytes come over http.
+    loadsFrom(directFiles(enabled({ BRIEFCASE_API_URL: "http://127.0.0.1:4541", BRIEFCASE_STORAGE_ORIGINS: "http://127.0.0.1:4541" })));
+    assert.equal(displayUrl(stored.replace("api.briefcase.test", "127.0.0.1:4541")), `${stored.replace("https://api.briefcase.test", "http://127.0.0.1:4541")}?view=inline&direct=true`);
+  } finally {
+    loadsFrom(null);
+  }
+});
+
+test("settings: the storage's origins go into the security policy, so anything but an exact https origin switches uploads off", () => {
+  for (const wrong of ["files.briefcase.test", "http://files.briefcase.test", "https://files.briefcase.test/path", "https://a:b@files.briefcase.test", "https://files.briefcase.test; script-src *", "*", "https://ok.test,nope"]) {
+    const settings = uploadsSettings({ BRIEFCASE_API_URL: API, BRIEFCASE_STORAGE_ORIGINS: wrong });
+    assert.equal(settings.enabled, false, wrong);
+    assert.match(settings.enabled ? "" : settings.problem, /BRIEFCASE_STORAGE_ORIGINS/);
+  }
 });

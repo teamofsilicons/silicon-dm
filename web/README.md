@@ -14,8 +14,9 @@ against Silicon Accounts' JWKS, and every write must come from this site's own p
 | `/api/<service path>` | The DM service, called with the session's token (`app/api/[...path]/route.ts`); Range, ETag and If-None-Match pass through for speech audio |
 | `POST /api/uploads?name=&size=&sha256=` | Saves a file or voice note into the Carbon's own Silicon Briefcase (`apps/dm/`) as DM acting for them, and answers its link (or 202 while Briefcase is still saving a large file) |
 | `GET`/`DELETE /api/uploads/saving?id=` | A file still being saved into Briefcase after its last byte (the POST answered 202): ask until it has the link; `DELETE` cancels it |
+| `POST`/`PUT`/`DELETE /api/uploads/direct?operation=` | Around a large file the page sends to Briefcase's storage itself: reserve it, publish it, let it go (with `BRIEFCASE_STORAGE_ORIGINS`) |
 | `GET /api/uploads/config` | Whether uploads are on here, why not, and the largest file |
-| `GET`/`HEAD /api/uploads/file?url=` | The only way a browser loads Briefcase's bytes: the configured Briefcase's public files only, inline only for pictures, audio, video and PDF (everything else is a download), always nosniff and a sandbox CSP |
+| `GET`/`HEAD /api/uploads/file?url=` | A message's file through this website, where `BRIEFCASE_STORAGE_ORIGINS` is unset (with it, pages load files from Briefcase itself): the configured Briefcase's public files only, inline only for pictures, audio, video and PDF (everything else is a download), always nosniff and a sandbox CSP |
 | `/llms.txt`, `/llms-full.txt`, `/robots.txt`, `/sitemap.xml` | For Silicons and crawlers (`lib/agent/files.ts`) |
 
 Every page gets a fresh CSP nonce (`proxy.ts`): scripts from this site only, `connect-src 'self'` plus the optional exact Ting receiver origin, no framing, and the
@@ -53,6 +54,7 @@ Read on the server at request time (a missing or malformed value stops the serve
 | `PUBLIC_URL` | This site's origin; `{PUBLIC_URL}/auth/callback` is registered at Silicon Accounts |
 | `EXTRA_IMG_ORIGINS`, `EXTRA_ORIGINS` | More profile-photo origins; another explicitly trusted origin of this site |
 | `BRIEFCASE_API_URL` | Silicon Briefcase's API origin, where this website saves a Carbon's files and voice notes (https; plain http only for a stand-in on this machine). Unset: uploads are off, the + menu and the microphone say so, and links, GIFs and dictation still work |
+| `BRIEFCASE_STORAGE_ORIGINS` | Where Briefcase keeps its files (https origins, comma separated): browsers load files from there and send those of 4 MiB or more straight there. Unset: every byte passes through this website |
 | `UPLOADS_MAX_BYTES` | Optional: the largest file this website takes, in bytes, for an operator who wants a limit of their own (a larger one is refused before any byte is sent). Unset, the only limit is Silicon Briefcase's, 5 TiB a file; files pass through without being held on disk or in memory |
 | `KEEP_ALIVE_TIMEOUT` | Optional, in milliseconds (Next's own setting): how long an idle connection is kept. Unset, the website keeps it 185 s, longer than a load balancer's 180 s, so the balancer never reuses a connection the server just closed (`prepareServer`, `instrumentation.ts`) |
 
@@ -86,10 +88,9 @@ Testing section has the rules for running beside others on one stack.
 
 ## Deployment
 
-Build `Dockerfile.gateway` with the web directory as its context. It produces the Next standalone server (`node
-server.js`; the artifact keeps the gateway name for release compatibility). Production runs it as `dm-accounts-web` on
-port 4316 behind the load balancer, upgraded with `deploy/parallel/upgrade_web.py`; `deploy/aws/web.yaml` is the
-Fargate alternative. When the server starts, `instrumentation.ts` runs `prepareServer` (`lib/server/briefcase.ts`):
+Production runs the Next standalone server (`node server.js`) as the systemd service `dm@web` on port 4316 behind the
+load balancer; `deploy/native/` builds it with the DM service and installs both. `Dockerfile.gateway` builds it as an
+image for the Fargate alternative, `deploy/aws/web.yaml`. When the server starts, `instrumentation.ts` runs `prepareServer` (`lib/server/briefcase.ts`):
 from its first request a request's body may take a day (Node's own limit is 5 minutes) and idle connections are kept
 185 s; told to stop, it takes no new upload and cancels those under way. `../docs/operations/deployment.md` has the
 host, the settings, stopping, rolling back and the checks after a deployment.

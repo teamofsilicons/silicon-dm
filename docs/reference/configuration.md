@@ -134,7 +134,7 @@ were sent in either way.
 | `DM_TING_APP_ID` | `ting` | Ting's app id in Silicon Accounts: the receiving app of the proofs DM sends Ting |
 | `DM_TING_REQUEST_TIMEOUT_SECONDS` | `15` | Calls to Ting |
 | `DM_DELIVERY_BATCH_SIZE` | `100` | Ting handoffs claimed at once |
-| `DM_DELIVERY_POLL_INTERVAL_MILLISECONDS` | `250` | How often the handoff worker looks for work when idle |
+| `DM_DELIVERY_POLL_INTERVAL_MILLISECONDS` | `2000` | How often the handoff worker looks for work when idle; a new handoff wakes it at once, so this only bounds retries and a lost wake-up |
 | `DM_DELIVERY_LEASE_SECONDS` | `30` | How long a claimed handoff is held before another worker may take it |
 | `DM_DELIVERY_MAX_ATTEMPTS` | `20` | Attempts before a handoff is set aside |
 | `DM_DELIVERY_MAX_RETRY_SECONDS` | `300` | Longest pause between attempts |
@@ -194,11 +194,13 @@ The website's server (Next.js) reads these at request time; none of them reaches
 | `PUBLIC_URL` | The website's own origin; `{PUBLIC_URL}/auth/callback` is registered at Silicon Accounts |
 | `EXTRA_IMG_ORIGINS`, `EXTRA_ORIGINS` | More trusted profile-photo origins; another explicitly trusted website origin |
 | `BRIEFCASE_API_URL` | Silicon Briefcase's API origin, where the website saves a Carbon's files and voice notes (in `apps/dm/` of the Carbon's own Briefcase). Unset: uploads are off and the website says so; links and GIFs still work |
+| `BRIEFCASE_STORAGE_ORIGINS` | Where Silicon Briefcase keeps its files, as `https://` origins separated by commas. With it, browsers load the files in messages from Briefcase itself (photos as small previews), and send a file of 4 MiB or more straight to that storage; the website's security policy lets its pages reach exactly these origins and `BRIEFCASE_API_URL`. Unset (the default), every byte passes through the website |
 | `UPLOADS_MAX_BYTES` | Optional: a limit of the website's own on one file, in bytes, for an operator who wants one. Unset (the default), the website takes files of any size up to Silicon Briefcase's 5 TiB |
 | `KEEP_ALIVE_TIMEOUT` | Optional, in milliseconds (Next's own setting): how long the website keeps an idle connection. Unset, it keeps one 185 seconds, longer than a load balancer keeps its own (production's: 180); behind a balancer whose idle timeout is longer, set it above that, or the balancer now and then reuses a connection the website is closing and answers 502 |
 
 The DM service never handles files: uploads are the website's job, done as DM acting for the Carbon at Silicon
-Briefcase with User verification proofs. The website's server passes each file's bytes through to Briefcase as they
+Briefcase with User verification proofs. With `BRIEFCASE_STORAGE_ORIGINS`, a large file's bytes never reach the website.
+Otherwise the website's server passes each file's bytes through to Briefcase as they
 arrive and keeps none of them, so it needs no disk for uploads and its memory does not grow with a file's size; what
 sits in front of it must not limit or buffer the upload's body ([the website's ingress](../operations/deployment.md#the-website)).
 Production needs Briefcase to accept DM's proofs for its upload scopes
@@ -218,6 +220,7 @@ a line that starts `dm: Uploads are off:`. What each one means:
 | --- | --- | --- |
 | "Uploads are not set up on this DM website yet." | `BRIEFCASE_API_URL is not set` | Set `BRIEFCASE_API_URL` to Briefcase's API origin, such as `https://api.briefcase.teamofsilicons.com` (after Briefcase accepts DM's proofs) |
 | "Uploads are not working on this DM website: its setup needs fixing." | `BRIEFCASE_API_URL is not a URL`, `… must start with https://`, `… must be an origin (and a path) without credentials, a query or a #fragment` | Give the origin alone; plain `http` works only for a stand-in on this machine |
+| the same | `BRIEFCASE_STORAGE_ORIGINS must be https:// origins separated by commas, with no path` | Give origins alone, such as `https://files.example.com`, or unset it to pass files through the website |
 | the same | `UPLOADS_MAX_BYTES is not a whole number of bytes` | A whole number of bytes, such as `1073741824` (1 GiB), or unset for no limit of the website's own |
 
 Once uploads are on, a refusal by Silicon Accounts or Briefcase reaches the Carbon as the upload's own error

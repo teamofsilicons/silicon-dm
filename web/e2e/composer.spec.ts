@@ -8,7 +8,7 @@
  */
 import { join } from "node:path";
 import { expect, test, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
-import { accountsSession, runAccounts, sameOrigin, signIn, watchErrors } from "./support";
+import { accountsSession, BRIEFCASE, briefcaseImage, runAccounts, sameOrigin, signIn, watchErrors } from "./support";
 
 /** A 12 × 8 PNG (a dusk sky over the sea). */
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAIAAABChommAAAAPklEQVR4nGP4taqCIGJ4vqmPIGK4umsJQcRw+NAugohh46kLWNH/az1ABGEzuOZOJYgYrBM6CCIGw+BqgggAm7etGSu/h7MAAAAASUVORK5CYII=", "base64");
@@ -59,7 +59,7 @@ async function twoCarbons(browser: Browser, stamp: string, options: BrowserConte
 const tray = (page: Page) => page.getByRole("list", { name: "Going with this message" });
 const article = (page: Page, text: string) => page.locator("article[data-message-code]", { hasText: text });
 
-test("a file goes into Silicon Briefcase with its progress, sends when ready, and the other Carbon sees it through this website", async ({ browser }) => {
+test("a file goes into Silicon Briefcase with its progress, sends when ready, and the other Carbon sees it from Briefcase", async ({ browser }) => {
   const stamp = Date.now().toString(36);
   const { page, friend, close } = await twoCarbons(browser, stamp);
   const errors = watchErrors(page);
@@ -86,15 +86,18 @@ test("a file goes into Silicon Briefcase with its progress, sends when ready, an
   await expect(tray(page)).toHaveCount(0);
   await expect(field).toHaveValue("");
 
-  // Bo sees the picture through this website's proxy (Briefcase serves its bytes to its own origin only).
+  // Bo sees the picture's small copy from Briefcase itself.
   await friend.goto(page.url());
   await hydrated(friend);
   const theirs = article(friend, `Harbour photo ${stamp}`);
   await expect(theirs).toBeVisible();
-  const image = theirs.locator('img[src^="/api/uploads/file?url="]').first();
+  const image = theirs.locator(briefcaseImage).first();
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => (node.complete ? node.naturalWidth : 0))).toBe(12);
-  const bytes = await friend.request.get((await image.getAttribute("src"))!);
+  const shown = new URL((await image.getAttribute("src"))!);
+  expect(shown.search).toBe("?view=preview&direct=true");
+  // This website still answers for the same link (a tab opened before this version, a website without direct files).
+  const bytes = await friend.request.get(`/api/uploads/file?url=${encodeURIComponent(`https://${shown.host}${shown.pathname}?view=inline`)}`);
   expect(bytes.status()).toBe(200);
   expect(bytes.headers()["content-type"]).toBe("image/png");
   expect(bytes.headers()["x-content-type-options"]).toBe("nosniff");
@@ -151,7 +154,7 @@ test("a pasted picture and a dropped file land in the tray and go with the messa
   const mine = article(page, `Pasted and dropped ${stamp}`);
   await expect(mine).toBeVisible({ timeout: 30_000 });
   await expect(mine.getByText("call-notes.txt")).toBeVisible();
-  await expect(mine.locator(`img[src^="blob:"], img[src^="/api/uploads/file"]`).first()).toBeVisible();
+  await expect(mine.locator(`img[src^="blob:"], ${briefcaseImage}`).first()).toBeVisible();
   expect(errors).toEqual([]);
   await close();
 });
@@ -325,7 +328,7 @@ test("offline, a file waits for the connection, says so, and the message goes wh
   await close();
 });
 
-test("your own HTML file opens through this website's file proxy as a download, never as a page of DM's", async ({ browser }) => {
+test("your own HTML file opens at Briefcase, where it can run nothing, never as a page of DM's", async ({ browser }) => {
   const stamp = Date.now().toString(36);
   const { page, close } = await twoCarbons(browser, stamp);
   const field = page.getByRole("textbox", { name: /^Message / });
@@ -337,12 +340,16 @@ test("your own HTML file opens through this website's file proxy as a download, 
   await expect(mine).toBeVisible({ timeout: 30_000 });
   const hrefs = await mine.locator("a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href") ?? ""));
   expect(hrefs.length).toBeGreaterThan(0);
-  for (const href of hrefs) expect(href, "a blob: URL would be a document of DM's own origin").toMatch(/^\/api\/uploads\/file\?url=/);
-  const answer = await page.request.get(hrefs[0]!);
-  expect(answer.headers()["content-disposition"]).toMatch(/^attachment;/);
-  expect(answer.headers()["content-type"]).toBe("application/octet-stream");
-  expect(answer.headers()["content-security-policy"]).toBe("sandbox; default-src 'none'");
-  expect(answer.headers()["x-content-type-options"]).toBe("nosniff");
+  for (const href of hrefs) expect(href, "a blob: URL, or one of this website's, would be a document of DM's own origin").toContain(`${BRIEFCASE}/api/v1/public/`);
+  const file = new URL(hrefs[0]!);
+  // Where the links still pass through this website, it answers with a download.
+  const relayed = await page.request.get(`/api/uploads/file?url=${encodeURIComponent(`https://${file.host}${file.pathname}?view=inline`)}`);
+  expect(relayed.headers()["content-disposition"]).toMatch(/^attachment;/);
+  expect(relayed.headers()["content-type"]).toBe("application/octet-stream");
+  for (const answer of [relayed, await page.request.get(hrefs[0]!)]) {
+    expect(answer.headers()["content-security-policy"]).toMatch(/^sandbox; default-src 'none'/);
+    expect(answer.headers()["x-content-type-options"]).toBe("nosniff");
+  }
   await close();
 });
 

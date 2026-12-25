@@ -58,6 +58,10 @@ Deepgram's Voice Agent (raw linear PCM without a container; DM writes the WAV he
 tool opens it, and a fixed sample format lets DM serve exact byte ranges (`Range`) and draw the same waveform for
 everyone.
 
+DM keeps it as Ogg Opus at 32 kbit/s, which speech does not suffer from, in about a tenth of the space. It turns it back
+into the WAV as it answers, so every client keeps the format it knows; one that plays Opus, as the website does in
+browsers that can, asks for `?format=opus` and downloads the tenth.
+
 ## A spoken message pins its voice
 
 A spoken message stores the voice's key, its ElevenLabs id and the model it was spoken with. Changing your voice later

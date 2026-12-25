@@ -18,6 +18,7 @@ import { useHydrated } from "@/lib/chat/hydrated";
 import { chatKeys } from "@/lib/chat/keys";
 import type { ConversationSummary, Invitation, Me, Page } from "@/lib/chat/types";
 import { ShortcutsProvider } from "@/lib/shortcuts/react";
+import { loadsFrom, type DirectFiles } from "@/lib/upload/display";
 import { ChatDialogs } from "../dialogs/chat-dialogs";
 import { openDialog } from "../dialogs/store";
 import { ConversationsPane } from "../sidebar/conversations-pane";
@@ -34,6 +35,8 @@ const CommandMenu = later<{ open: boolean }>(() => import("@/components/foundati
 export interface ChatAppProps {
   account: SessionAccount;
   accountsUrl: string;
+  /** The Briefcase files the browser loads directly (lib/upload/display.ts loadsFrom). */
+  files: DirectFiles | null;
   tingOrigin?: string;
   /** GET /api/v1/me as the server read it (null when the service could not answer). */
   initialMe: Me | null;
@@ -95,10 +98,11 @@ function ChatFrame({ children }: { children: ReactNode }) {
   );
 }
 
-export function ChatApp({ account, accountsUrl, tingOrigin, initialMe, initialConversations, initialInvitations = null, children }: ChatAppProps) {
+export function ChatApp({ account, accountsUrl, files, tingOrigin, initialMe, initialConversations, initialInvitations = null, children }: ChatAppProps) {
   const queryClient = useQueryClient();
   // Seed the caches once, before anything reads them, with what the server already fetched.
   useState(() => {
+    loadsFrom(files);
     if (initialMe && !queryClient.getQueryData(chatKeys.me)) queryClient.setQueryData(chatKeys.me, initialMe);
     if (initialConversations && !queryClient.getQueryData(chatKeys.conversations())) queryClient.setQueryData(chatKeys.conversations(), { pages: [initialConversations], pageParams: [null] });
     if (initialInvitations && !queryClient.getQueryData(chatKeys.invitations())) queryClient.setQueryData(chatKeys.invitations(), initialInvitations);

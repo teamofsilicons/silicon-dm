@@ -3,10 +3,11 @@
 /**
  * Where the audio comes from, and the caches that make a replay instant (spec §6.6).
  *
- * - Spoken messages and Listen: GET …/messages/{code}/speech through the website's /api proxy (24 kHz WAV). The first
+ * - Spoken messages and Listen: GET …/messages/{code}/speech through the website's /api proxy (Ogg Opus where the
+ *   browser plays it, else 24 kHz WAV). The first
  *   listen to a text message can take a few seconds (the service renders it); after that the service and this tab
  *   both have it.
- * - Voice notes: the file itself (Briefcase bytes through displayUrl), decoded once in the browser for its waveform
+ * - Voice notes: the file itself (Briefcase bytes through speechUrl), decoded once in the browser for its waveform
  *   and played as a WAV made from the decoded samples, so its length and seeking are exact even for a MediaRecorder
  *   recording, which carries no duration. A long one (past 12 MB, about half an hour; a voice message may last 48
  *   hours) is never downloaded whole: the <audio> element streams it in ranges, with the length the message gives.
@@ -25,7 +26,7 @@ import { DM_CONTRACT, messageSpeechUrl, renderSpeech } from "@/lib/chat/api";
 import type { Message, Speech, VoiceOption } from "@/lib/chat/types";
 import { ensureFreshSession, markSignedOut } from "@/lib/client/session";
 import { ApiError, errorFromResponse, networkError } from "@/lib/errors";
-import { displayUrl, isBriefcaseFile } from "@/lib/upload/display";
+import { isBriefcaseFile, readable, speechUrl } from "@/lib/upload/display";
 import { readJson, writeJson } from "@/lib/chat/storage";
 import { Lru } from "./lru";
 import { computePeaks } from "./peaks";
@@ -218,6 +219,9 @@ async function durationOf(blob: Blob, header: string | null): Promise<number | n
   }
 }
 
+/** Whether this browser plays the form the service keeps speech in, a tenth of the WAV every browser plays. */
+const playsOpus = () => typeof document !== "undefined" && document.createElement("audio").canPlayType('audio/ogg; codecs="opus"') !== "";
+
 /** GET a message's speech, with If-None-Match when a copy is at hand (blob null: 304, the copy is right). */
 async function fetchSpeech(url: string, etag: string | null): Promise<Fetched> {
   await ensureFreshSession();
@@ -227,7 +231,7 @@ async function fetchSpeech(url: string, etag: string | null): Promise<Fetched> {
     response = await fetch(url, {
       credentials: "same-origin",
       cache: "no-store",
-      headers: { "x-dm-contract-version": DM_CONTRACT, Accept: "audio/wav", ...(etag ? { "If-None-Match": etag } : {}) },
+      headers: { "x-dm-contract-version": DM_CONTRACT, Accept: "audio/ogg, audio/wav", ...(etag ? { "If-None-Match": etag } : {}) },
     });
   } catch (error) {
     throw networkError(error, "GET", path, "this site");
@@ -324,7 +328,7 @@ async function fetchSpeechAudio(source: SpeechSource, key: string): Promise<Cach
   if (stored && pinned) return remember(key, stored.blob, { durationMs: stored.durationMs, etag: stored.etag, speaker });
   let fetched: Fetched;
   try {
-    fetched = await whileBusy(() => fetchSpeech(messageSpeechUrl(source.address, source.code, source.view), stored?.etag ?? null));
+    fetched = await whileBusy(() => fetchSpeech(messageSpeechUrl(source.address, source.code, source.view, playsOpus()), stored?.etag ?? null));
   } catch (error) {
     // Offline with a copy at hand: the copy, even if a newer voice exists.
     if (stored && ApiError.from(error).isNetwork) return remember(key, stored.blob, { durationMs: stored.durationMs, etag: stored.etag, speaker });
@@ -410,16 +414,16 @@ async function turn<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Where a voice note is read from: Briefcase files through this website (or, for a file this tab just uploaded, the
+ * Where a voice note is read from: Briefcase files as speechUrl says (or, for a file this tab just uploaded, the
  * bytes it already has: a blob: URL), other links only over https. `fetchable` says whether this page may read the
- * bytes itself (for the waveform and the exact length): only from this site, because its Content-Security-Policy lets
- * the page fetch from its own origin only (connect-src 'self'). Anything else, a blob: URL or a link elsewhere, is
- * played by the <audio> element as it is (media-src allows blob: and https:), without a waveform.
+ * bytes itself (for the waveform and the exact length): only from this site and the configured Briefcase, because its
+ * Content-Security-Policy lets the page fetch from nowhere else (connect-src). Anything else, a blob: URL or a link
+ * elsewhere, is played by the <audio> element as it is (media-src allows blob: and https:), without a waveform.
  */
 export function noteSource(url: string): { url: string; fetchable: boolean } | null {
   if (isBriefcaseFile(url)) {
-    const shown = displayUrl(url);
-    return { url: shown, fetchable: shown.startsWith("/") };
+    const shown = speechUrl(url, playsOpus());
+    return { url: shown, fetchable: readable(shown) };
   }
   try {
     const parsed = new URL(url);
@@ -497,7 +501,7 @@ export function prepareNote(url: string): Promise<CachedAudio> {
     try {
       response = await fetch(source.url, { credentials: "same-origin", signal: download.signal });
     } catch (error) {
-      throw networkError(error, "GET", source.url, "this site");
+      throw networkError(error, "GET", source.url, source.url.startsWith("/") ? "this site" : "Silicon Briefcase");
     }
     // Too long to hold and decode here (an older message may not say its size): stop the download at once and let it
     // stream when played, with the flat waveform and the length the message gives.
@@ -517,7 +521,8 @@ export function prepareNote(url: string): Promise<CachedAudio> {
         body = null;
       }
       const error = errorFromResponse(response, body, "GET", source.url);
-      throw error.code === "unexpected_response" || error.code === "server_unavailable"
+      // Briefcase's own refusals speak of its paths and links; the website's proxy already says it for a listener.
+      throw !source.url.startsWith("/") || error.code === "unexpected_response" || error.code === "server_unavailable"
         ? new ApiError({ status: response.status, code: "voice_note_unavailable", message: response.status === 404 ? "The voice message is not there any more." : "The voice message could not be loaded.", hint: response.status === 404 ? "Its sender may have removed it from their Briefcase." : "Try again in a moment." })
         : error;
     }
@@ -540,7 +545,7 @@ export function subscribeNotes(listener: () => void): () => void {
 async function loadNote(url: string, durationHint: number | null, size: number | null): Promise<LoadedAudio> {
   const key = noteKey(url);
   const source = noteSource(url);
-  // A long voice message streams: the element reads it in ranges as it plays and seeks (through this website's proxy).
+  // A long voice message streams: the element reads it in ranges as it plays and seeks.
   if (source && !noteDecodable(size)) return { url: source.url, durationMs: durationHint };
   try {
     return loaded(key, await prepareNote(url));

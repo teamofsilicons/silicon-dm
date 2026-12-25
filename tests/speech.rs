@@ -327,6 +327,44 @@ async fn listening_serves_cached_audio_with_ranges_etags_and_renders_misses() ->
         .await?;
     assert_eq!(status, StatusCode::OK, "a stale If-Range sends everything");
     assert_eq!(whole.len(), body.len());
+    // The cache keeps Opus: a client that asks for it gets the very file, with an ETag of its own.
+    let opus_url = format!("{speech}?format=opus");
+    let (status, headers, opus) = app.get_raw(&opus_url, &ada, &[]).await?;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "audio/ogg; codecs=opus");
+    assert_eq!(headers["x-dm-duration-ms"], "200");
+    assert_eq!(&opus[..4], b"OggS");
+    assert!(opus.len() * 4 < body.len(), "{} bytes", opus.len());
+    let opus_etag = headers["etag"].to_str()?.to_owned();
+    assert_ne!(opus_etag, etag);
+    let (status, _, part) = app
+        .get_raw(&opus_url, &ada, &[("range", "bytes=4-19")])
+        .await?;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(&part[..], &opus[4..20]);
+    let (status, _, _) = app
+        .get_raw(&opus_url, &ada, &[("if-none-match", opus_etag.as_str())])
+        .await?;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    let kept: (String, i64) = sqlx::query_as("SELECT encoding, bytes FROM dm.speech_audio")
+        .fetch_one(app.state.store.pool())
+        .await?;
+    assert_eq!(kept, ("opus".to_owned(), i64::try_from(opus.len())?));
+
+    // A WAV cached before DM compressed its audio still plays, as WAV whatever was asked for.
+    sqlx::query(
+        "UPDATE dm.speech_audio SET wav = $1, bytes = octet_length($1), encoding = 'wav', etag = md5('older')",
+    )
+    .bind(&body[..])
+    .execute(app.state.store.pool())
+    .await?;
+    for url in [&speech, &opus_url] {
+        let (status, headers, older) = app.get_raw(url, &ada, &[]).await?;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers["content-type"], "audio/wav");
+        assert_ne!(headers["etag"], etag.as_str());
+        assert_eq!(older, body);
+    }
     assert_eq!(deepgram.sessions().len(), 1, "cache hits never render");
 
     // A text message is read in its sender's current voice, rendered on the first listen.

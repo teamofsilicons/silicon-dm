@@ -21,6 +21,8 @@ pub struct AppState {
     pub identity: Arc<dyn IdentityProvider>,
     /// Process-local accounts throttles.
     pub accounts: AccountRuntime,
+    /// Requests counted since the last write of the contract's usage.
+    pub contract_usage: Arc<crate::api::ContractUsage>,
     /// Wakes long-polling sync requests.
     pub sync: super::sync_hub::SyncHub,
     /// Giphy adapter.

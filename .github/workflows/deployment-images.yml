@@ -147,3 +147,46 @@ jobs:
           (cd bootstrap-artifacts && zip -q ../bootstrap.zip ./*)
           gh release create "candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-bootstrap" --draft --target "$GITHUB_SHA" \
             --title "DM bootstrap deployment candidate" --notes "Matching ARM64 migration image." bootstrap.zip
+
+  release:
+    name: ARM64 production release
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Build the reviewed revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release
+          docker build --platform linux/arm64 --file deploy/native/Dockerfile \
+            --build-context site=web --build-context deploy=deploy \
+            --output type=tar,dest=release/release.tar .
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          printf '{"revision": "%s", "version": "%s", "platform": "linux/arm64"}\n' "$GITHUB_SHA" "$version" \
+            > release/release.json
+          cp deploy/native/release.py release/
+          cd release
+          sha256sum release.tar release.json release.py > SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        id: release_archive
+        continue-on-error: true
+        with:
+          name: dm-production-release
+          path: release/
+          if-no-files-found: error
+
+      - name: Retain the release when Actions artifact storage is unavailable
+        if: steps.release_archive.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd release && zip -q ../release.zip ./*)
+          gh release create "candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-release" --draft --target "$GITHUB_SHA" \
+            --title "DM production release candidate" --notes "Checksum-verified ARM64 release." release.zip

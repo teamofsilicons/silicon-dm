@@ -50,13 +50,13 @@ the packaged guides for some of these words, and `web/tests/agent.test.ts` the w
 | `docs/` | The docs: `index.md`, `start/`, `learn/`, `reference/`, `operations/`; `history/` and `migration/` are records |
 | `docs-site/` | Builds the docs site from `docs/` |
 | `scripts/` | `chat-stack/` (the local stack), `sync-cli-docs.py`, `dev-accounts.sh`, `e2e-accounts.sh`, packaging and release scripts |
-| `deploy/`, `Dockerfile` | The production deployment (AWS) and the service image |
+| `deploy/`, `Dockerfile` | Production: `deploy/native/` builds and installs it on its host, without containers; the service image (CI, Fargate) |
 | `packaging/`, `.github/workflows/` | The Silicon Apps manifest template; CI, release and image workflows |
 | `decisions.md` | Earlier architecture decisions (a record) |
 
 ## Build and test
 
-Rust, from the repository root:
+Rust, from the repository root (the service needs CMake and a C compiler too: it builds libopus, which compresses speech):
 
 ```sh
 cargo fmt --all -- --check
@@ -67,6 +67,7 @@ cargo test -p silicon-dm-cli                     # one crate: the CLI (no databa
 python3 scripts/sync-cli-docs.py --check         # the CLI's packaged guides match docs/
 python3 -m unittest discover -s scripts -p 'test_*.py'
 python3 -m unittest discover -s deploy/aws -p 'test_*.py'
+python3 -m unittest discover -s deploy/native -p 'test_*.py'
 (cd docs-site && npm ci && npm run build && npm run check)
 ```
 

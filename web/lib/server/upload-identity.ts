@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { basicAuth, serverEnv } from "./env";
-import { json } from "./responses";
+import { restarting, stopping, UploadFailure, uploadsSettings, type EnabledUploads } from "./briefcase";
+import { basicAuth, EnvError, serverEnv, type ServerEnv } from "./env";
+import { json, misconfigured } from "./responses";
 import { errorBody, readSession, sameOriginProblem } from "./session";
 
 export function interfaceUpload(request: NextRequest) {
@@ -61,4 +62,36 @@ export async function uploadIdentity(request: NextRequest): Promise<UploadIdenti
       errorBody("accounts_unavailable", "Silicon Accounts could not verify this sign-in.", "Retry in a moment."),
     );
   }
+}
+
+/** An access token with less than this left is not used for an upload (the browser renews its session first). */
+const TOKEN_MARGIN_MS = 30_000;
+
+export function failed(failure: UploadFailure): NextResponse {
+  return json(failure.status, failure.body(), response => {
+    if (failure.retryAfter) response.headers.set("Retry-After", String(Math.ceil(failure.retryAfter)));
+  });
+}
+
+/** Who asks to save a file, and where it goes; or the answer that refuses it, decided before anything is read or asked. */
+export async function uploadCaller(request: NextRequest): Promise<{ env: ServerEnv; settings: EnabledUploads; session: UploadIdentity } | NextResponse> {
+  let env: ServerEnv;
+  try {
+    env = serverEnv();
+  } catch (error) {
+    if (error instanceof EnvError) return misconfigured(error);
+    throw error;
+  }
+  const problem = uploadOriginProblem(request);
+  if (problem) return json(403, errorBody("cross_site_request", problem, "Use this site's own pages."));
+  // The server is stopping (a deploy): the page asks again in a moment, of the server that comes next.
+  if (stopping()) return failed(restarting());
+  const settings = uploadsSettings();
+  if (!settings.enabled) return failed(new UploadFailure(503, "uploads_not_configured", settings.reason, "Send a link instead (+\u00a0→\u00a0Add a link)."));
+  const session = await uploadIdentity(request);
+  if (session instanceof Response) return session;
+  if (session.ae - Date.now() < TOKEN_MARGIN_MS) {
+    return failed(new UploadFailure(401, "session_refresh_needed", "Your sign-in needs renewing before the file can be saved.", "This page renews it and sends the file again by itself; if this stays, reload the page."));
+  }
+  return { env, settings, session };
 }

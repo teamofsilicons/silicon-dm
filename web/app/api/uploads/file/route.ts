@@ -1,7 +1,7 @@
 /**
  * GET /api/uploads/file?url=<a Silicon Briefcase public link>[&download=1]: a file from a message, served from DM's own
- * origin. Briefcase answers public bytes with Cross-Origin-Resource-Policy: same-origin, so an <img>, <audio> or
- * <video> on this site cannot load them from Briefcase directly (lib/upload/display.ts sends them here).
+ * origin. Where BRIEFCASE_STORAGE_ORIGINS is set, pages load files from Briefcase itself instead (lib/upload/display.ts);
+ * this stays for a website without it, for tabs opened before it, and for Silicon Interface.
  *
  * It is not an open proxy: only the configured Briefcase's public files (/api/v1/public/{owner}/{path}), by their own
  * path, for a signed-in browser; a redirect is followed only to another public file of the same Briefcase. Range,

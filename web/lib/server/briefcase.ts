@@ -6,6 +6,9 @@
  *   BRIEFCASE_API_URL   Briefcase's API origin (https://api.briefcase.teamofsilicons.com). Unset: uploads are off, and
  *                       GET /api/uploads/config says so (links and GIFs still work). Plain http only for a stand-in on
  *                       this machine.
+ *   BRIEFCASE_STORAGE_ORIGINS
+ *                       optional, separated by commas: the hosts Briefcase keeps files on. With it, browsers load files
+ *                       from Briefcase and send large ones to its storage themselves; unset, all pass through here.
  *   UPLOADS_MAX_BYTES   optional: the largest file this website takes, in bytes, for an operator who wants a limit of
  *                       their own. Unset, the only limit is Briefcase's: 5 TiB per file.
  *
@@ -22,6 +25,9 @@
  *   4. POST /api/v1/obo/uploads/commit {operation_id, upload_id}
  *   5. POST /api/v1/obo/link-access {operation_id, entry_id, enabled: true}: anyone with the link can view
  *   6. Accounts POST /v1/proofs/revoke {proof_id}, whatever happened.
+ * With BRIEFCASE_STORAGE_ORIGINS, step 3 of a large file is the browser's: POST /api/uploads/direct reserves it, the page
+ * sends the bytes to Briefcase's storage in parts with the capability, PUT publishes it and DELETE cancels it
+ * (app/api/uploads/direct/route.ts), each with a proof of its own, and nothing kept here in between.
  * Every Briefcase request carries a proof token never sent before (Briefcase's rule: a spent proof is never retried); a
  * JSON request that failed on the way is repeated once with a fresh token and the same operation, which Briefcase
  * answers idempotently. The bytes cannot be sent twice (they were the browser's, as they went by): a transfer that broke
@@ -30,7 +36,7 @@
  * so each upload gets a name of its own (a time and a random part before the file's name).
  *
  * The link: Briefcase's public inline URL, /api/v1/public/{owner uuid}/apps/dm/{name}?view=inline. Briefcase answers
- * those bytes with Cross-Origin-Resource-Policy: same-origin, so the browser loads them through GET /api/uploads/file
+ * those bytes to any page (directFiles); without BRIEFCASE_STORAGE_ORIGINS they load through GET /api/uploads/file
  * (this module's `publicFileTarget` and `fileResponseHeaders` decide what that proxy may fetch and how it answers).
  *
  * Nothing here logs a file's contents, its name, a token, a proof or a capability.
@@ -42,6 +48,7 @@ import https from "node:https";
 import { Readable, Transform } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { pipeline } from "node:stream/promises";
+import { originalName, type DirectFiles } from "../upload/display";
 import { basicAuth, type ServerEnv } from "./env";
 import { errorBody } from "./session";
 
@@ -52,6 +59,7 @@ import { errorBody } from "./session";
 /** The largest file Silicon Briefcase takes (its openapi.yaml: 5 TiB). The upper bound of every upload here. */
 export const BRIEFCASE_MAX_BYTES = 5 * 1024 ** 4;
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const isLoopbackHttp = (url: URL) => url.protocol === "http:" && LOOPBACK.has(url.hostname);
 
 export type UploadsSettings =
   | {
@@ -65,6 +73,8 @@ export type UploadsSettings =
       /** What links in messages start with. The same as apiBase, except a plain-http stand-in on this machine: DM's
        * service accepts only https links, so its links are written with https and the proxy maps them back. */
       publicBase: string;
+      /** BRIEFCASE_STORAGE_ORIGINS: where Briefcase keeps the bytes; empty when they all pass through this website. */
+      storage: string[];
     }
   /**
    * `reason` is what Carbons read (GET /api/uploads/config, the + menu, the microphone): no setting's name, nothing an
@@ -98,16 +108,36 @@ export function uploadsSettings(source: Record<string, string | undefined> = pro
   } catch {
     return off("BRIEFCASE_API_URL is not a URL (it looks like https://api.briefcase.teamofsilicons.com).");
   }
-  const loopbackHttp = url.protocol === "http:" && LOOPBACK.has(url.hostname);
+  const loopbackHttp = isLoopbackHttp(url);
   if (url.protocol !== "https:" && !loopbackHttp) return off("BRIEFCASE_API_URL must start with https:// (plain http only for a stand-in on this machine).");
   if (url.username || url.password || url.search || url.hash) return off("BRIEFCASE_API_URL must be an origin (and a path) without credentials, a query or a #fragment.");
+  const storage: string[] = [];
+  for (const entry of (source.BRIEFCASE_STORAGE_ORIGINS ?? "").split(",").map(origin => origin.trim()).filter(Boolean)) {
+    const origin = URL.canParse(entry) ? new URL(entry) : null;
+    // They go into the pages' security policy, so nothing but an exact origin passes.
+    if (!origin || (origin.protocol !== "https:" && !isLoopbackHttp(origin)) || (entry !== origin.origin && entry !== `${origin.origin}/`)) return off("BRIEFCASE_STORAGE_ORIGINS must be https:// origins separated by commas, with no path (unset it to pass files through this website).");
+    storage.push(origin.origin);
+  }
   // Accept the API's base either way: "https://api.example" or "https://api.example/api/v1".
   const path = url.pathname.replace(/\/+$/, "").replace(/\/api\/v1$/, "");
   const apiBase = `${url.origin}${path}`;
-  return { enabled: true, maxBytes, capped, apiBase, publicBase: loopbackHttp ? `https://${url.host}${path}` : apiBase };
+  return { enabled: true, maxBytes, capped, storage, apiBase, publicBase: loopbackHttp ? `https://${url.host}${path}` : apiBase };
 }
 
 export type EnabledUploads = Extract<UploadsSettings, { enabled: true }>;
+
+/**
+ * The public files a browser loads from Briefcase itself (lib/upload/display.ts `loadsFrom`), or null: without
+ * BRIEFCASE_STORAGE_ORIGINS every file comes through this website.
+ */
+export function directFiles(settings: UploadsSettings = uploadsSettings()): DirectFiles | null {
+  return settings.enabled && settings.storage.length ? { links: `${settings.publicBase}${PUBLIC_PATH}`, files: `${settings.apiBase}${PUBLIC_PATH}` } : null;
+}
+
+/** The origins this site's pages may reach for files (proxy.ts's Content-Security-Policy). */
+export function directOrigins(settings: UploadsSettings = uploadsSettings()): string[] {
+  return settings.enabled && settings.storage.length ? [new URL(settings.apiBase).origin, ...settings.storage] : [];
+}
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* The website's own server: the deadline for a body, idle connections, stopping                                      */
@@ -321,7 +351,6 @@ export const interrupted = () =>
 const BRIEFCASE_NAME_MAX_BYTES = 255;
 /** "20261017-153212-k3f9a2-": what storedName puts before the file's own name (ASCII: a byte a character). */
 const PREFIX_LENGTH = 23;
-const STORED = /^\d{8}-\d{6}-[0-9a-z]{6}-(.+)$/;
 
 const utf8 = new TextEncoder();
 const bytesOf = (text: string) => utf8.encode(text).length;
@@ -379,9 +408,6 @@ export function storedName(name: string, now: Date = new Date(), random: Buffer 
   return `${stamp}-${tag}-${name}`;
 }
 
-/** The file's own name again, from a stored one (downloads are named after the file, not after its stored name). */
-export const originalName = (stored: string) => STORED.exec(stored)?.[1] ?? stored;
-
 const MEDIA_TYPE = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+(\s*;.*)?$/i;
 const BY_EXTENSION: Record<string, string> = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", heic: "image/heic", heif: "image/heif",
@@ -409,11 +435,8 @@ export interface Declared {
   sha256: string;
 }
 
-/**
- * The size and digest the browser declared, and the request's own framing: an exact Content-Length equal to the size
- * (Briefcase takes exactly that many bytes and no chunked transfer), never a compressed body.
- */
-export function declaredFile(query: URLSearchParams, headers: Headers, settings: { maxBytes: number; capped: boolean }): Declared | UploadFailure {
+/** The size and digest the browser declared (Briefcase reserves a file by both). */
+export function declaredManifest(query: URLSearchParams, settings: { maxBytes: number; capped: boolean }): Declared | UploadFailure {
   const sizeRaw = query.get("size");
   const sha256 = query.get("sha256")?.toLowerCase() ?? "";
   if (sizeRaw === null && !query.has("sha256")) return pageOutdated();
@@ -422,15 +445,25 @@ export function declaredFile(query: URLSearchParams, headers: Headers, settings:
   const size = Number(sizeRaw);
   if (size === 0) return new UploadFailure(422, "file_empty", "This file is empty (0 bytes), so there is nothing to send.", "Choose another file.");
   if (size > settings.maxBytes) return tooLarge(settings.maxBytes, settings.capped);
+  return { size, sha256 };
+}
+
+/**
+ * The same for a request that carries the file: its own framing too, an exact Content-Length equal to the size
+ * (Briefcase takes exactly that many bytes and no chunked transfer), never a compressed body.
+ */
+export function declaredFile(query: URLSearchParams, headers: Headers, settings: { maxBytes: number; capped: boolean }): Declared | UploadFailure {
+  const declared = declaredManifest(query, settings);
+  if (declared instanceof UploadFailure) return declared;
   if (headers.get("transfer-encoding") || !headers.has("content-length")) {
     return new UploadFailure(411, "length_required", "The upload did not say its exact length (it was sent in chunks), and Silicon Briefcase takes a file only with its exact length.", "Send the file itself as the body, with its Content-Length (a browser does this by itself).");
   }
-  if (headers.get("content-length") !== sizeRaw) {
+  if (headers.get("content-length") !== query.get("size")) {
     return new UploadFailure(400, "size_mismatch", "The upload's length is not the size it declared for the file.", "Send the file again.");
   }
   const encoding = headers.get("content-encoding");
   if (encoding && encoding.toLowerCase() !== "identity") return new UploadFailure(415, "encoded_body", "The upload's body was compressed, and the file must arrive as its own bytes.", "Send the file itself, uncompressed.");
-  return { size, sha256 };
+  return declared;
 }
 
 /**
@@ -645,6 +678,7 @@ function refusalFor(answer: Answer, step: string, file: RefusedFile): UploadFail
   if (["proof_issuer_not_allowed", "proof_scope_missing", "proof_kind_not_accepted"].includes(code)) {
     return new UploadFailure(503, "briefcase_not_allowed", "Silicon Briefcase does not accept files from DM yet.", "Send a link instead (+\u00a0→\u00a0Add a link). Briefcase's operators allow DM in BRIEFCASE_PROOF_ISSUERS.");
   }
+  if (code === "delegated_upload_not_staged") return interrupted();
   if (answer.status === 507) return new UploadFailure(507, "briefcase_full", "Your Silicon Briefcase is full, so the file was not saved.", "Free some space in Silicon Briefcase, then try again.");
   if (answer.status === 429 && code === "daily_upload_limit_exhausted") {
     // Briefcase says only that the day has no room. A file larger than the usual allowance has none on any day, so
@@ -700,7 +734,7 @@ async function delegated(settings: EnabledUploads, proof: UploadProof, route: st
  * expires (within a day), counted against the Carbon's daily allowance meanwhile: the server's log says so, with
  * Briefcase's own code and never the file's name, and the caller tells the browser the truth.
  */
-async function cancelReservation(settings: EnabledUploads, proof: UploadProof, operation: string): Promise<boolean> {
+export async function cancelReservation(settings: EnabledUploads, proof: UploadProof, operation: string): Promise<boolean> {
   try {
     const answer = (await delegated(settings, proof, "uploads/cancel", { operation_id: operation }, "cancel")).body as UploadState | null;
     // A reservation that had already ended (expired, cancelled) is let go as well; one still taking bytes is not.
@@ -709,6 +743,8 @@ async function cancelReservation(settings: EnabledUploads, proof: UploadProof, o
     return false;
   } catch (error) {
     const why = error instanceof UploadFailure ? (error.upstream ?? error.code) : error instanceof Error ? error.name : "unknown";
+    // It was never reserved (the browser lets go of an operation whose reservation may not have been made).
+    if (why === "not_found") return true;
     console.warn(`upload: Silicon Briefcase did not cancel an unfinished upload (${why}); it stays reserved there until it expires, within a day`);
     return false;
   }
@@ -908,6 +944,77 @@ function pathFromLink(link: unknown, name: string): string[] | null {
   }
 }
 
+/** One upload, as Briefcase and its link name it. */
+interface Named {
+  /** The logical operation every step of the upload carries. */
+  operation: string;
+  /** The stored name (storedName). */
+  name: string;
+  /** The Carbon's account uuid: links name the owner by uuid, which never changes (an id can). */
+  owner: string;
+  appId: string;
+}
+
+/** What a reservation gives: the upload's id, and the capability that lets its holder send exactly those bytes. */
+interface Reservation extends UploadState {
+  upload_id: string;
+  capability: string;
+}
+
+/** Opens an upload at Briefcase by the file's name, type, size and digest. */
+async function reserve(settings: EnabledUploads, proof: UploadProof, operation: string, name: string, contentType: string, file: Declared): Promise<Reservation> {
+  const manifest = { operation_id: operation, parent_path: "", name, content_type: contentType, size: file.size, sha256: file.sha256 };
+  const reservation = (await delegated(settings, proof, "uploads/reserve", manifest, "reserve", { size: file.size })).body as UploadState;
+  if (reservation.state !== "reserved" || !reservation.upload_id || !reservation.capability) {
+    await cancelReservation(settings, proof, operation);
+    throw new UploadFailure(502, "briefcase_refused", `Silicon Briefcase did not open the upload (it is ${reservation.state ?? "in an unknown state"}).`, "Try again.");
+  }
+  return reservation as Reservation;
+}
+
+/** Publishes an upload whose bytes are all there (asked again, it answers the same): the entry it became. */
+async function commit(settings: EnabledUploads, proof: UploadProof, operation: string, uploadId: string): Promise<UploadState> {
+  return (await delegated(settings, proof, "uploads/commit", { operation_id: operation, upload_id: uploadId }, "commit")).body as UploadState;
+}
+
+function publishedEntry(upload: UploadState): string {
+  if (upload.state === "committed" && upload.published_entry_id) return upload.published_entry_id;
+  throw new UploadFailure(502, "briefcase_refused", `Silicon Briefcase did not publish the file (it is ${upload.state ?? "in an unknown state"}).`, "Try again.");
+}
+
+/** Lets anyone with the link see a published file: the link a message carries. */
+async function openLink(settings: EnabledUploads, proof: UploadProof, entry: string, { name, owner, appId }: Named): Promise<string> {
+  let link: { url?: unknown; effective?: unknown };
+  try {
+    link = (await delegated(settings, proof, "link-access", { operation_id: randomUUID(), entry_id: entry, enabled: true }, "link")).body as { url?: unknown; effective?: unknown };
+  } catch (error) {
+    throw linkFailed(error instanceof UploadFailure ? error : null, `apps/${appId}/${name}`);
+  }
+  if (link.effective !== true) throw linkFailed(null, `apps/${appId}/${name}`);
+  return publicFileUrl(settings, owner, pathFromLink(link.url, name) ?? ["apps", appId, name]);
+}
+
+/** What the browser needs to send a file's bytes to Briefcase's storage itself (lib/upload/client.ts sendDirect). */
+export interface DirectUpload {
+  upload_id: string;
+  /** Lets its holder send exactly the reserved bytes, and nothing else: not read, publish, cancel or link a file. */
+  capability: string;
+  /** Where the browser asks for each part's address. */
+  parts_url: string;
+  stored_name: string;
+}
+
+/** Reserves an upload whose bytes the browser sends itself; finishDirect publishes it, cancelReservation lets it go. */
+export async function reserveDirect(settings: EnabledUploads, proof: UploadProof, operation: string, name: string, contentType: string, file: Declared): Promise<DirectUpload> {
+  const { upload_id, capability } = await reserve(settings, proof, operation, name, contentType, file);
+  return { upload_id, capability, parts_url: `${settings.apiBase}/api/v1/obo/uploads/${encodeURIComponent(upload_id)}/parts`, stored_name: name };
+}
+
+/** Publishes an upload whose bytes the browser sent itself, and opens its link. Asked again, it answers the same. */
+export async function finishDirect(settings: EnabledUploads, proof: UploadProof, uploadId: string, upload: Named): Promise<{ url: string }> {
+  return { url: await openLink(settings, proof, publishedEntry(await commit(settings, proof, upload.operation, uploadId)), upload) };
+}
+
 export interface SaveInput {
   settings: EnabledUploads;
   proof: UploadProof;
@@ -956,15 +1063,11 @@ export async function saveToBriefcase(input: SaveInput): Promise<{ url: string }
   // Stopped before anything was asked of Briefcase (the server is stopping, or the browser already left).
   if (input.signal?.aborted) throw stopReason(input.signal) ?? interrupted();
   const operation = randomUUID();
-  const manifest = { operation_id: operation, parent_path: "", name, content_type: contentType, size: file.size, sha256: file.sha256 };
   let reserved = false;
   let committed = false;
   try {
-    const reservation = (await delegated(settings, proof, "uploads/reserve", manifest, "reserve", { size: file.size })).body as UploadState;
+    const reservation = await reserve(settings, proof, operation, name, contentType, file);
     reserved = true;
-    if (reservation.state !== "reserved" || !reservation.upload_id || !reservation.capability) {
-      throw new UploadFailure(502, "briefcase_refused", `Silicon Briefcase did not open the upload (it is ${reservation.state ?? "in an unknown state"}).`, "Try again.");
-    }
     const transferUrl = `${settings.apiBase}/api/v1/obo/uploads/${encodeURIComponent(reservation.upload_id)}/content`;
     const outcome = await sendBytes(transferUrl, reservation.capability, file.size, input.body, input.signal, input.timing, input.onTransferred);
     let upload: UploadState = reservation;
@@ -984,21 +1087,10 @@ export async function saveToBriefcase(input: SaveInput): Promise<{ url: string }
     // A browser that left while the last bytes were checked (or a save cancelled or abandoned meanwhile): nothing would
     // use the file, so it is not published.
     if (input.signal?.aborted) throw stopReason(input.signal) ?? interrupted();
-    if (upload.state === "staged") {
-      upload = (await delegated(settings, proof, "uploads/commit", { operation_id: operation, upload_id: upload.upload_id ?? reservation.upload_id }, "commit")).body as UploadState;
-    }
-    if (upload.state !== "committed" || !upload.published_entry_id) {
-      throw new UploadFailure(502, "briefcase_refused", `Silicon Briefcase did not publish the file (it is ${upload.state ?? "in an unknown state"}).`, "Try again.");
-    }
+    if (upload.state === "staged") upload = await commit(settings, proof, operation, upload.upload_id ?? reservation.upload_id);
+    const entry = publishedEntry(upload);
     committed = true;
-    let link: { url?: unknown; effective?: unknown };
-    try {
-      link = (await delegated(settings, proof, "link-access", { operation_id: randomUUID(), entry_id: upload.published_entry_id, enabled: true }, "link")).body as { url?: unknown; effective?: unknown };
-    } catch (error) {
-      throw linkFailed(error instanceof UploadFailure ? error : null, `apps/${appId}/${name}`);
-    }
-    if (link.effective !== true) throw linkFailed(null, `apps/${appId}/${name}`);
-    return { url: publicFileUrl(settings, owner, pathFromLink(link.url, name) ?? ["apps", appId, name]) };
+    return { url: await openLink(settings, proof, entry, { operation, name, owner, appId }) };
   } catch (error) {
     // Anything not committed is let go at Briefcase; when Briefcase does not let go, the browser is told the truth.
     if (reserved && !committed && !(await cancelReservation(settings, proof, operation)) && error instanceof UploadFailure) error.reservationLeft = true;

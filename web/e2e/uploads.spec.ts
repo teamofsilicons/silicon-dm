@@ -2,8 +2,8 @@
  * Attachments of any size from every entry point, end to end against the local chat stack (Silicon Accounts, dm-api,
  * the Briefcase stand-in): several files from the + menu; a paste of several files (and text that stays text); a drop
  * of several files, of a web page's picture (attached as a link) and of a folder (it asks above 20 files); a ~300 MB
- * file prepared (its SHA-256 in the browser), streamed through this website into Briefcase and seen by the other
- * Carbon; cancelling mid-upload, and closing the tab, both leave Briefcase's reservation cancelled. And a fresh
+ * file prepared (its SHA-256 in the browser), sent in parts straight to Briefcase's storage and seen by the other
+ * Carbon; one that Briefcase takes no parts of, streamed through this website; cancelling mid-upload, and closing the tab, both leave Briefcase's reservation cancelled. And a fresh
  * production server of this build, timed from its very first request. Big files are sparse (no disk), each of a size of
  * its own (so its digest is this run's alone); the stand-in's copy is removed after. Each test makes its own group and
  * asserts only on what it made.
@@ -15,9 +15,8 @@ import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { bytesWords } from "../lib/upload/progress";
-import { accountsSession, runAccounts, sameOrigin, signIn, watchErrors } from "./support";
+import { accountsSession, BRIEFCASE, briefcaseImage, runAccounts, sameOrigin, signIn, watchErrors } from "./support";
 
-const BRIEFCASE = process.env.E2E_BRIEFCASE_URL ?? "http://127.0.0.1:4541";
 const MB = 1024 * 1024;
 /** A 12 × 8 PNG. */
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAIAAABChommAAAAPklEQVR4nGP4taqCIGJ4vqmPIGK4umsJQcRw+NAugohh46kLWNH/az1ABGEzuOZOJYgYrBM6CCIGw+BqgggAm7etGSu/h7MAAAAASUVORK5CYII=", "base64");
@@ -77,11 +76,14 @@ async function standInUploadNamed(name: string): Promise<{ state: string; size: 
   return state.uploads.filter(upload => upload.name.endsWith(`-${name}`)).sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1) ?? null;
 }
 
-/** Makes the stand-in hold its answer to one upload's bytes (by a name only this test uses) for `ms`: Briefcase storing a large file. */
-async function slowToStore(name: string, ms: number): Promise<void> {
-  const response = await fetch(`${BRIEFCASE}/_faults`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ route: "transfer", match: name, delay_ms: ms }) });
+/** Makes the stand-in answer one upload (by a name only this test uses) as Briefcase would when something is wrong. */
+async function fault(fault: { route: string; match: string; status?: number; code?: string; delay_ms?: number }): Promise<void> {
+  const response = await fetch(`${BRIEFCASE}/_faults`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fault) });
   expect(response.status, await response.text()).toBe(201);
 }
+
+/** Holds the answer to one upload's bytes for `ms`: Briefcase storing a large file. */
+const slowToStore = (name: string, ms: number) => fault({ route: "transfer", match: name, delay_ms: ms });
 
 /** The stand-in's record of an upload, by its digest. */
 async function standInUpload(sha256: string): Promise<{ state: string; size: number } | null> {
@@ -122,7 +124,7 @@ test("the + menu takes several files at once: each uploads with its progress, th
   await expect(theirs).toBeVisible({ timeout: 30_000 });
   await expect(theirs.getByText(`plan-${stamp}.pdf`)).toBeVisible();
   await expect(theirs.getByText(`notes-${stamp}.txt`)).toBeVisible();
-  const picture = theirs.locator('img[src^="/api/uploads/file?url="]').first();
+  const picture = theirs.locator(briefcaseImage).first();
   await expect.poll(() => picture.evaluate((node: HTMLImageElement) => (node.complete ? node.naturalWidth : 0))).toBe(12);
   expect(errors).toEqual([]);
   await close();
@@ -301,7 +303,7 @@ test("a folder dropped with a loose file: the loose one goes in at once; the que
   await close();
 });
 
-test("a ~300 MB file: prepared in the browser, streamed through this website into Briefcase, and seen by the other Carbon", async ({ browser }) => {
+test("a ~300 MB file: prepared in the browser, sent straight to Briefcase's storage in parts (one breaks on the way), and seen by the other Carbon", async ({ browser }) => {
   test.setTimeout(240_000);
   const stamp = Date.now().toString(36);
   const { page, friend, close } = await twoCarbons(browser, stamp);
@@ -309,6 +311,7 @@ test("a ~300 MB file: prepared in the browser, streamed through this website int
   const config = (await (await page.request.get("/api/uploads/config")).json()) as { max_bytes: number; capped?: boolean };
   const size = ownSize(300 * MB);
   const name = `rushes-${stamp}.bin`;
+  const through: string[] = [];
   const { path, sha256 } = sparseFile(name, size);
   try {
     if (config.capped && config.max_bytes < size) {
@@ -319,12 +322,19 @@ test("a ~300 MB file: prepared in the browser, streamed through this website int
       return;
     }
     expect(config.max_bytes).toBeGreaterThanOrEqual(5 * 1024 ** 4 - 1);
+    await fault({ route: "part", match: name, status: 503 });
+    const parts: string[] = [];
+    page.on("request", request => { if (request.url().includes("/_storage/") && request.method() === "PUT") parts.push(new URL(request.url()).pathname); });
+    page.on("request", request => { if (new URL(request.url()).pathname === "/api/uploads") through.push(request.url()); });
     await page.locator("input[data-composer-file]").setInputFiles(path);
     const item = tray(page).locator("[data-tray-item]").first();
     await expect(item.getByText(/^Preparing… \d+%$/)).toBeVisible();
     await expect(item).toHaveAttribute("data-status", "ready", { timeout: 180_000 });
     await expect(item.getByText(/^BIN · 30\d MB$/)).toBeVisible();
     expect(await standInUpload(sha256)).toMatchObject({ state: "committed", size });
+    expect(through, "none of it passed through this website").toEqual([]);
+    expect(new Set(parts).size).toBe(Math.ceil(size / (8 * MB)));
+    expect(parts.length, "only the part that broke went twice").toBe(new Set(parts).size + 1);
     const field = page.getByRole("textbox", { name: /^Message / });
     await field.fill(`Rushes ${stamp}`);
     await field.press("Enter");
@@ -338,6 +348,28 @@ test("a ~300 MB file: prepared in the browser, streamed through this website int
     expect(head.status()).toBe(200);
     expect(Number(head.headers()["content-length"])).toBe(size);
     expect(errors).toEqual([]);
+  } finally {
+    rmSync(path, { force: true });
+    await fetch(`${BRIEFCASE}/_files/${sha256}`, { method: "DELETE" }).catch(() => undefined);
+    await close();
+  }
+});
+
+test("a large file into a Briefcase that takes no parts (its owner's own storage) is streamed through this website", async ({ browser }) => {
+  const stamp = Date.now().toString(36);
+  const { page, close } = await twoCarbons(browser, stamp);
+  const size = ownSize(24 * MB);
+  const name = `own-storage-${stamp}.bin`;
+  const { path, sha256 } = sparseFile(name, size);
+  try {
+    await fault({ route: "parts", match: name, status: 409, code: "direct_upload_unavailable" });
+    const through = page.waitForRequest(request => new URL(request.url()).pathname === "/api/uploads");
+    await page.locator("input[data-composer-file]").setInputFiles(path);
+    await through;
+    await expect(tray(page).locator("[data-tray-item]").first()).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+    expect(await standInUpload(sha256)).toMatchObject({ state: "committed", size });
+    const uploads = ((await (await fetch(`${BRIEFCASE}/_state`)).json()) as { uploads: Array<{ sha256: string; state: string }> }).uploads.filter(upload => upload.sha256 === sha256);
+    expect(uploads.map(upload => upload.state).sort(), "the reservation it could not use was let go").toEqual(["cancelled", "committed"]);
   } finally {
     rmSync(path, { force: true });
     await fetch(`${BRIEFCASE}/_files/${sha256}`, { method: "DELETE" }).catch(() => undefined);

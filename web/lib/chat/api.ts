@@ -365,9 +365,11 @@ export const setVoice = (account: string, voice: string) =>
   dm<AccountVoice>(`/api/v1/voices/${seg(account)}`, { method: "PUT", body: { type: "voice.set", data: { voice } }, idempotencyKey: true });
 export const resetVoice = (account: string) => dm<AccountVoice>(`/api/v1/voices/${seg(account)}`, { method: "DELETE" });
 
-/** Where the browser fetches a message's speech (WAV) through the proxy; Range requests work against it. */
-export const messageSpeechUrl = (address: string, code: string, view?: string | null) =>
-  `/api${messagePath(address, code)}/speech${view ? `?for=${encodeURIComponent(view)}` : ""}`;
+/** Where the browser fetches a message's speech through the proxy: WAV, or Ogg Opus when `opus`. Range requests work. */
+export const messageSpeechUrl = (address: string, code: string, view?: string | null, opus = false) => {
+  const query = [view && `for=${encodeURIComponent(view)}`, opus && "format=opus"].filter(Boolean).join("&");
+  return `/api${messagePath(address, code)}/speech${query && `?${query}`}`;
+};
 
 /** A binary answer (audio) with the same error handling as JSON calls. */
 async function binary(path: string, init: RequestInit & { method: string }): Promise<{ blob: Blob; headers: Headers }> {

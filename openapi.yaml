@@ -2232,7 +2232,7 @@ paths:
     get:
       operationId: listenToMessage
       tags: [Speech]
-      summary: A message as audio (WAV, 24 kHz mono 16-bit).
+      summary: A message as audio (WAV, 24 kHz mono 16-bit, or Ogg Opus).
       description: >-
         A spoken message plays its script in the voice pinned on it; any other message with
         text plays its text in the sender's current voice (square brackets are read as words,
@@ -2241,7 +2241,9 @@ paths:
         message's own pre-render is under way the request waits for it (up to 20 seconds)
         rather than rendering it twice; otherwise DM renders the audio (2 to 6 seconds), caches
         it and answers the whole file. Renders count against the caller's speech limits; cache
-        hits and waits never do. Whoever may read the message
+        hits and waits never do. `format=opus` answers the form DM keeps, Ogg Opus, about a
+        tenth of the WAV's size; audio kept before DM compressed it is still WAV, so read
+        `Content-Type`. Each form has its own `ETag`. Whoever may read the message
         may listen (a custodian with or without `?for=si:handle`). 404 `nothing_to_speak`,
         410 `message_deleted`, 422 `speech_too_long` (text over 5,000 characters), 429 limits,
         503 `speech_not_configured` / `speech_unavailable` (with `Retry-After`). Proofs need
@@ -2249,6 +2251,10 @@ paths:
       security: [{bearerAuth: []}, {proofAuth: []}]
       parameters:
         - {$ref: '#/components/parameters/For'}
+        - in: query
+          name: format
+          description: '`opus` for Ogg Opus where DM has it; without it, WAV.'
+          schema: {type: string, enum: [opus]}
         - {in: header, name: Range, schema: {type: string, examples: ['bytes=0-65535']}}
         - {in: header, name: If-None-Match, schema: {type: string}}
         - {in: header, name: If-Range, schema: {type: string}}

@@ -7,14 +7,18 @@
 //        -> {operation_id, upload_id, state:"reserved", expires_at, published_entry_id:null, capability}
 //   PUT  /api/v1/obo/uploads/{upload_id}/content   X-Briefcase-Upload-Capability, exact Content-Length, no
 //        Authorization, no chunked encoding; the SHA-256 must match -> {…, state:"staged"}
+//   POST /api/v1/obo/uploads/{upload_id}/parts   X-Briefcase-Upload-Capability, {part_sha256:[…]}, from any page: instead
+//        of PUT …/content -> 202 {part_size, part_count, parts:[{part_number, url, headers}]} (the parts not there yet, to
+//        PUT to the storage), then 200 {…, state:"staged"} once all are. The storage is this same stand-in under its
+//        other name (http://localhost:4541), so a page needs both in its security policy, as in production.
 //   POST /api/v1/obo/uploads/commit    {operation_id, upload_id} -> {…, state:"committed", published_entry_id}
 //   POST /api/v1/obo/uploads/status    {operation_id}            POST /api/v1/obo/uploads/cancel {operation_id}
 //   POST /api/v1/obo/folders/create    {operation_id, parent_path, name}
 //   POST /api/v1/obo/link-access       {operation_id, entry_id, enabled, expires_in_minutes?}
 //        -> {url:"http://127.0.0.1:4541/{owner id}/{path}", enabled, effective, inherited_from, can_manage, expires_at}
-//   GET  /api/v1/public/{owner}/{path}?view=metadata|contents|inline|attachment   what anyone with the link may read
-//        (Range supported; the headers Briefcase sends, including Cross-Origin-Resource-Policy: same-origin, so a page
-//        on another origin cannot embed the bytes directly: the DM website proxies them, as Briefcase's own site does)
+//   GET  /api/v1/public/{owner}/{path}?view=metadata|contents|inline|preview|attachment   what anyone with the link may
+//        read, from any page (Range supported). direct=true: 307 to the storage for a file of 1 MiB or more. The
+//        stand-in makes no previews: a photo answers with itself, anything else with 404, as Briefcase does meanwhile.
 //   GET  /{owner}/{path}                -> 302 to the inline view (the "permanent URL" of a linked file)
 //
 // Every route under /api/v1/obo/ except the byte transfer needs `Authorization: Proof sap_…`: a User verification
@@ -28,7 +32,7 @@
 // lowers it), hashed on the way, with backpressure: never held in memory. Runs of zero bytes are left as holes in the
 // file (it reads back the same), so a big test file made of zeros costs no disk here.
 // Test controls: GET /_health, GET /_state (uploads with `received` bytes while they arrive), GET|DELETE /_requests,
-//   POST /_faults {"route":"reserve"|"transfer"|"commit"|"status"|"cancel"|"link-access"|"public","status":503,"code":"…","count":1},
+//   POST /_faults {"route":"reserve"|"transfer"|"parts"|"part"|"commit"|"status"|"cancel"|"link-access"|"public","status":503,"code":"…","count":1},
 //     with "match":"<text>" only for an upload whose name contains the text (so a test on this shared stand-in never
 //     trips anyone else's), and for "transfer" "delay_ms":N instead of a status: the bytes are taken, then the answer
 //     waits N ms (Briefcase storing a large file before it answers)
@@ -53,6 +57,7 @@ const ACCOUNTS_API_URL = (process.env.ACCOUNTS_API_URL || '').replace(/\/+$/, ''
 const APP_ID = process.env.BRIEFCASE_APP_ID || 'briefcase';
 const APP_SECRET = process.env.BRIEFCASE_APP_SECRET || '';
 const SITE = (process.env.BRIEFCASE_PUBLIC_SITE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, '');
+const STORAGE = `http://localhost:${PORT}`;
 // Briefcase's own maximum: 5 TiB per file (its openapi.yaml).
 const MAX_UPLOAD_BYTES = Number(process.env.BRIEFCASE_STANDIN_MAX_BYTES || 5 * 1024 ** 4);
 const RESERVATION_TTL_MS = 24 * 3600_000;
@@ -516,6 +521,77 @@ async function transfer(req, uploadId) {
   return { status: 200, body: statusOf(upload) };
 }
 
+// ------------------------------------------------------------------------------------------------ direct transfers
+
+const MIB = 1024 * 1024;
+const partSizeOf = (size) => Math.max(8, Math.ceil(size / 1000 / MIB)) * MIB;
+/** Pages of any origin send bytes: the capability, or the part's own link, is the only authority. */
+const ANY_PAGE = { 'access-control-allow-origin': '*' };
+const PREFLIGHT = { ...ANY_PAGE, 'access-control-allow-methods': 'POST, PUT', 'access-control-allow-headers': 'content-type, x-briefcase-upload-capability, x-amz-checksum-sha256', 'access-control-max-age': '600' };
+
+async function parts(req, uploadId) {
+  if (req.headers.authorization) throw refuse(400, 'ambiguous_authentication');
+  const upload = state.uploads[uploadId];
+  const expected = upload?.capability_hash ? Buffer.from(upload.capability_hash, 'hex') : null;
+  if (!expected || !timingSafeEqual(expected, Buffer.from(hashCapability(single(req, 'x-briefcase-upload-capability')), 'hex'))) throw refuse(404, 'not_found');
+  expire(upload);
+  faultFor('parts', upload.name);
+  const { part_sha256: hashes } = shape(await readJsonBody(req), { part_sha256: 'object' });
+  const partSize = partSizeOf(upload.size);
+  const count = Math.ceil(upload.size / partSize);
+  if (!Array.isArray(hashes) || hashes.length !== count || !hashes.every((hash) => /^[0-9a-f]{64}$/.test(hash))) throw refuse(422, 'delegated_upload_manifest_mismatch');
+  if (upload.state === 'reserved') Object.assign(upload, { state: 'receiving', parts: {}, part_sha256: hashes, storage_token: randomUUID() });
+  if (upload.state !== 'receiving' || !upload.parts) throw refuse(409, 'delegated_upload_not_reserved');
+  if (String(upload.part_sha256) !== String(hashes)) throw refuse(409, 'delegated_upload_manifest_mismatch');
+  const missing = hashes.map((_, index) => index + 1).filter((part) => !upload.parts[part]);
+  if (missing.length) {
+    save();
+    const links = missing.map((part) => ({ part_number: part, url: `${STORAGE}/_storage/${upload.upload_id}/${part}?token=${upload.storage_token}`, headers: { 'x-amz-checksum-sha256': Buffer.from(hashes[part - 1], 'hex').toString('base64') } }));
+    return { status: 202, body: { upload_id: upload.upload_id, part_size: partSize, part_count: count, expires_at: upload.expires_at, parts: links } };
+  }
+  const staging = join(DIR, 'staging', upload.upload_id);
+  const handle = await open(staging, 'r+');
+  await handle.truncate(upload.size);
+  await handle.close();
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(staging, { highWaterMark: MIB })) hash.update(chunk);
+  if (hash.digest('hex') !== upload.sha256) throw refuse(422, 'delegated_upload_manifest_mismatch');
+  upload.state = 'staged';
+  upload.capability_hash = null;
+  save();
+  return { status: 200, body: statusOf(upload) };
+}
+
+/** The storage's side: one part's bytes, kept only when they match the SHA-256 its link was made for. */
+async function storePart(req, uploadId, part, token) {
+  const upload = state.uploads[uploadId];
+  if (!upload?.parts || upload.state !== 'receiving' || token !== upload.storage_token || !upload.part_sha256[part - 1]) return 403;
+  const fault = takeFault('part') ?? takeFault('part', upload.name);
+  if (fault) {
+    req.resume();
+    return fault.status;
+  }
+  const from = (part - 1) * partSizeOf(upload.size);
+  const hash = createHash('sha256');
+  const staging = join(DIR, 'staging', uploadId);
+  writeFileSync(staging, '', { flag: 'a', mode: 0o600 });
+  const handle = await open(staging, 'r+');
+  let at = from;
+  try {
+    for await (const chunk of req) {
+      hash.update(chunk);
+      if (!allZero(chunk)) await handle.write(chunk, 0, chunk.length, at);
+      at += chunk.length;
+    }
+  } finally {
+    await handle.close();
+  }
+  if (req.headers['x-amz-checksum-sha256'] !== hash.digest('base64') || at - from !== Math.min(partSizeOf(upload.size), upload.size - from)) return 400;
+  upload.parts[part] = true;
+  save();
+  return 200;
+}
+
 function uploadFor(context, operationId, route) {
   const upload = state.uploads[state.operations[operationKey(context, operationId)]];
   if (!upload) throw refuse(404, 'not_found');
@@ -672,13 +748,19 @@ function publicRead(req, res, ownerSegment, pathSegments, url) {
       .map((child) => ({ id: child.id, name: child.name, path: child.path, entry_type: child.entry_type, content_type: child.content_type ?? null, size: child.size ?? null }));
     return sendJson(res, 200, { items, next_cursor: null }, headers);
   }
-  if (view !== 'inline' && view !== 'attachment') throw refuse(400, 'invalid_view');
+  if (!['inline', 'preview', 'attachment'].includes(view)) throw refuse(400, 'invalid_view');
   if (entry.entry_type === 'folder') {
     if (view === 'attachment') throw refuse(422, 'archive_not_served', 'The stand-in does not build folder archives; download the files one by one.');
     throw refuse(404, 'not_found');
   }
+  if (view === 'preview' && !entry.content_type.startsWith('image/')) throw refuse(404, 'not_found');
   const blob = join(DIR, 'blobs', entry.sha256);
   const size = statSync(blob).size;
+  if (url.searchParams.get('direct') === 'true' && size >= MIB) {
+    url.searchParams.delete('direct');
+    res.writeHead(307, { ...ANY_PAGE, location: `${STORAGE}${url.pathname}${url.search}`, 'cache-control': 'no-store', 'content-length': 0 });
+    return res.end();
+  }
   const range = parseRange(req.headers.range, size);
   if (range === 'unsatisfiable') {
     return sendJson(res, 416, { error: { code: 'range_not_satisfiable', message: 'The requested byte range is outside the content.' } }, { 'content-range': `bytes */${size}` });
@@ -693,7 +775,8 @@ function publicRead(req, res, ownerSegment, pathSegments, url) {
     'content-security-policy': download ? "sandbox allow-downloads; default-src 'none'; frame-ancestors 'none'" : "sandbox; default-src 'none'; frame-ancestors 'none'",
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
-    'cross-origin-resource-policy': 'same-origin',
+    'cross-origin-resource-policy': 'cross-origin',
+    ...ANY_PAGE,
     etag: `"${entry.sha256.slice(0, 32)}"`,
     ...(range ? { 'content-range': `bytes ${range.start}-${range.end}/${size}` } : {}),
   };
@@ -707,7 +790,7 @@ function publicRead(req, res, ownerSegment, pathSegments, url) {
 async function controls(req, res, url) {
   if (url.pathname === '/_health') return sendJson(res, 200, { ok: true, service: 'briefcase-stand-in', port: PORT, accounts_api_url: ACCOUNTS_API_URL, data_dir: DIR });
   if (url.pathname === '/_state') {
-    const uploads = Object.values(state.uploads).map(({ capability_hash: _hash, request_hash: _request, ...rest }) => (arriving.has(rest.upload_id) ? { ...rest, received: arriving.get(rest.upload_id) } : rest));
+    const uploads = Object.values(state.uploads).map(({ capability_hash: _hash, request_hash: _request, storage_token: _token, ...rest }) => (arriving.has(rest.upload_id) ? { ...rest, received: arriving.get(rest.upload_id) } : rest));
     return sendJson(res, 200, { accounts: Object.values(state.accounts), entries: Object.values(state.entries).map((entry) => ({ ...entryView(entry), owner: entry.owner, link: linkAccess(entry) })), uploads });
   }
   if (url.pathname === '/_requests') {
@@ -739,7 +822,7 @@ async function controls(req, res, url) {
       return sendJson(res, 200, { faults });
     }
     const fault = await readJsonBody(req).catch(() => null);
-    const routes = ['reserve', 'transfer', 'commit', 'status', 'cancel', 'link-access', 'folders-create', 'public'];
+    const routes = ['reserve', 'transfer', 'parts', 'part', 'commit', 'status', 'cancel', 'link-access', 'folders-create', 'public'];
     if (!fault || !routes.includes(fault.route)) return sendJson(res, 422, { error: { code: 'invalid_route', message: `route must be one of ${routes.join(', ')}.` } });
     const match = typeof fault.match === 'string' && fault.match ? fault.match : null;
     const delay = fault.route === 'transfer' && Number.isInteger(fault.delay_ms) && fault.delay_ms > 0 ? Math.min(fault.delay_ms, 3_600_000) : null;
@@ -765,8 +848,24 @@ const server = http.createServer(async (req, res) => {
   const requestId = randomUUID();
   const started = Date.now();
   const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
-  const log = (statusCode, extra = {}) => record({ method: req.method, path: url.pathname.replace(/\/content$/, '/{upload_id}/content').replace(/uploads\/[0-9a-f-]{36}\//, 'uploads/'), status: statusCode, ms: Date.now() - started, request_id: requestId, ...extra });
+  const log = (statusCode, extra = {}) => record({ method: req.method, path: url.pathname.replace(/\/content$/, '/{upload_id}/content').replace(/(uploads|_storage)\/[0-9a-f-]{36}\//, '$1/'), status: statusCode, ms: Date.now() - started, request_id: requestId, ...extra });
   try {
+    const partsMatch = /^\/api\/v1\/obo\/uploads\/([0-9a-fA-F-]{36})\/parts$/.exec(url.pathname);
+    const storageMatch = /^\/_storage\/([0-9a-f-]{36})\/(\d+)$/.exec(url.pathname);
+    if (partsMatch || storageMatch) {
+      if (req.method === 'OPTIONS') return res.writeHead(204, PREFLIGHT).end();
+      for (const [name, value] of Object.entries(ANY_PAGE)) res.setHeader(name, value);
+      if (partsMatch && req.method === 'POST') {
+        const answer = await parts(req, partsMatch[1].toLowerCase());
+        sendJson(res, answer.status, answer.body);
+        return log(answer.status, { state: answer.body.state, parts: answer.body.parts?.length });
+      }
+      if (storageMatch && req.method === 'PUT') {
+        const status = await storePart(req, storageMatch[1], Number(storageMatch[2]), url.searchParams.get('token'));
+        res.writeHead(status, { 'content-type': 'application/xml' }).end(status === 400 ? '<Error><Code>XAmzContentChecksumMismatch</Code></Error>' : '');
+        return log(status, { bytes_in: Number(req.headers['content-length'] || 0) });
+      }
+    }
     if (url.pathname.startsWith('/_')) {
       req.continueBody?.();
       return await controls(req, res, url);

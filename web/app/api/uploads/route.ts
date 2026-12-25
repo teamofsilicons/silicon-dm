@@ -35,22 +35,12 @@
  * renews its session and sends the file again (lib/upload/client.ts).
  */
 import { after, type NextRequest, type NextResponse } from "next/server";
-import { claimUploadSlot, cleanFileName, contentTypeFor, declaredFile, discardBody, failureOf, keepSaving, restarting, saveToBriefcase, SAVING_TIMING, stopping, storedName, tooManyUploads, trackUpload, UploadFailure, UploadProof, uploadsSettings, type SavedUpload } from "@/lib/server/briefcase";
-import { EnvError, serverEnv } from "@/lib/server/env";
-import { json, misconfigured } from "@/lib/server/responses";
-import { errorBody } from "@/lib/server/session";
+import { claimUploadSlot, cleanFileName, contentTypeFor, declaredFile, discardBody, failureOf, keepSaving, restarting, saveToBriefcase, SAVING_TIMING, stopping, storedName, tooManyUploads, trackUpload, UploadFailure, UploadProof, type SavedUpload } from "@/lib/server/briefcase";
+import { json } from "@/lib/server/responses";
 
-import { uploadIdentity, uploadOriginProblem } from "@/lib/server/upload-identity";
+import { failed, uploadCaller } from "@/lib/server/upload-identity";
 
 export const dynamic = "force-dynamic";
-
-const TOKEN_MARGIN_MS = 30_000;
-
-function failed(failure: UploadFailure): NextResponse {
-  return json(failure.status, failure.body(), response => {
-    if (failure.retryAfter) response.headers.set("Retry-After", String(Math.ceil(failure.retryAfter)));
-  });
-}
 
 /**
  * Keeps a stopping server's exit waiting for work that goes on after the answer (Next's after(), which `next start`
@@ -70,30 +60,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     discardBody(request.body);
     return failed(failure);
   };
-  let env;
-  try {
-    env = serverEnv();
-  } catch (error) {
-    if (error instanceof EnvError) {
-      discardBody(request.body);
-      return misconfigured(error);
-    }
-    throw error;
-  }
-  const problem = uploadOriginProblem(request);
-  if (problem) {
+  const caller = await uploadCaller(request);
+  if (caller instanceof Response) {
     discardBody(request.body);
-    return json(403, errorBody("cross_site_request", problem, "Use this site's own pages."));
+    return caller;
   }
-  // The server is stopping (a deploy): the page sends the file again in a moment, to the server that comes next.
-  if (stopping()) return refuse(restarting());
-  const settings = uploadsSettings();
-  if (!settings.enabled) return refuse(new UploadFailure(503, "uploads_not_configured", settings.reason, "Send a link instead (+\u00a0→\u00a0Add a link)."));
-  const session = await uploadIdentity(request);
-  if (session instanceof Response) { discardBody(request.body); return session; }
-  if (session.ae - Date.now() < TOKEN_MARGIN_MS) {
-    return refuse(new UploadFailure(401, "session_refresh_needed", "Your sign-in needs renewing before the file can be saved.", "This page renews it and sends the file again by itself; if this stays, reload the page."));
-  }
+  const { env, settings, session } = caller;
   const name = cleanFileName(request.nextUrl.searchParams.get("name"));
   if (!name) return refuse(new UploadFailure(422, "invalid_name", "The upload needs the file's name: POST /api/uploads?name=<file name>&size=<bytes>&sha256=<hex>.", "Choose the file again."));
   const declared = declaredFile(request.nextUrl.searchParams, request.headers, settings);

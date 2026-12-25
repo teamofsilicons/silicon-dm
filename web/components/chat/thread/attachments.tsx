@@ -12,8 +12,8 @@
  * later, whenever the browser is back online, and with the card's Try again (a picture loads lazily, so one off screen
  * is asked for when it comes back).
  *
- * File addresses go through displayUrl() (lib/upload/display.ts): Silicon Briefcase serves files only to its own
- * origin, so the browser loads them through this website.
+ * File addresses go through displayUrl(), previewUrl() and posterUrl() (lib/upload/display.ts), which say where the
+ * browser loads a Silicon Briefcase file from.
  */
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type SyntheticEvent } from "react";
 import { useReducedMotion } from "motion/react";
@@ -23,7 +23,7 @@ import { clockDuration, fileSize } from "@/lib/chat/format";
 import { attachmentName, safeHttpsUrl, type MediaKind } from "@/lib/chat/media";
 import { readJson, writeJson } from "@/lib/chat/storage";
 import type { AttachmentDetail, Gif } from "@/lib/chat/types";
-import { displayUrl, downloadUrl } from "@/lib/upload/display";
+import { displayUrl, downloadUrl, posterUrl, previewUrl } from "@/lib/upload/display";
 import { useLayer } from "./thread-actions";
 import { fileNameParts, friendlyType, galleryRatio, galleryRows, photoRatio } from "./thread-model";
 import { useOnline } from "./use-online";
@@ -182,7 +182,7 @@ function SinglePhoto({ image, attempt, onOpen, onBroken }: { image: ShownAttachm
   return (
     <button type="button" className={styles.photo} data-sq="clip" style={style} onClick={onOpen}
       aria-label={`Open the photo${image.name ? ` ${image.name}` : ""}`}>
-      <img key={attempt} src={displayUrl(image.url)} alt="" decoding="async" loading="lazy" onLoad={learnFrom(image.url)} onError={onBroken} />
+      <img key={attempt} src={previewUrl(image.url)} alt="" decoding="async" loading="lazy" onLoad={learnFrom(image.url)} onError={onBroken} />
     </button>
   );
 }
@@ -210,7 +210,7 @@ function Gallery({ images, attempts, onOpen, onBroken }: { images: ShownAttachme
             return (
               <button key={`${image.url}-${index}`} type="button" className={styles.galleryItem} data-sq="clip" style={{ flexGrow: ratios[index] }} onClick={() => onOpen(index)}
                 aria-label={`Open photo ${index + 1} of ${images.length}${image.name ? `, ${image.name}` : ""}${more ? `, +${more} more` : ""}`}>
-                <img key={attempts.get(image.url) ?? 0} src={displayUrl(image.url)} alt="" loading="lazy" decoding="async" onLoad={learnFrom(image.url)} onError={() => onBroken(image.url)} />
+                <img key={attempts.get(image.url) ?? 0} src={previewUrl(image.url)} alt="" loading="lazy" decoding="async" onLoad={learnFrom(image.url)} onError={() => onBroken(image.url)} />
                 {more ? <span className={styles.galleryMore} aria-hidden="true">+{more}</span> : null}
               </button>
             );
@@ -228,7 +228,7 @@ function VideoView({ item, onBroken }: { item: ShownAttachment; onBroken: () => 
   const [ratio, learn] = useShape(item.url, declaredRatio(item, 16 / 9), mediaRatio);
   usePauseWhenOthersPlay(video);
   return (
-    <video ref={video} className={styles.video} data-sq="clip" style={{ aspectRatio: ratio }} src={displayUrl(item.url)} controls preload="metadata" playsInline
+    <video ref={video} className={styles.video} data-sq="clip" style={{ aspectRatio: ratio }} src={displayUrl(item.url)} poster={posterUrl(item.url)} controls preload="metadata" playsInline
       aria-label={`Video: ${attachmentName(item)}`}
       onLoadedMetadata={event => learn(event.currentTarget.videoWidth, event.currentTarget.videoHeight)} onError={onBroken} />
   );

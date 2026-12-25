@@ -243,14 +243,26 @@ pub(super) async fn message_speech(
             tracing::warn!(code = error.code(), "marking a spoken message ready failed");
         }
     }
-    audio_response(&state, &headers, &rendered, source.voice_key(), true).await
+    let compressed = query.format.as_deref() == Some("opus");
+    audio_response(
+        &state,
+        &headers,
+        &rendered,
+        source.voice_key(),
+        true,
+        compressed,
+    )
+    .await
 }
 
-/// `?for=si:x`. Other parameters (players add cache busters) are ignored.
+/// `?for=si:x&format=opus`. Other parameters (players add cache busters) are ignored.
 #[derive(Debug, Default, Deserialize)]
 pub(super) struct SpeechQuery {
     #[serde(rename = "for")]
     for_account: Option<String>,
+    /// `opus`: the audio as DM keeps it, when it keeps it as Opus. Anything else is WAV, what
+    /// clients from before this parameter expect.
+    format: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -300,7 +312,15 @@ pub(super) async fn render_speech(
         Some(REQUEST_RENDER_WAIT),
     )
     .await?;
-    audio_response(&state, &HeaderMap::new(), &rendered, &voice.key, false).await
+    audio_response(
+        &state,
+        &HeaderMap::new(),
+        &rendered,
+        &voice.key,
+        false,
+        false,
+    )
+    .await
 }
 
 /// One byte range of a WAV.
@@ -387,12 +407,24 @@ async fn audio_response(
     rendered: &Rendered,
     voice_key: &str,
     conditional: bool,
+    compressed: bool,
 ) -> AppResult<Response> {
-    let total = rendered.meta.bytes;
-    let etag = format!("\"{}\"", rendered.meta.etag);
+    let decode = rendered.meta.compressed && !compressed;
+    // Each form has bytes, and so an ETag, of its own.
+    let form = if decode { "-wav" } else { "" };
+    let etag = format!("\"{}{form}\"", rendered.meta.etag);
     let mut response = if conditional && matches_etag(headers, &etag) {
         StatusCode::NOT_MODIFIED.into_response()
     } else {
+        let decoded = if decode {
+            Some(decoded_wav(state, rendered).await?)
+        } else {
+            None
+        };
+        let total = match &decoded {
+            Some((wav, _)) => u64::try_from(wav.len()).map_err(AppError::internal)?,
+            None => rendered.meta.bytes,
+        };
         let requested = if conditional {
             requested_range(headers, &etag, total)
         } else {
@@ -417,7 +449,20 @@ async fn audio_response(
                 return Ok(response);
             }
         };
-        let body = audio_body(state, rendered, start, length).await?;
+        let body = match decoded {
+            Some((wav, room)) => {
+                let start = usize::try_from(start).map_err(AppError::internal)?;
+                let length = usize::try_from(length).map_err(AppError::internal)?;
+                let mut wav = wav.slice(start..start + length);
+                // `room` goes when the last byte is sent, as for audio read from the cache.
+                Body::from_stream(futures::stream::iter(std::iter::from_fn(move || {
+                    let _room = &room;
+                    let window = wav.len().min(DECODED_WINDOW_BYTES);
+                    (window > 0).then(|| Ok::<_, io::Error>(wav.split_to(window)))
+                })))
+            }
+            None => audio_body(state, rendered, start, length).await?,
+        };
         let mut response = (status, body).into_response();
         response
             .headers_mut()
@@ -434,7 +479,12 @@ async fn audio_response(
         response
     };
     let headers = response.headers_mut();
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/wav"));
+    let media_type = if rendered.meta.compressed && compressed {
+        "audio/ogg; codecs=opus"
+    } else {
+        "audio/wav"
+    };
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(media_type));
     headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     headers.insert(header::ETAG, header_value(&etag)?);
     // Revalidate with the ETag: an edit can change what a message's URL plays.
@@ -458,8 +508,43 @@ fn header_value(value: &str) -> AppResult<HeaderValue> {
     HeaderValue::from_str(value).map_err(AppError::internal)
 }
 
-/// Bytes of a WAV read from the cache at a time: a listener holds one window in memory, never
-/// the whole file (a 5,000-character script is a 15 MB WAV).
+/// Bytes of a decoded WAV handed to the connection at a time.
+const DECODED_WINDOW_BYTES: usize = 256 * 1024;
+/// 24 kHz mono 16-bit.
+const WAV_BYTES_PER_MILLISECOND: u64 = 48;
+
+/// A rendering cached as Opus, as the WAV that clients ask for by default, with its places among
+/// the listeners this process serves at once (a long one holds 15 MB while it is sent).
+async fn decoded_wav(
+    state: &AppState,
+    rendered: &Rendered,
+) -> AppResult<(bytes::Bytes, tokio::sync::OwnedSemaphorePermit)> {
+    let room = state
+        .speech
+        .stream_room(u64::from(rendered.meta.duration_milliseconds) * WAV_BYTES_PER_MILLISECOND)?;
+    let opus = state
+        .store
+        .speech_audio_window(
+            &rendered.cache_key,
+            &rendered.meta.etag,
+            0,
+            rendered.meta.bytes,
+        )
+        .await?
+        .ok_or_else(|| {
+            crate::infrastructure::deepgram::unavailable(
+                "The audio was evicted from the cache while it was being read",
+            )
+        })?;
+    let wav = tokio::task::spawn_blocking(move || crate::domain::audio::wav_from_opus(&opus))
+        .await
+        .map_err(AppError::internal)?
+        .map_err(AppError::internal)?;
+    Ok((wav.into(), room))
+}
+
+/// Bytes of a cached file read at a time: a listener holds one window in memory, never
+/// the whole file.
 const AUDIO_WINDOW_BYTES: u64 = 256 * 1024;
 
 /// `length` bytes of a cached rendering from `start`, streamed window by window from the
@@ -473,7 +558,7 @@ async fn audio_body(
     start: u64,
     length: u64,
 ) -> AppResult<Body> {
-    let room = state.speech.stream_room()?;
+    let room = state.speech.stream_room(AUDIO_WINDOW_BYTES)?;
     let store = state.store.clone();
     let key = rendered.cache_key;
     let etag = rendered.meta.etag.clone();

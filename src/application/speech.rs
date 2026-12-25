@@ -32,8 +32,11 @@ use crate::{
 const RENDER_CHARACTERS_AT_ONCE: usize = 7_500;
 /// Longest a request waits for room to render before it is told to retry.
 const RENDER_QUEUE_WAIT: Duration = Duration::from_secs(30);
-/// Audio responses streaming at once in one process (each holds one window of the WAV).
+/// Audio responses streaming at once in one process (each holds one window of the kept audio).
 const STREAMS_AT_ONCE: usize = 64;
+/// What one of those places may hold. A response with more in memory (audio decoded for a client
+/// that asks for WAV) takes a place for each of these, so all of them hold at most 128 MB.
+const STREAM_PLACE_BYTES: u64 = 2 * 1024 * 1024;
 /// Seconds a client is asked to wait when rendering or listening is full.
 const BUSY_RETRY_SECONDS: u64 = 5;
 
@@ -85,15 +88,18 @@ impl SpeechService {
         permit.map_err(|_| busy("DM is shutting down"))
     }
 
-    /// Room to stream one audio response, or 503 `speech_unavailable` when this process is
-    /// already streaming as many as it allows.
+    /// Room to stream one audio response that holds `bytes` in memory, or 503
+    /// `speech_unavailable` when this process is already streaming as much as it allows.
     ///
     /// # Errors
     /// 503 `speech_unavailable` with `Retry-After`.
-    pub fn stream_room(&self) -> AppResult<OwnedSemaphorePermit> {
+    pub fn stream_room(&self, bytes: u64) -> AppResult<OwnedSemaphorePermit> {
+        let places = usize::try_from(bytes.div_ceil(STREAM_PLACE_BYTES))
+            .unwrap_or(STREAMS_AT_ONCE)
+            .clamp(1, STREAMS_AT_ONCE);
         self.streaming
             .clone()
-            .try_acquire_owned()
+            .try_acquire_many_owned(u32::try_from(places).unwrap_or(u32::MAX))
             .map_err(|_| busy("Many people are listening to DM right now"))
     }
 
@@ -426,12 +432,22 @@ async fn render_once(
             .await?;
         let duration = audio::duration_milliseconds(speech.pcm.len());
         let peaks = audio::peaks(&speech.pcm);
-        let wav = audio::wav_from_pcm_buffer(speech.pcm);
+        // A rendering is paid for: one that does not encode is kept as WAV.
+        let (file, compressed) =
+            tokio::task::spawn_blocking(move || match audio::opus_from_pcm(&speech.pcm) {
+                Ok(opus) => (opus, true),
+                Err(error) => {
+                    tracing::warn!(%error, "speech was not compressed; caching it as WAV");
+                    (audio::wav_from_pcm_buffer(speech.pcm), false)
+                }
+            })
+            .await
+            .map_err(AppError::internal)?;
         let meta = state
             .store
-            .store_speech_audio(&key, &wav, duration, &peaks)
+            .store_speech_audio(&key, &file, compressed, duration, &peaks)
             .await?;
-        drop(wav);
+        drop(file);
         drop(room);
         Ok::<_, AppError>(meta)
     }
@@ -651,4 +667,21 @@ pub async fn message_speech_source(state: &AppState, message: &Message) -> AppRe
             .await?
             .voice,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audio_held_in_memory_takes_listeners_places_by_its_size() {
+        let speech = SpeechService::default();
+        let listeners = |bytes: u64| -> Vec<_> {
+            std::iter::from_fn(|| speech.stream_room(bytes).ok()).collect()
+        };
+        assert_eq!(listeners(0).len(), 64);
+        assert_eq!(listeners(256 * 1024).len(), 64);
+        assert_eq!(listeners(15 * 1024 * 1024).len(), 8);
+        assert_eq!(listeners(u64::MAX).len(), 1, "one always fits");
+    }
 }

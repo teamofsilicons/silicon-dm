@@ -22,6 +22,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Test the bootstrap scripts (database grants and the runtime secret)
         run: python3 -m unittest discover -s deploy/aws -p 'test_*.py' -v
+      - name: Test the production release script
+        run: python3 -m unittest discover -s deploy/native -p 'test_*.py' -v
       - run: bash -n deploy/aws/bootstrap.sh
       - name: Check production.yaml embeds the reviewed bootstrap
         run: python3 deploy/aws/render.py && git diff --exit-code -- deploy/aws/production.yaml

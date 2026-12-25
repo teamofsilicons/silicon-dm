@@ -146,10 +146,13 @@ never bodies, text or keys.
 The **Briefcase stand-in** implements Briefcase 4's delegated uploads with the same shapes and error codes:
 `POST /api/v1/obo/uploads/{reserve,commit,status,cancel}`, the byte transfer `PUT /api/v1/obo/uploads/{upload_id}/content`
 (`X-Briefcase-Upload-Capability`, an exact `Content-Length`, no chunked encoding, no `Authorization`),
-`POST /api/v1/obo/folders/create`, `POST /api/v1/obo/link-access` and `GET /api/v1/public/{owner}/{path}?view=inline|attachment|metadata|contents`.
+the direct one (`POST /api/v1/obo/uploads/{upload_id}/parts` lists a link for every part still missing; the page PUTs each
+to the storage), `POST /api/v1/obo/folders/create`, `POST /api/v1/obo/link-access` and
+`GET /api/v1/public/{owner}/{path}?view=inline|preview|attachment|metadata|contents` (`direct=true` sends a file of 1 MiB
+or more on to the storage). The storage is the same stand-in under its other name, `http://localhost:4541`, which is
+what `BRIEFCASE_STORAGE_ORIGINS` in the website's settings names.
 Every proof is verified with the local Accounts stack using briefcase's credentials and must carry the route's
-scope. Like Briefcase, public bytes come with `Cross-Origin-Resource-Policy: same-origin` and a sandbox CSP, so the
-website must serve them through its own origin rather than embed them directly. As in Briefcase, an issuer reaches
+scope. Like Briefcase, any page may show public bytes, which come with a sandbox CSP. As in Briefcase, an issuer reaches
 only `apps/{issuer}/` in the account's own drive (`BRIEFCASE_PROOF_ISSUERS`, default `dm` for every delegated scope),
 and a reservation lasts a day.
 
@@ -160,7 +163,7 @@ and a reservation lasts a day.
 - **Names** follow Briefcase's `EntryName`: trimmed the way Rust's `str::trim` trims (U+0085 included, U+FEFF not),
   then 1 to 255 bytes of UTF-8 (bytes, not characters), no NUL, no slash, not `.` or `..`.
 - **Faults.** `POST /_faults` with `{"route", "status", "code", "count"}` (`route` one of `reserve`, `transfer`,
-  `commit`, `status`, `cancel`, `link-access`, `folders-create`, `public`) fails that route's next `count` requests.
+  `parts`, `part` (the storage), `commit`, `status`, `cancel`, `link-access`, `folders-create`, `public`) fails that route's next `count` requests.
   Add `"match"`, a text in the upload's name, so the fault trips only that upload: a fault without it trips the next
   request of anyone on this shared stand-in. For the transfer, `"delay_ms"` (which needs `"match"`) takes the bytes and
   then holds the answer that long, as Briefcase storing a large file does. `GET /_faults` lists what is set, `DELETE

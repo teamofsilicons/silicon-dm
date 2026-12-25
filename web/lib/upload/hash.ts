@@ -1,7 +1,7 @@
 /**
- * A file's SHA-256, computed in the browser before its upload (Silicon Briefcase reserves a file by its size and
- * SHA-256, and checks the digest when the bytes arrive; the website's server only passes the bytes on, so the browser
- * is where the file can be read twice: once to hash it, once to send it).
+ * A file's SHA-256 and that of its parts, computed in the browser before its upload (Silicon Briefcase reserves a file
+ * by its size and SHA-256, and checks the digest when the bytes arrive; the browser is where the file can be read
+ * twice: once to hash it, once to send it).
  *
  * - Small files (up to 8 MiB: photos, voice notes) are digested by WebCrypto at once.
  * - Anything larger is hashed in a Web Worker (./hash.worker.ts) that reads it in slices, so memory stays flat whatever
@@ -11,7 +11,7 @@
  * A digest is remembered per Blob for the page's life (a WeakMap: it goes with the Blob), so Retry and a resend after a
  * lost connection never read the file twice more. Cancelling (`signal`) stops the worker at once.
  */
-import { Sha256, toHex } from "./sha256";
+import { digestFile, toHex, type Digests } from "./sha256";
 
 export interface HashOptions {
   signal?: AbortSignal;
@@ -21,9 +21,8 @@ export interface HashOptions {
 
 /** Up to this size WebCrypto digests the whole file in one go (holding it in memory once is nothing at this size). */
 const AT_ONCE = 8 * 1024 * 1024;
-const SLICE = 8 * 1024 * 1024;
 
-const known = new WeakMap<Blob, string>();
+const known = new WeakMap<Blob, Digests>();
 
 const aborted = () => new DOMException("The upload was cancelled.", "AbortError");
 
@@ -41,24 +40,17 @@ const unreadable = (error: unknown) => {
   return name === "AbortError" ? error : name === "NotReadableError" || name === "NotFoundError" || name === "SecurityError" ? new UnreadableFile() : error;
 };
 
-async function atOnce(blob: Blob): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
-  return toHex(new Uint8Array(digest));
+async function atOnce(blob: Blob): Promise<Digests> {
+  const sha256 = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())));
+  return { sha256, parts: [sha256] };
 }
 
-/** The slices hashed on this thread (no worker here): each slice is read before the next is hashed. */
-async function here(blob: Blob, options: HashOptions): Promise<string> {
-  const hash = new Sha256();
-  for (let offset = 0; offset < blob.size; ) {
+/** The slices hashed on this thread (no worker here). */
+const here = (blob: Blob, options: HashOptions) =>
+  digestFile(blob, done => {
     if (options.signal?.aborted) throw aborted();
-    const buffer = await blob.slice(offset, Math.min(offset + SLICE, blob.size)).arrayBuffer();
-    if (!buffer.byteLength) throw new UnreadableFile();
-    hash.update(new Uint8Array(buffer));
-    offset += buffer.byteLength;
-    options.onProgress?.(offset, blob.size);
-  }
-  return hash.hex();
-}
+    options.onProgress?.(done, blob.size);
+  });
 
 function startWorker(): Worker | null {
   if (typeof Worker === "undefined") return null;
@@ -69,7 +61,7 @@ function startWorker(): Worker | null {
   }
 }
 
-function inWorker(worker: Worker, blob: Blob, options: HashOptions): Promise<string> {
+function inWorker(worker: Worker, blob: Blob, options: HashOptions): Promise<Digests> {
   return new Promise((resolve, reject) => {
     const stop = () => {
       worker.terminate();
@@ -80,15 +72,15 @@ function inWorker(worker: Worker, blob: Blob, options: HashOptions): Promise<str
       options.signal?.removeEventListener("abort", stop);
     };
     options.signal?.addEventListener("abort", stop, { once: true });
-    worker.onmessage = (event: MessageEvent<{ type: string; done?: number; sha256?: string; size?: number; name?: string; message?: string }>) => {
+    worker.onmessage = (event: MessageEvent<{ type: string; done?: number; digests?: Digests; name?: string; message?: string }>) => {
       const message = event.data;
       if (message.type === "progress") options.onProgress?.(message.done ?? 0, blob.size);
-      else if (message.type === "done" && message.sha256 && message.size === blob.size) {
+      else if (message.type === "done" && message.digests) {
         done();
-        resolve(message.sha256);
+        resolve(message.digests);
       } else {
         done();
-        reject(message.type === "done" ? new UnreadableFile() : unreadable(Object.assign(new Error(message.message ?? "The file could not be read."), { name: message.name ?? "Error" })));
+        reject(unreadable(Object.assign(new Error(message.message ?? "The file could not be read."), { name: message.name ?? "Error" })));
       }
     };
     // A worker that cannot run its script (a policy, a missing chunk) says so here: the file is hashed on this thread.
@@ -101,26 +93,26 @@ function inWorker(worker: Worker, blob: Blob, options: HashOptions): Promise<str
   });
 }
 
-/** The file's SHA-256 as 64 lowercase hex characters. */
-export async function sha256Of(blob: Blob, options: HashOptions = {}): Promise<string> {
+/** The file's SHA-256 and its parts', each as 64 lowercase hex characters. */
+export async function digestsOf(blob: Blob, options: HashOptions = {}): Promise<Digests> {
   if (options.signal?.aborted) throw aborted();
   const remembered = known.get(blob);
   if (remembered) {
     options.onProgress?.(blob.size, blob.size);
     return remembered;
   }
-  let digest: string;
+  let digests: Digests;
   try {
-    if (blob.size <= AT_ONCE && typeof crypto !== "undefined" && crypto.subtle) digest = await atOnce(blob);
+    if (blob.size <= AT_ONCE && typeof crypto !== "undefined" && crypto.subtle) digests = await atOnce(blob);
     else {
       const worker = startWorker();
-      digest = worker ? await inWorker(worker, blob, options) : await here(blob, options);
+      digests = worker ? await inWorker(worker, blob, options) : await here(blob, options);
     }
   } catch (error) {
     throw unreadable(error);
   }
   if (options.signal?.aborted) throw aborted();
-  known.set(blob, digest);
+  known.set(blob, digests);
   options.onProgress?.(blob.size, blob.size);
-  return digest;
+  return digests;
 }

@@ -206,3 +206,8 @@ export async function captureViews(page: Page, name: string): Promise<void> {
  }
  await page.emulateMedia({colorScheme:"light"});await page.setViewportSize({width:1440,height:900});
 }
+
+/** The Briefcase (the stack's stand-in) this website is set up with, which browsers load files from. */
+export const BRIEFCASE = process.env.E2E_BRIEFCASE_URL ?? "http://127.0.0.1:4541";
+/** A picture shown from Briefcase itself, as every other Carbon sees it. */
+export const briefcaseImage = `img[src^="${BRIEFCASE}/api/v1/public/"]`;

@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { BASE, sameOrigin, watchErrors } from "./support";
+import { BASE, briefcaseImage, sameOrigin, watchErrors } from "./support";
 
 const HELPER = join(process.cwd(), "..", "scripts", "chat-stack", "identities.mjs");
 const MOD = process.platform === "darwin" ? "Meta" : "Control";
@@ -560,16 +560,16 @@ test("a group owner uploads and removes a picture seen by another member", async
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAIAAABChommAAAAPklEQVR4nGP4taqCIGJ4vqmPIGK4umsJQcRw+NAugohh46kLWNH/az1ABGEzuOZOJYgYrBM6CCIGw+BqgggAm7etGSu/h7MAAAAASUVORK5CYII=", "base64");
   await panel.locator('input[type="file"]').setInputFiles({ name: "group-picture.png", mimeType: "image/png", buffer: png });
   await expect(panel.getByRole("button", { name: "Remove picture" })).toBeVisible();
-  const picture = panel.locator('img[src^="blob:"], img[src^="/api/uploads/file"]');
+  const picture = panel.locator(`img[src^="blob:"], ${briefcaseImage}`);
   await expect(picture).toBeVisible();
-  await expect.poll(async () => boPanel.locator('img[src^="/api/uploads/file"]').count(), { timeout: 15_000 }).toBe(1);
-  await expect(boPanel.locator('img[src^="/api/uploads/file"]')).toHaveJSProperty("naturalWidth", 12);
+  await expect.poll(async () => boPanel.locator(briefcaseImage).count(), { timeout: 15_000 }).toBe(1);
+  await expect(boPanel.locator(briefcaseImage)).toHaveJSProperty("naturalWidth", 12);
   await bo.page.reload();
   const reopened = await openDetails(bo.page);
-  await expect(reopened.locator('img[src^="/api/uploads/file"]')).toHaveJSProperty("naturalWidth", 12);
+  await expect(reopened.locator(briefcaseImage)).toHaveJSProperty("naturalWidth", 12);
   await panel.getByRole("button", { name: "Remove picture" }).click();
   await expect(panel.getByRole("button", { name: "Add picture" })).toBeVisible();
-  await expect.poll(async () => reopened.locator('img[src^="/api/uploads/file"]').count(), { timeout: 15_000 }).toBe(0);
+  await expect.poll(async () => reopened.locator(briefcaseImage).count(), { timeout: 15_000 }).toBe(0);
   await ada.context.close();
   await bo.context.close();
 });

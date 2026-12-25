@@ -353,7 +353,8 @@ some words besides the cues; cues go in square brackets, balanced and not nested
 
 `GET /conversations/{id}/messages/{message-id}/speech` plays a spoken message in its pinned voice and any other text
 message in its sender's current voice: 24 kHz mono 16-bit WAV with `ETag`, `Content-Length`, single `Range` requests
-and the headers `x-dm-voice`, `x-dm-duration-ms` and `x-dm-cache: hit|miss`. A spoken message whose render is under
+and the headers `x-dm-voice`, `x-dm-duration-ms` and `x-dm-cache: hit|miss`. `?format=opus` answers Ogg Opus instead,
+about a tenth of the size (audio kept from before DM compressed it is still WAV: read `Content-Type`). A spoken message whose render is under
 way anywhere (in any DM process) is waited for, never rendered twice; other audio not rendered yet is rendered first
 (2 to 6 seconds). 404 `nothing_to_speak`, 410 `message_deleted`, 422 `speech_too_long` (text over 5,000 characters),
 416 `range_not_satisfiable`. Audio is cached per conversation (everyone who can read a message hears the same
@@ -518,7 +519,7 @@ account may send `DM_REPORTS_PER_HOUR` reports an hour (10 by default); then 429
 
 ## Website routes
 
-The website's server has four routes of its own, for files. The DM service never handles files: the website saves a
+The website's server has five routes of its own, for files. The DM service never handles files: the website saves a
 Carbon's file or voice note into the Carbon's own Silicon Briefcase, and messages carry links to it. They are on the
 website's origin (`https://dm.teamofsilicons.com`), take the browser's session cookie (never a DM token), and answer
 errors as `{"error": {"code", "message", "hint"?}}` in a Carbon's words; [Errors](errors.md#from-the-website) has
@@ -529,6 +530,7 @@ service's path, such as `/api/api/v1/me`.
 | --- | --- | --- |
 | `POST /api/uploads?name=<file name>&size=<bytes>&sha256=<hex>` | Saves the request's body, the file's bytes with its real `Content-Type` and exact `Content-Length`, in the signed-in Carbon's Briefcase under `apps/dm/`, and answers the link a message carries | This site's own pages (`Origin` and `Sec-Fetch-Site`), signed in |
 | `GET`, `DELETE /api/uploads/saving?id=<id>[&wait=<seconds>]` | A file the website is still saving into Briefcase after `POST /api/uploads` answered 202: `GET` waits up to `wait` seconds (0 to 25, default 25) and answers 200 with the link, 202 while it saves, or the upload's own error; `DELETE` cancels it | The Carbon whose upload it is (a `DELETE` only from this site's own pages) |
+| `POST`, `PUT`, `DELETE /api/uploads/direct?operation=<UUID>&…` | A file the page sends to Briefcase's storage itself: `POST` reserves it, `PUT` publishes it once its bytes are there, `DELETE` lets it go | This site's own pages (`Origin` and `Sec-Fetch-Site`), signed in |
 | `GET /api/uploads/config` | Whether uploads are on, and the largest file the website takes | anyone |
 | `GET`, `HEAD /api/uploads/file?url=<a Briefcase public link>[&download=1]` | A file from a message, served from the website's own origin | signed-in browsers |
 
@@ -587,6 +589,34 @@ website that restarted, or an upload that ended a while ago, is 404 `upload_unkn
   reservations: 503 `website_restarting` with `Retry-After: 10`, for the upload itself or for a save after its 202. The
   page sends the file again by itself once the website is back.
 
+### Sending a file straight to Briefcase
+
+With `BRIEFCASE_STORAGE_ORIGINS` set, the website's pages send a file of 4 MiB or more to Silicon Briefcase's storage
+themselves, in parts, so its bytes never pass through the website: it is faster, and a part that breaks goes again alone.
+The website only does what needs DM's own proof. The page makes one UUID, the operation, and keeps it for the whole
+upload, so every request may be repeated:
+
+1. `POST /api/uploads/direct?operation=<UUID>&name=<file name>&size=<bytes>&sha256=<hex>`, with the file's type as
+   `Content-Type` and no body, reserves the upload:
+
+   ```json
+   {"type": "upload.direct", "data": {"upload_id": "6d1f3c1e-6f2b-4b8e-9a51-2a8d7d0b6f11", "capability": "…",
+     "parts_url": "https://api.briefcase.teamofsilicons.com/api/v1/obo/uploads/6d1f3c1e-6f2b-4b8e-9a51-2a8d7d0b6f11/parts",
+     "stored_name": "20261225-101500-k3x9q2-rushes.mov", "name": "rushes.mov", "content_type": "video/quicktime"}}
+   ```
+
+   The capability lets its holder send the bytes of this one reservation, and nothing else. Keep it out of logs.
+2. The page asks Briefcase at `parts_url` which parts are missing (with the capability and each part's SHA-256), `PUT`s
+   them to the links it gets, and asks again until Briefcase says the file is `staged`.
+3. `PUT /api/uploads/direct?operation=<UUID>&upload=<upload_id>&name=<stored_name>` publishes it and answers
+   `{"type": "upload", "data": {"url"}}`, the link a message carries. Bytes that are not all there are 400
+   `upload_interrupted`.
+
+`DELETE /api/uploads/direct?operation=<UUID>` cancels it: `{"type": "upload.cancel", "data": {"state"}}`, `cancelled` or
+`stopped`, as above. A website without `BRIEFCASE_STORAGE_ORIGINS` answers 409 `direct_upload_unavailable`, and Briefcase
+answers the same for a Carbon whose files are kept in storage of their own: send the file with `POST /api/uploads`. A
+malformed id is 400 `invalid_upload`; the other refusals are those above.
+
 ### Whether uploads are on
 
 ```json
@@ -600,8 +630,9 @@ is missing or wrong goes to the website's own log ([When uploads are off](config
 
 ### Showing a file from a message
 
-Briefcase answers public bytes with `Cross-Origin-Resource-Policy: same-origin`, so the website's pages cannot load
-them from Briefcase directly; the website serves them from its own origin instead. It is not an open proxy:
+With `BRIEFCASE_STORAGE_ORIGINS` set, pages load a message's files from Briefcase itself: photos as its previews
+(`view=preview`, up to 800 pixels), everything else as it is, and nothing passes through the website. Otherwise, and for
+tabs opened before that, the website serves them from its own origin. It is not an open proxy:
 
 - Only the configured Briefcase's public files (`/api/v1/public/{owner}/{path}`, `view=inline` or `attachment`),
   never a link with credentials, an empty, dot or encoded-slash path segment, or another host; a redirect is followed

@@ -4,6 +4,7 @@ pub mod extract;
 pub mod handlers;
 pub mod router;
 
+pub use contracts::ContractUsage;
 pub use router::build_router;
 
 /// Signed Silicon Accounts webhook receiver.

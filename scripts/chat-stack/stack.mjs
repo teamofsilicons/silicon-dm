@@ -506,7 +506,7 @@ async function ensureStandIn(name, state, env) {
 
 // ------------------------------------------------------------------------------------------------ the website
 
-const MANAGED_WEB_KEYS = ['APP_ID', 'APP_SECRET', 'ACCOUNTS_URL', 'ACCOUNTS_API_URL', 'APP_API_URL', 'SESSION_SECRET', 'PUBLIC_URL', 'EXTRA_IMG_ORIGINS', 'BRIEFCASE_API_URL', 'MOCK_MESSAGING_URL'];
+const MANAGED_WEB_KEYS = ['APP_ID', 'APP_SECRET', 'ACCOUNTS_URL', 'ACCOUNTS_API_URL', 'APP_API_URL', 'SESSION_SECRET', 'PUBLIC_URL', 'EXTRA_IMG_ORIGINS', 'BRIEFCASE_API_URL', 'BRIEFCASE_STORAGE_ORIGINS', 'MOCK_MESSAGING_URL'];
 // Written by earlier versions of the stack and removed on the next up: the website has no upload cap of its own now
 // (Briefcase's 5 TiB applies), so a line left here would cap every local website at 200 MiB.
 const RETIRED_WEB_KEYS = ['UPLOADS_MAX_BYTES'];
@@ -522,6 +522,7 @@ function writeWebEnv(apps, secretsKept) {
     PUBLIC_URL: URLS.webDev,
     EXTRA_IMG_ORIGINS: URLS.mockIris,
     BRIEFCASE_API_URL: URLS.briefcase,
+    BRIEFCASE_STORAGE_ORIGINS: URLS.briefcase.replace('127.0.0.1', 'localhost'),
     MOCK_MESSAGING_URL: URLS.mockMessaging,
   };
   const header = [

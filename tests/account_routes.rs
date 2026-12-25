@@ -363,3 +363,47 @@ async fn reports_and_diagnostics_are_kept_per_account() -> Result<(), BoxError> 
     assert_eq!(telemetry.0, StatusCode::NOT_FOUND, "{}", telemetry.1);
     app.close().await
 }
+
+#[tokio::test]
+async fn requests_are_counted_in_memory_and_written_together() -> Result<(), BoxError> {
+    let mut app = TestApp::start().await?;
+    let ada = TestAccount::carbon("a8K", "c:ada");
+    app.accounts.add_account(&ada).await;
+    let token = app.accounts.token(&ada);
+    let every = std::time::Duration::from_secs(2);
+    app.state.contract_usage = std::sync::Arc::new(silicon_dm::api::ContractUsage::every(every));
+    app.router = silicon_dm::api::build_router(app.state.clone());
+    let pool = app.state.store.pool().clone();
+    let counted = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT requests FROM dm.contract_versions WHERE family = 'http' AND version = 4",
+        )
+        .fetch_one(&pool)
+    };
+    for _ in 0..5 {
+        expect_status(&app.get("/api/v1/me", &token).await?, StatusCode::OK)?;
+    }
+    assert_eq!(
+        counted().await?,
+        1,
+        "the first request writes, the rest wait"
+    );
+    tokio::time::sleep(every).await;
+    expect_status(&app.get("/api/v1/me", &token).await?, StatusCode::OK)?;
+    assert_eq!(counted().await?, 6, "no request is lost");
+
+    // A contract retired meanwhile is refused from the next write on, and stays refused.
+    sqlx::query(
+        "UPDATE dm.contract_versions SET status = 'sunset', deprecated_at = clock_timestamp()
+         WHERE family = 'http' AND version = 4",
+    )
+    .execute(&pool)
+    .await?;
+    tokio::time::sleep(every).await;
+    for _ in 0..2 {
+        let refused = app.get("/api/v1/me", &token).await?;
+        expect_status(&refused, StatusCode::GONE)?;
+        assert_eq!(refused.1["error"]["code"], "contract_sunset");
+    }
+    app.close().await
+}

@@ -10,6 +10,7 @@ import { Providers } from "@/components/foundation/providers";
 import { ChatApp } from "@/components/chat/shell/chat-app";
 import type { ConversationSummary, Invitation, Me, Page } from "@/lib/chat/types";
 import { requireSession, tryApiFetch } from "@/lib/server/rsc";
+import { directFiles } from "@/lib/server/briefcase";
 import { serverEnv } from "@/lib/server/env";
 import { accountsOrigin } from "@/lib/server/site";
 
@@ -28,7 +29,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   ]);
   return (
     <Providers session={{ signedIn: true, account: session.account, expiresAt: session.expiresAt }}>
-      <ChatApp tingOrigin={serverEnv().tingBrowserOrigin} account={session.account} accountsUrl={accountsOrigin()} initialMe={me.data?.data ?? null} initialConversations={conversations.data?.data ?? null} initialInvitations={invitations.data?.data ?? null}>
+      <ChatApp files={directFiles()} tingOrigin={serverEnv().tingBrowserOrigin} account={session.account} accountsUrl={accountsOrigin()} initialMe={me.data?.data ?? null} initialConversations={conversations.data?.data ?? null} initialInvitations={invitations.data?.data ?? null}>
         {children}
       </ChatApp>
     </Providers>

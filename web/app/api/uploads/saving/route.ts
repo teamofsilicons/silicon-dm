@@ -21,21 +21,15 @@
  * SAVING_TIMING), so the page keeps asking while it waits.
  */
 import type { NextRequest, NextResponse } from "next/server";
-import { askSaving, cancelSaving, SAVING_TIMING, unknownSaving, type SavingOutcome, type UploadFailure } from "@/lib/server/briefcase";
+import { askSaving, cancelSaving, SAVING_TIMING, unknownSaving, type SavingOutcome } from "@/lib/server/briefcase";
 import { json } from "@/lib/server/responses";
 import { errorBody } from "@/lib/server/session";
 
-import { uploadIdentity, uploadOriginProblem } from "@/lib/server/upload-identity";
+import { failed, uploadIdentity, uploadOriginProblem } from "@/lib/server/upload-identity";
 
 export const dynamic = "force-dynamic";
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-function failed(failure: UploadFailure): NextResponse {
-  return json(failure.status, failure.body(), response => {
-    if (failure.retryAfter) response.headers.set("Retry-After", String(Math.ceil(failure.retryAfter)));
-  });
-}
 
 /** The signed-in account and the save it names, or the answer that refuses. */
 async function caller(request: NextRequest): Promise<{ owner: string; id: string } | NextResponse> {

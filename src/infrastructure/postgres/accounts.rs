@@ -149,6 +149,21 @@ impl PostgresStore {
         id: Option<&str>,
         issued_at: Option<OffsetDateTime>,
     ) -> AppResult<(StoredAccount, bool)> {
+        let id = id.filter(|id| valid_public_id(id));
+        // Nearly every request is from an account seen moments ago: read it without the row
+        // lock the upsert takes. Five minutes keeps `refreshed_at` inside `ID_CACHE_TTL`.
+        let recent = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLUMNS} FROM accounts
+             WHERE uuid = $1 AND current_id = $2
+               AND last_authenticated_at > clock_timestamp() - interval '5 minutes'"
+        )))
+        .bind(uuid)
+        .bind(id)
+        .fetch_optional(self.pool())
+        .await?;
+        if let Some(stored) = recent {
+            return Ok((stored, false));
+        }
         let row: (bool,) = sqlx::query_as(
             "INSERT INTO accounts (uuid, kind, current_id, last_authenticated_at, refreshed_at)
              VALUES ($1, $2::text::actor_kind, $3, clock_timestamp(), clock_timestamp())
@@ -162,13 +177,13 @@ impl PostgresStore {
                 last_authenticated_at = clock_timestamp(),
                 refreshed_at = GREATEST(accounts.refreshed_at, clock_timestamp())
              WHERE accounts.last_authenticated_at IS NULL
-                OR accounts.last_authenticated_at < clock_timestamp() - interval '60 seconds'
+                OR accounts.last_authenticated_at < clock_timestamp() - interval '5 minutes'
                 OR accounts.current_id IS DISTINCT FROM EXCLUDED.current_id
              RETURNING (xmax = 0)",
         )
         .bind(uuid)
         .bind(kind.as_str())
-        .bind(id.filter(|id| valid_public_id(id)))
+        .bind(id)
         .bind(issued_at)
         .fetch_optional(self.pool())
         .await

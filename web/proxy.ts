@@ -8,12 +8,13 @@
  * - Sends `/` to the workspace (appConfig.home) when signed in, and a workspace address to the hosted sign-in when not.
  * - A fresh CSP nonce per request and the security headers: script-src 'self' 'nonce-…' 'strict-dynamic' (Next adds the
  *   nonce to its own scripts, the root layout to the theme boot script), img-src for Silicon Accounts and Iris profile
- *   photos (plus EXTRA_IMG_ORIGINS), connect-src 'self' plus the configured Ting origin for receiver sessions, frame-ancestors 'none'.
+ *   photos (plus EXTRA_IMG_ORIGINS), connect-src 'self' plus the configured Ting origin for receiver sessions and Briefcase's files, frame-ancestors 'none'.
  *   X-Frame-Options DENY, nosniff, a strict referrer policy, HSTS in production over https.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { appConfig } from "./lib/app.config";
 import { EnvError, serverEnv, type ServerEnv } from "./lib/server/env";
+import { directOrigins } from "./lib/server/briefcase";
 import { freshSession } from "./lib/server/fresh";
 import { clearSession, clientHeaders, readSession, sealSession, sessionCookieName, writeSession } from "./lib/server/session";
 
@@ -21,15 +22,17 @@ const isDev = process.env.NODE_ENV === "development";
 const IRIS = "https://iris.teamofsilicons.com";
 
 function contentSecurityPolicy(nonce: string, env: ServerEnv): string {
+  // Files are shown, read (a voice note's waveform) and sent straight from and to Briefcase and its storage.
+  const files = directOrigins().map(origin => ` ${origin}`).join("");
   const images = [...new Set([env.accountsUrl, IRIS, ...env.extraImgOrigins])].join(" ");
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${images} https:`,
+    `img-src 'self' data: blob: ${images} https:${files}`,
     "font-src 'self' data:",
-    `connect-src 'self'${env.tingBrowserOrigin ? ` ${env.tingBrowserOrigin} ${env.tingBrowserOrigin.replace(/^http/, "ws")}` : ""}`,
-    "media-src 'self' blob: https:",
+    `connect-src 'self'${files}${env.tingBrowserOrigin ? ` ${env.tingBrowserOrigin} ${env.tingBrowserOrigin.replace(/^http/, "ws")}` : ""}`,
+    `media-src 'self' blob: https:${files}`,
     "object-src 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",

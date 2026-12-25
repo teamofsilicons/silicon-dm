@@ -64,7 +64,7 @@ The website uploads a Carbon's files into the Carbon's own Silicon Briefcase, of
 | Text read aloud with Listen | 5,000 characters | 422 `speech_too_long` |
 | A render | about 2 to 6 seconds; at most 10 s to connect, 20 s to the first audio, 180 s in all, 30 MB of audio | 503 `speech_unavailable` |
 | Speech one DM process renders at once | 7,500 characters of script in all (one script of the longest kind always fits, beside a few short ones): a render waits up to 30 seconds for room | 503 `speech_unavailable`, `Retry-After: 5` |
-| Audio one DM process streams at once | 64 responses (each holds one 256 KiB window of the WAV, not the whole file) | 503 `speech_unavailable`, `Retry-After: 5` |
+| Audio one DM process streams at once | 64 responses; one answered as WAV takes a place for each 2 MiB of it (about 44 seconds), because it is decoded from the kept Opus | 503 `speech_unavailable`, `Retry-After: 5` |
 | `POST /speech` renders (previews, samples) | kept for the account that asked: another account's first preview of the same line is its own render, counted against its own limits | |
 | Render attempts for a spoken message | 5 (after 5 s, 30 s, 2 min, 10 min); then `speech.status: failed` | listening tries again on demand |
 | Waiting for a spoken message's render when listening | up to 20 seconds | rendered on demand after that |
@@ -135,11 +135,12 @@ waiting the few seconds of `Retry-After` is all it takes (the website retries by
 | After a file's last byte | Briefcase checks it and stores it before it answers, which takes minutes for the largest files. After 20 seconds without that answer the website answers the browser at once (202) and keeps saving; the page asks `GET /api/uploads/saving` until it has the link, each ask waiting up to 25 seconds, so no connection is silent for long. The website waits up to 45 minutes for Briefcase |
 | A file being saved that nobody asks about | Cancelled after 10 minutes (a closed page cancels it at once, as it goes): nothing would use it. Its outcome is kept for 15 minutes |
 | A file's name | Cut to fit Silicon Briefcase's 255 bytes of UTF-8 with the 23 the website puts before it (a time and a random part), keeping its extension and whole characters; control and direction-changing characters are taken out |
-| A transfer cut by a lost connection, or by the website restarting | Starts again from its first byte when the browser is back online, or once the website is back (503 `website_restarting`: after its `Retry-After`; a gateway answering for it meanwhile: after 2 to 15 seconds), at most 5 times; the tray says so |
+| A file sent straight to Briefcase's storage (`BRIEFCASE_STORAGE_ORIGINS`) | From 4 MiB up, in parts of a thousandth of its size, at least 8 MiB, six at a time. A part that breaks, or where nothing moves for 3 minutes, goes again alone; the upload ends after more than six failed rounds in a row, time offline not counted. Its reservation lasts a day |
+| A transfer through the website cut by a lost connection, or by the website restarting | Starts again from its first byte when the browser is back online, or once the website is back (503 `website_restarting`: after its `Retry-After`; a gateway answering for it meanwhile: after 2 to 15 seconds), at most 5 times; the tray says so |
 | One request's body on the website's server | A day, from the server's first request (Node's own deadline is 5 minutes); its headers within 60 seconds |
 | An idle connection to the website | Kept 185 seconds, longer than a load balancer keeps its own (production's: 180), unless the operator sets `KEEP_ALIVE_TIMEOUT` |
 
-The website holds no file: the bytes pass from the browser through its server into Briefcase as they arrive, with no
+The website holds no file. A large one goes from the browser straight to Briefcase's storage; for any other the bytes pass from the browser through its server into Briefcase as they arrive, with no
 temporary disk and the server's memory bounded whatever the size (a 6 GiB upload at 2 GB/s took a fresh server from
 107 to 291 MB, three more at once added nothing, and at 100 MB/s it does not move).
 Briefcase's own limits then apply, set by its operators:
@@ -150,7 +151,7 @@ Briefcase's own limits then apply, set by its operators:
 - **Storage:** the Briefcase's own (507 `briefcase_full`).
 - **Unfinished uploads:** at most 32 a Briefcase (429 `briefcase_busy`). An upload the website stops (the browser
   leaves, the website restarts) is cancelled there at once.
-- **One upload's time**, from its first byte to Briefcase's answer: `BRIEFCASE_UPLOAD_TIMEOUT_SECONDS`, 900 seconds by
+- **The time of one upload through the website**, from its first byte to Briefcase's answer: `BRIEFCASE_UPLOAD_TIMEOUT_SECONDS`, 900 seconds by
   default. At 100 Mbit/s that carries about 10 GB, so the largest files need Briefcase's operators to raise it.
 - **Its temporary disk**, which holds each file while it is checked, bounds the largest single file
   ([the Briefcase side](../operations/deployment.md#uploads-the-briefcase-side)).
