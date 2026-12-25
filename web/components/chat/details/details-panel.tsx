@@ -28,7 +28,7 @@ import type { Message } from "@/lib/chat/types";
 import { AddressSection } from "./address-section";
 import { GroupDetailsPanel } from "./group-details";
 import { GroupSettingsPanel } from "./group-settings";
-import Link from "next/link";
+import { ButtonLink } from "@/components/foundation/button-link";
 import { PersonRow, Profile, usePersonBasics } from "./person";
 import { custodianOf, SiliconFacts } from "./silicon-facts";
 import styles from "./details.module.css";
@@ -169,7 +169,7 @@ export function DetailsPanel({ conversation, address, presence, onJump }: { conv
               <MessageSquarePlus size={16} strokeWidth={1.75} aria-hidden="true" />
               Invite to chat
             </Button> : null}
-            {!view && !single.deleted && <Link href={`/contacts?person=${encodeURIComponent(single.id)}`}>{single.trust ? "Edit contact" : "Save contact"}</Link>}
+            {!view && !single.deleted && <ButtonLink size="sm" variant="ghost" prefetch={false} href={`/contacts?person=${encodeURIComponent(single.id)}`}>{single.trust ? "Edit contact" : "Save contact"}</ButtonLink>}
           </Profile>
           {single.type === "silicon" ? <SiliconFacts silicon={single} conversation={conversation} me={me} /> : null}
         </>

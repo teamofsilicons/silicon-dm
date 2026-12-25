@@ -13,12 +13,11 @@ import { CommandPalette, type CommandItem } from "@/components/silicon-ui/comman
 import { returnFocusTo, useLayerOpener } from "@/components/foundation/return-focus";
 import { useOpenAddress } from "@/components/chat/sidebar/conversations-pane";
 import { rankCommands } from "@/lib/command-rank";
-import { closeCommandPalette, setCommandPaletteOpen, setCommandPaletteQuery, useCommandPaletteOpen, useCommands } from "@/lib/commands";
+import { closeCommandPalette, setCommandPaletteOpen, setCommandPaletteQuery, useCommands } from "@/lib/commands";
 import { useShortcutText } from "@/lib/shortcuts/react";
 import styles from "./command-menu.module.css";
 
-export function CommandMenu() {
-  const open = useCommandPaletteOpen();
+export function CommandMenu({ open }: { open: boolean }) {
   // Opened by ⌘K or a button (no Radix Trigger): closing returns focus to what had it (lib/return-focus.ts).
   const opener = useLayerOpener(open);
   const commands = useCommands();

@@ -1,33 +1,96 @@
 /*
- * The landing page, as quiet as Silicon Writings and the Silicon Apps store: one column the width of a Writings
- * article, a pixel-face kicker over a blue serif headline, plenty of space between sections, and nothing boxed that
- * does not need to be.
+ * The landing page, in Silicon Accounts' reading style: large Allo set like a story with small pictures between the
+ * words, one huge centred headline, and each subject beside something real on a dotted grey panel.
  */
-.page { width: 100%; max-width: calc(var(--page-narrow) + 2 * var(--gutter)); margin-inline: auto; padding: clamp(56px, 10vw, 112px) var(--gutter) clamp(48px, 8vw, 96px); }
+.story { display: grid; width: min(100%, calc(808px + 2 * var(--gutter))); gap: .9em; margin: clamp(2rem, 11svh, 9rem) auto 0; padding: 0 var(--gutter); font-size: clamp(1.625rem, 4.6vw, 2.5rem); font-weight: 500; letter-spacing: -.02em; line-height: 1.5; }
+.story strong { color: var(--accent-ink); font-weight: 500; }
+.story > p { text-wrap: pretty; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: var(--text-base); letter-spacing: var(--tracking-body); }
+.story .note { margin-top: calc(-1 * var(--space-3)); color: var(--text-muted); font-size: var(--text-sm); font-weight: 400; letter-spacing: var(--tracking-body); }
 
-/* Hero ------------------------------------------------------------------------------------------------------------ */
-.hero { display: grid; gap: 20px; }
-.kicker { margin: 0; color: var(--text-muted); font-family: var(--font-pixel); font-size: .8125rem; letter-spacing: .03em; text-transform: uppercase; }
-.title { margin: 0; color: var(--accent-ink); font-family: var(--font-serif); font-size: clamp(2.375rem, 1.6rem + 3.4vw, 3.5rem); font-weight: 400; letter-spacing: -.01em; line-height: 1.2; text-wrap: balance; }
-/* The headline's sentences each start a line, on a phone too ("Silicons. Hear" on one line reads as one thought). */
-.title .break { display: inline; }
-.lede { max-width: 54ch; margin: 0; color: var(--text-secondary); font-size: 1.125rem; line-height: 1.6; text-wrap: pretty; }
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
-.note { margin: 0; color: var(--text-muted); font-size: var(--text-sm); line-height: 1.6; }
+/* Small pictures ---------------------------------------------------------------------------------------------------- */
+.face { --face: #D9E3FF; --face-ink: #3460F0; display: inline-grid; width: 1.15em; height: 1.15em; flex: none; place-items: end center; overflow: hidden; border-radius: 30%; background: var(--face); }
+.face svg { width: 100%; height: 100%; }
+.face[data-tone="orange"] { --face: #FFE3D1; --face-ink: #E9682A; }
+.face[data-tone="green"] { --face: #D3F0DF; --face-ink: #23845A; }
+.face[data-tone="violet"] { --face: #E7DEFF; --face-ink: #7450D8; }
+.faces { display: inline-flex; margin-inline: .06em; vertical-align: -.22em; }
+.faces .face { box-shadow: 0 0 0 .07em var(--background); }
+.faces .face:nth-child(1) { rotate: -6deg; }
+.faces .face:nth-child(2) { z-index: 1; margin-left: -.16em; rotate: 5deg; }
+.faces .face:nth-child(3) { margin-left: -.16em; rotate: -3deg; }
+.tile { display: inline-grid; min-width: 1.2em; height: 1.2em; place-items: center; margin-inline: .08em; border: 1px solid var(--border); border-radius: .5em; padding: 0 .28em; background: linear-gradient(var(--surface-raised), var(--surface-muted)); box-shadow: var(--shadow-raised); vertical-align: -.24em; }
+.tile[data-lean="left"] { color: var(--accent); rotate: -6deg; }
+.tile[data-lean="right"] { font-size: .62em; font-weight: 600; letter-spacing: 0; rotate: 5deg; vertical-align: -.02em; height: 1.9em; padding: 0 .55em; }
+.tile .wave { width: .95em; height: .75em; }
+.mic { display: inline-grid; width: 1.15em; height: 1.15em; place-items: center; margin-inline: .06em; border-radius: 50%; corner-shape: round; background: linear-gradient(160deg, #6E9BFF, #2449C9); color: #FFFFFF; box-shadow: var(--shadow-raised); vertical-align: -.22em; }
+.mic svg { width: 55%; height: 55%; }
 
-/* Sections -------------------------------------------------------------------------------------------------------- */
-.section { display: grid; gap: 20px; margin-top: clamp(72px, 10vw, 112px); scroll-margin-top: 80px; }
-.heading { margin: 0; color: var(--foreground); font-family: var(--font-serif); font-size: 1.75rem; font-weight: 400; letter-spacing: -.005em; line-height: 1.2; }
-.text { margin: 0; color: var(--text-secondary); font-size: 1.0625rem; line-height: 1.7; text-wrap: pretty; }
+/* Headline ------------------------------------------------------------------------------------------------------------ */
+.hero { display: grid; justify-items: center; gap: 20px; margin-top: clamp(6rem, 18vw, 13rem); padding: 0 var(--gutter); text-align: center; }
+.title { font-size: clamp(2.5rem, 6.4vw, 5rem); font-weight: 600; letter-spacing: -.045em; line-height: 1.02; }
+.title span { color: var(--accent-ink); }
+.lede { max-width: 34ch; color: var(--text-secondary); font-size: clamp(1.125rem, 1.8vw, 1.375rem); line-height: 1.45; text-wrap: balance; }
+@media (min-width: 640px) { .lede { max-width: 46ch; } }
 
-/* What it does: a plain list with a hairline between items. */
-.points { display: grid; margin: 4px 0 0; padding: 0; list-style: none; }
-.points li { padding: 14px 0; border-top: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 1rem; line-height: 1.65; text-wrap: pretty; }
-.points li:last-child { border-bottom: 1px solid var(--border-subtle); }
-.points strong { color: var(--foreground); font-weight: 500; }
+/* The conversation ----------------------------------------------------------------------------------------------------- */
+.stage { width: min(100%, 1120px); margin-top: clamp(24px, 4vw, 48px); border-radius: calc(2 * var(--radius-overlay)); padding: clamp(14px, 5vw, 72px) clamp(14px, 6vw, 88px) 0; overflow: hidden; background: radial-gradient(circle at 1px 1px, rgb(255 255 255 / .5) 1px, transparent 0) 0 0 / 12px 12px, linear-gradient(to bottom, #BFD6FF, #6C9DFF 55%, #3460F0); }
+.window { display: grid; min-height: 460px; overflow: hidden; border-radius: var(--radius-overlay) var(--radius-overlay) 0 0; background: var(--canvas); box-shadow: 0 30px 70px rgb(16 34 96 / .35); font-size: var(--text-sm); text-align: left; grid-template-columns: 250px minmax(0, 1fr); }
+.list { display: grid; align-content: start; gap: 2px; padding: 14px 6px 0 10px; }
+.row { display: flex; align-items: center; gap: 10px; border-radius: var(--radius-control); padding: 8px; }
+.row[data-open] { --text-muted: var(--text-secondary); background: var(--surface-pressed); }
+.row .face, .threadHead .face { width: 34px; height: 34px; }
+.rowText { display: grid; min-width: 0; flex: 1; }
+.rowText > span { overflow: hidden; color: var(--text-secondary); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.rowText > [data-online] { color: var(--success); }
+.rowText em { margin-left: 4px; border-radius: var(--radius-control); padding: 1px 6px; background: var(--accent-subtle); color: var(--accent-ink); font-size: 11px; font-style: normal; }
+.rowEnd { display: grid; align-self: start; justify-items: end; gap: 2px; color: var(--text-muted); font-size: 11px; }
+.rowEnd i { min-width: 17px; border-radius: 9px; background: var(--accent); color: var(--accent-foreground); font-style: normal; line-height: 17px; text-align: center; }
+.thread { display: flex; min-width: 0; flex-direction: column; margin: 8px 8px 0 0; border: 1px solid var(--page-line); border-bottom: 0; border-radius: var(--radius-container) var(--radius-container) 0 0; background: var(--surface); }
+.threadHead { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border-subtle); padding: 10px 14px; }
+.messages { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px 16px; }
+.messages > p, .voice { max-width: 78%; border-radius: 1.4em; padding: 8px 13px; background: var(--surface-muted); font-size: .9375rem; }
+.messages > [data-mine] { align-self: flex-end; background: var(--accent-subtle); }
+.voice { display: grid; gap: 8px; }
+.voice > :last-child { color: var(--text-secondary); font-size: var(--text-sm); }
+.voiceLine { display: flex; align-items: center; gap: 10px; color: var(--accent-ink); font-size: var(--text-xs); }
+.wave { width: 62px; height: 20px; }
+.play { display: grid; width: 28px; height: 28px; place-items: center; border-radius: var(--radius-control); background: var(--accent); color: var(--accent-foreground); }
+.read { display: inline-flex; align-self: flex-end; align-items: center; gap: 4px; margin-top: -4px; color: var(--text-muted); font-size: 11px; }
+.read svg { color: var(--accent); }
+.field { display: flex; align-items: center; gap: 10px; margin: 0 14px 14px; border: 1px solid var(--border); border-radius: var(--radius-container); padding: 6px 6px 6px 12px; color: var(--text-muted); }
+.field span { flex: 1; }
+.field i { display: grid; width: 28px; height: 28px; place-items: center; border-radius: var(--radius-control); background: var(--primary); color: var(--primary-foreground); }
+
+/* For Carbons, for Silicons ---------------------------------------------------------------------------------------------- */
+.section { display: grid; width: min(100%, calc(var(--page-max) + 2 * var(--gutter))); align-items: start; gap: clamp(32px, 6vw, 80px); margin: clamp(5rem, 11vw, 9rem) auto 0; padding: 0 var(--gutter); scroll-margin-top: 104px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); }
+.words { display: grid; gap: 32px; }
+.heading { font-size: clamp(1.75rem, 3.4vw, 2.25rem); font-weight: 600; letter-spacing: -.04em; line-height: 1.1; }
+.points { display: grid; gap: 28px; margin: 0; padding: 0; list-style: none; }
+.points li { display: grid; gap: 4px 12px; grid-template-columns: 20px minmax(0, 1fr); }
+.points svg { margin-top: 1px; color: var(--accent-ink); }
+.points h3 { font-size: 1rem; font-weight: 600; }
+.points p { color: var(--text-secondary); font-size: .9375rem; line-height: 1.5; text-wrap: pretty; grid-column: 2; }
 /* A command in running text: the mono face in ink, no chip. It moves to the next line whole rather than breaking
    between its words, and wraps inside itself only when it is longer than a line (a phone), never running off it. */
 .code { display: inline-block; max-width: 100%; color: var(--foreground); font-family: var(--font-mono); font-size: .88em; overflow-wrap: anywhere; }
+.panel { display: grid; min-width: 0; gap: 14px; border-radius: var(--radius-overlay); padding: clamp(16px, 4vw, 40px) clamp(12px, 2.4vw, 24px); background: radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0) 0 0 / 12px 12px var(--canvas); }
+.panel > * { min-width: 0; }
+.card { border-radius: var(--radius-container); padding: 16px; background: var(--surface); color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.5; text-wrap: pretty; }
+.keys { display: grid; border-radius: var(--radius-container); padding: 6px 18px; background: var(--surface); box-shadow: var(--shadow-raised); }
+.keys > div { display: flex; min-height: 56px; align-items: center; gap: 16px; }
+.keys > div + div { border-top: 1px solid var(--border-subtle); }
+.keys dt { width: 64px; }
+.keys kbd { display: inline-grid; min-width: 30px; height: 30px; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0 8px; background: var(--surface-raised); box-shadow: 0 1px 0 var(--border-strong); font: 500 var(--text-sm)/1 var(--font-body); }
+.keys dd { color: var(--text-soft); }
 
-.closing { margin: clamp(72px, 10vw, 112px) 0 0; color: var(--text-muted); font-size: var(--text-sm); line-height: 1.6; }
-.closing a { color: var(--text-secondary); }
+.closing { display: grid; justify-items: center; gap: 20px; margin-top: clamp(5rem, 11vw, 9rem); border-top: 1px solid var(--border-subtle); padding: clamp(48px, 8vw, 88px) var(--gutter); background: var(--canvas); color: var(--text-secondary); font-size: var(--text-sm); text-align: center; }
+.closing a:not([data-variant]) { color: var(--foreground); }
+
+@media (max-width: 799px) {
+  .section { grid-template-columns: minmax(0, 1fr); }
+  .window { grid-template-columns: minmax(0, 1fr); }
+  .list { display: none; }
+  .thread { margin: 6px 6px 0; }
+  .messages > p, .voice { max-width: 88%; }
+}

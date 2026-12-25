@@ -20,7 +20,7 @@ function focusedElement(): HTMLElement | null {
 
 /** The element that had focus when `open` last turned true (null until then, or when nothing had focus). */
 export function useLayerOpener(open: boolean): HTMLElement | null {
-  const [seen, setSeen] = useState<{ open: boolean; opener: HTMLElement | null }>({ open, opener: null });
+  const [seen, setSeen] = useState<{ open: boolean; opener: HTMLElement | null }>(() => ({ open, opener: open ? focusedElement() : null }));
   if (seen.open !== open) setSeen({ open, opener: open ? focusedElement() : seen.opener });
   return seen.opener;
 }

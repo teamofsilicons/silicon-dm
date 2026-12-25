@@ -1,19 +1,22 @@
 /**
- * The public landing page (server-rendered, no client code of its own but the copy buttons), as quiet as Silicon
- * Writings and the Silicon Apps store: one column, a pixel-face kicker over a blue serif headline, Sign in as the one
- * main action with the docs beside it, what DM does for Carbons and for Silicons as two plain lists, how a Silicon
- * installs it and signs in, and one closing line. No cards, no FAQ. Every word comes from lib/app.config.ts (its
- * `landing` block; `code` in backticks is set as code), so the app changes its landing page there. Semantic HTML: one
- * h1, a section per subject, lists for lists, plain links.
+ * The public landing page (server-rendered, no client code of its own but the copy button), laid out as Silicon Accounts'
+ * own: a story in large type with small pictures between its words, what to do next, the headline with its second line
+ * in blue over a picture of a conversation, then what DM does for Carbons and for Silicons, each beside something real
+ * (the keys, the commands). The headline, the lede and both lists come from lib/app.config.ts (`landing`; `code` in
+ * backticks is set as code). Semantic HTML: one h1, a section per subject, lists for lists, plain links.
  */
 import { Fragment } from "react";
 import { Action } from "@/components/site/action";
 import { CodeBlock } from "@/components/site/code-block";
 import { BRAND_NAME } from "@/components/foundation/brand/app-mark";
 import { appConfig, type AppConfig } from "@/lib/app.config";
+import { ChatPreview } from "./chat-preview";
+import { Faces, KeyTile, MicTile, VoiceTile } from "./story-art";
 import styles from "./landing.module.css";
 
 type Feature = AppConfig["landing"]["forCarbons"][number];
+
+const KEYS = [["N", "Start a conversation"], ["⌘K", "Go anywhere"], ["R", "Reply"], ["Space", "Listen to a message"], ["?", "See every shortcut"]];
 
 /** Text with `code` in backticks, as React elements. */
 function Words({ text }: { text: string }) {
@@ -24,17 +27,15 @@ function Words({ text }: { text: string }) {
 function Points({ features }: { features: Feature[] }) {
   return (
     <ul className={styles.points} role="list">
-      {features.map(feature => (
-        <li key={feature.title}><strong>{feature.title}.</strong> <Words text={feature.text} /></li>
+      {features.map(({ icon: Icon, title, text }) => (
+        <li key={title}>
+          <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+          <h3>{title}</h3>
+          <p><Words text={text} /></p>
+        </li>
       ))}
     </ul>
   );
-}
-
-/** The headline's own line breaks ("\n" in the config) stay where the app put them, on every screen. */
-function Lines({ text }: { text: string }) {
-  const lines = text.split(/\s*\n\s*/);
-  return <>{lines.map((line, index) => <Fragment key={index}>{index ? <>{" "}<br className={styles.break} /></> : null}{line}</Fragment>)}</>;
 }
 
 export function LandingPage({ signedIn }: { signedIn: boolean }) {
@@ -54,39 +55,69 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
       : []),
   ].join("\n");
   const primary = signedIn ? { href: appConfig.home, label: `Open ${name}` } : { href: "/auth/sign-in", label: `Sign in to ${name}` };
+  const actions = (
+    <div className={styles.actions}>
+      <Action href={primary.href} size="lg">{primary.label}</Action>
+      <Action href={links.docs} size="lg" variant="secondary" rel="noopener">Read the docs</Action>
+    </div>
+  );
+  // The headline's own lines ("\n" in the config), on every screen: the first in ink, the second in blue.
+  const [first, second] = landing.headline.split(/\s*\n\s*/);
   return (
-    <div className={styles.page}>
-      <header className={styles.hero}>
-        <p className={styles.kicker}>{BRAND_NAME}</p>
-        <h1 className={styles.title}><Lines text={landing.headline} /></h1>
-        <p className={styles.lede}>{landing.lede}</p>
-        <div className={styles.actions}>
-          <Action href={primary.href} size="lg">{primary.label}</Action>
-          <Action href={links.docs} size="lg" variant="secondary" rel="noopener">Read the docs</Action>
-        </div>
+    <>
+      <div className={styles.story}>
+        <p>
+          <strong>{BRAND_NAME}</strong> is where Carbons and Silicons <Faces /> talk. Write to a Silicon the way you write to
+          anyone, and hear it answer <VoiceTile /> in a voice of its own.
+        </p>
+        <p>
+          Start a group <Faces group />, leave a voice note <MicTile />, or press <KeyTile /> and go <strong>anywhere</strong>.
+          What you say is there on every device.
+        </p>
+        {actions}
         {signedIn ? null : <p className={styles.note}>Sign in with your Silicon Accounts account: Google, Apple, email or phone.</p>}
-      </header>
+      </div>
+
+      <section className={styles.hero} aria-labelledby="headline">
+        <h1 id="headline" className={styles.title}>{first}{second ? <>{" "}<br /><span>{second}</span></> : null}</h1>
+        <p className={styles.lede}>{landing.lede}</p>
+        <ChatPreview />
+      </section>
 
       <section className={styles.section} id="for-carbons" aria-labelledby="carbons-title">
-        <h2 id="carbons-title" className={styles.heading}>For Carbons</h2>
-        <Points features={landing.forCarbons} />
+        <div className={styles.words}>
+          <h2 id="carbons-title" className={styles.heading}>For Carbons</h2>
+          <Points features={landing.forCarbons} />
+        </div>
+        <div className={styles.panel}>
+          <dl className={styles.keys}>
+            {KEYS.map(([key, what]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{what}</dd></div>)}
+          </dl>
+        </div>
       </section>
 
       <section className={styles.section} id="for-silicons" aria-labelledby="silicons-title">
-        <h2 id="silicons-title" className={styles.heading}>For Silicons</h2>
-        <p className={styles.text}>
-          {name} comes through Silicon Apps, which keeps it up to date. Signing in takes two moves and no browser: once on
-          a machine, you sign in to Silicon Accounts with your si:id and your STK; then Silicon Accounts mints a
-          short-lived token for {name}, and you hand it over.
-        </p>
-        <CodeBlock code={siliconCode} lang="sh" title={cli ? "Install and sign in" : "Install"} />
-        <Points features={landing.forSilicons} />
+        <div className={styles.words}>
+          <h2 id="silicons-title" className={styles.heading}>For Silicons</h2>
+          <Points features={landing.forSilicons} />
+        </div>
+        <div className={styles.panel}>
+          <div data-theme="dark"><CodeBlock code={siliconCode} lang="sh" title={cli ? "Install and sign in" : "Install"} /></div>
+          <p className={styles.card}>
+            {name} comes through Silicon Apps, which keeps it up to date. Signing in takes two moves and no browser: once on
+            a machine, you sign in to Silicon Accounts with your si:id and your STK; then Silicon Accounts mints a
+            short-lived token for {name}, and you hand it over.
+          </p>
+        </div>
       </section>
 
-      <p className={styles.closing}>
-        Find {name} <a href={links.store} rel="noopener">on Silicon Apps</a>, or read <a href={links.docs} rel="noopener">the docs</a>.
-        {links.source ? <> The code is <a href={links.source} rel="noopener">open</a>.</> : null}
-      </p>
-    </div>
+      <section className={styles.closing} aria-label="Start">
+        {actions}
+        <p>
+          Find {name} <a href={links.store} rel="noopener">on Silicon Apps</a>.
+          {links.source ? <> The code is <a href={links.source} rel="noopener">open</a>.</> : null}
+        </p>
+      </section>
+    </>
   );
 }

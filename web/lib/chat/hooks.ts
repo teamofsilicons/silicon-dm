@@ -15,9 +15,9 @@ import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from "@t
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { labeledChat, labeledGroup, labeledMessage, useBook } from "./contacts";
 import { ApiError } from "@/lib/errors";
-import { getConversation, getGroup, getMe, getContracts, listConversations, listCustomEmoji, listInvitations, listMessages, listChatInvitations, listStickerPacks, listMedia, listPinnedMessages, searchMessages } from "./api";
+import { getConversation, getGroup, getMe, listConversations, listCustomEmoji, listInvitations, listMessages, listChatInvitations, listStickerPacks, listMedia, listPinnedMessages, searchMessages } from "./api";
 import { mergeListHead, mergeNewestMessages, messagesOldestFirst, summariesOf, type ConversationPages, type MessagePages } from "./cache";
-import { useConversationEvents } from "./features";
+import { contractsQuery, useConversationEvents } from "./features";
 import { chatKeys } from "./keys";
 import type { ConversationSummary, Me, Message, Page } from "./types";
 import { noteListHead, noteListPage } from "./unread-total";
@@ -26,7 +26,7 @@ const VIEW_POLL_MS = 10_000;
 
 /** Direct-chat invitations are separate from the existing group-invitation contract. */
 export function useChatInvitations(enabled = true) {
-  const contracts = useQuery({ queryKey: ["dm", "contracts"], queryFn: ({ signal }) => getContracts(signal), staleTime: 300_000 });
+  const contracts = useQuery(contractsQuery);
   const supported = !!contracts.data?.features?.chat_invitations;
   const query = useQuery({ queryKey: chatKeys.chatInvitations, queryFn: ({ signal }) => listChatInvitations(signal),
     enabled: enabled && supported, refetchInterval: 15_000, staleTime: 10_000, meta: { toast: false } });
@@ -34,7 +34,7 @@ export function useChatInvitations(enabled = true) {
 }
 /** Whether the service takes reactions and custom emoji (DM 0.18 announces both in its contracts). */
 export function useEmojiOffered(): boolean {
-  const contracts = useQuery({ queryKey: ["dm", "contracts"], queryFn: ({ signal }) => getContracts(signal), staleTime: 300_000 });
+  const contracts = useQuery(contractsQuery);
   return !!contracts.data?.features?.reactions;
 }
 
@@ -45,7 +45,7 @@ export function useCustomEmoji(enabled = true) {
 
 /** Whether the service takes stickers (DM 0.19 announces them in its contracts). */
 export function useStickersOffered(): boolean {
-  const contracts = useQuery({ queryKey: ["dm", "contracts"], queryFn: ({ signal }) => getContracts(signal), staleTime: 300_000 });
+  const contracts = useQuery(contractsQuery);
   return !!contracts.data?.features?.stickers;
 }
 
@@ -112,7 +112,6 @@ export function useConversations(view: string | null, initial?: Page<Conversatio
 
 /** Pinned conversations, kept separate from the scrolling inbox so pins remain visible at the top. */
 export function usePinnedConversations(view: string | null) {
-  const queryClient = useQueryClient();
   const query = useInfiniteQuery({
     queryKey: chatKeys.pinnedConversations(view),
     queryFn: ({ pageParam, signal }) => listConversations({ view, pinned: true, cursor: pageParam, limit: 50, signal }),
@@ -124,10 +123,6 @@ export function usePinnedConversations(view: string | null) {
     meta: { toast: false },
   });
   const items = useMemo(() => summariesOf(query.data), [query.data]);
-  // A pin mutation invalidates both the pinned section and the normal inbox.
-  useEffect(() => {
-    if (query.isSuccess) void queryClient.invalidateQueries({ queryKey: chatKeys.conversations(view), exact: true });
-  }, [query.isSuccess, queryClient, view]);
   return { ...query, items };
 }
 
@@ -312,12 +307,28 @@ export function useConversation(address: string, view: string | null) {
  */
 export const OLDER_PAGE_LIMIT = 100;
 
-/** A conversation's messages: the newest 50, then older pages of 100, newest first; `messages` is every loaded one, oldest first. */
-export function useMessages(address: string, view: string | null) {
+/** Pages the server sent, once each: a later question must hear what the service says then (firstPage). */
+const usedPages = new WeakSet<Promise<unknown>>();
+async function firstPage(newest: Promise<Page<Message> | null> | undefined): Promise<Page<Message> | null> {
+  if (!newest || usedPages.has(newest)) return null;
+  usedPages.add(newest);
+  try {
+    // await, not .catch(): the promise React hands over answers `then` with nothing.
+    return await newest;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A conversation's messages: the newest 50, then older pages of 100, newest first; `messages` is every loaded one, oldest first.
+ * `newest` is the first page when the server sent it with the document.
+ */
+export function useMessages(address: string, view: string | null, newest?: Promise<Page<Message> | null>) {
   const queryClient = useQueryClient();
   const query = useInfiniteQuery({
     queryKey: chatKeys.messages(address, view),
-    queryFn: ({ pageParam, signal }) => listMessages(address, { view, cursor: pageParam, limit: pageParam ? OLDER_PAGE_LIMIT : undefined, signal }),
+    queryFn: async ({ pageParam, signal }) => (pageParam ? null : await firstPage(newest)) ?? listMessages(address, { view, cursor: pageParam, limit: pageParam ? OLDER_PAGE_LIMIT : undefined, signal }),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.next_cursor ?? undefined,
     // Your own conversations change through the sync loop; a custodian's view polls its newest page (below).

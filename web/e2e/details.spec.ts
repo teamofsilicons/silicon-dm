@@ -294,9 +294,9 @@ test("Settings and a Silicon's details have no reach: one fewer section, an old 
     await settingsSettled(page);
     expect(await page.evaluate(() => document.getElementById("settings-scroll")!.scrollTop)).toBe(0);
     const nav = page.getByRole("navigation", { name: "Settings sections" });
-    await expect(nav.getByRole("link")).toHaveText(["Voice", "Listening", "Sending", "Keyboard", "Notifications", "Account", "Report a problem"]);
+    await expect(nav.getByRole("link")).toHaveText(["Voice", "Listening", "Sending", "Direct messages", "Emoji", "Keyboard", "Notifications", "Account", "Report a problem"]);
     await expect(nav.getByRole("link", { name: "Voice" })).toHaveAttribute("aria-current", "page");
-    await expect(page.locator("#settings-scroll").getByRole("heading", { level: 2 })).toHaveText(["Voice", "Listening", "Sending", "Keyboard", "Notifications", "Account", "Report a problem"]);
+    await expect(page.locator("#settings-scroll").getByRole("heading", { level: 2 })).toHaveText(["Voice", "Listening", "Sending", "Direct messages", "Emoji", "Keyboard", "Notifications", "Account", "Report a problem"]);
     await expect(page.locator("#reach")).toHaveCount(0);
     await expect(page.locator("#settings-scroll")).not.toContainText(/Silicons' reach|allow-list|may start a conversation/i);
     await expect(page.locator("#account")).toContainText(/You look after (Scout and Quill|Quill and Scout)\. You choose their voices, and you can read their conversations/);
@@ -555,7 +555,8 @@ test("a group owner uploads and removes a picture seen by another member", async
   await bo.page.goto(`/c/${encodeURIComponent(group)}`);
   const panel = await openDetails(ada.page);
   const boPanel = await openDetails(bo.page);
-  await expect(boPanel.getByRole("button", { name: "Add picture" })).toHaveCount(0);
+  // Members may change a group's details unless its owner says otherwise.
+  await expect(boPanel.getByRole("button", { name: "Add picture" })).toBeVisible();
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAIAAABChommAAAAPklEQVR4nGP4taqCIGJ4vqmPIGK4umsJQcRw+NAugohh46kLWNH/az1ABGEzuOZOJYgYrBM6CCIGw+BqgggAm7etGSu/h7MAAAAASUVORK5CYII=", "base64");
   await panel.locator('input[type="file"]').setInputFiles({ name: "group-picture.png", mimeType: "image/png", buffer: png });
   await expect(panel.getByRole("button", { name: "Remove picture" })).toBeVisible();

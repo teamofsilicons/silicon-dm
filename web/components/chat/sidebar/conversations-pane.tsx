@@ -13,7 +13,6 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Eye, Mail } from "lucide-react";
 import { SearchField } from "@/components/silicon-ui/search-field/search-field";
 import { Wordmark, BRAND_NAME } from "@/components/foundation/brand/app-mark";
@@ -21,15 +20,12 @@ import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { Button } from "@/components/silicon-ui/button/button";
 import { accountName, conversationHref, conversationTitle, decodeAddress, inboxHref, otherParticipants } from "@/lib/chat/address";
 import { localDraftText, subscribeDrafts } from "@/lib/chat/draft-store";
-import { useRequests, useBook } from "@/lib/chat/contacts";
 import { SEARCH_CONVERSATIONS_CAP, useConversations, useInvitations, useChatInvitations, useLoadEverything, useMessageSearch, usePinnedConversations } from "@/lib/chat/hooks";
 import { useHydrated } from "@/lib/chat/hydrated";
 import { latestPending, useOutbox } from "@/lib/chat/outbox-store";
 import { useParticipantsPresence } from "@/lib/chat/presence";
 import { rowPreview } from "@/lib/chat/preview";
 import type { ConversationSummary } from "@/lib/chat/types";
-import { setConversationPinned } from "@/lib/chat/api";
-import { chatKeys } from "@/lib/chat/keys";
 import { ApiError } from "@/lib/errors";
 import { useShortcutKeys } from "@/lib/shortcuts/react";
 import { openDialog } from "../dialogs/store";
@@ -38,6 +34,8 @@ import { useOnline } from "../thread/use-online";
 import { AccountMenu } from "./account-menu";
 import { ConversationRow } from "./conversation-row";
 import { NewMenu } from "./new-menu";
+import { usePinConversation } from "./pin-conversation";
+import { SectionsNav } from "./sections-nav";
 import { ViewingAs } from "./viewing-as";
 import styles from "./sidebar.module.css";
 
@@ -93,9 +91,7 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
   const { me, view, viewed, perspective, readOnly } = useChat();
   const list = useConversations(view);
   const pinned = usePinnedConversations(view);
-  const queryClient = useQueryClient();
-  const book=useBook();
-  const requests=useRequests(book.owner);
+  const togglePin = usePinConversation();
   const invitations = useInvitations(view);
   const chatInvitations = useChatInvitations(!view);
   const openAddress = useOpenAddress();
@@ -103,7 +99,6 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
   const now = useMinuteClock();
   const hydrated = useHydrated();
   const [search, setSearch] = useState("");
-  const [pinning, setPinning] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const sentinel = useRef<HTMLLIElement>(null);
   const searchField = useRef<HTMLDivElement>(null);
@@ -138,22 +133,14 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
       return words.every(word => text.includes(word));
     });
   }, [list.items, search, perspective]);
-  const pinnedRows = useMemo(() => searching ? [] : pinned.items, [pinned.items, searching]);
-
-  const togglePin = async (conversation: ConversationSummary) => {
-    if (pinning) return;
-    setPinning(conversation.id);
-    try {
-      await setConversationPinned(conversation.id, !conversation.pinned);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: chatKeys.conversations(view), exact: true }),
-        queryClient.invalidateQueries({ queryKey: chatKeys.pinnedConversations(view), exact: true }),
-        queryClient.invalidateQueries({ queryKey: chatKeys.conversation(conversation.id, view), exact: true }),
-      ]);
-    } finally {
-      setPinning(null);
-    }
-  };
+  // The list is what the sync loop keeps current, so a pinned row shows its copy; until the pins load, the list says
+  // which of its own are pinned, so they never appear late.
+  const pinnedRows = useMemo(() => {
+    if (searching) return [];
+    if (!pinned.data) return list.items.filter(conversation => conversation.pinned);
+    const current = new Map(list.items.map(conversation => [conversation.id, conversation]));
+    return pinned.items.map(conversation => current.get(conversation.id) ?? conversation);
+  }, [pinned.data, pinned.items, list.items, searching]);
 
   // More conversations load as the end of the list comes into view.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
@@ -198,9 +185,7 @@ export function ConversationsPane({ variant = "sidebar" }: { variant?: "sidebar"
         <NewMenu disabledReason={readOnly ? `You are viewing ${view}'s conversations; go back to yours to start one.` : null} />
       </div>
 
-      {!view && <nav aria-label="Inbox sections" className={styles.sections}>
-        <Link href="/c">Chats</Link><Link href="/contacts">Contacts</Link><Link href="/requests">Requests{requests.data?.items.length ? ` (${requests.data.items.length})` : ""}</Link>
-      </nav>}
+      {view ? null : <SectionsNav />}
       <div ref={searchField} className={styles.search} role="search" onKeyDown={event => { if (event.key === "ArrowDown") moveFocus(event); }}>
         <SearchField
           label="Search conversations"

@@ -1,9 +1,10 @@
 /**
- * The public pages' footer (server-rendered), one quiet line as on Silicon Writings and the Silicon Apps store: the
- * copyright in the pixel face and a few links (the docs, the app's page in the store, what a Silicon can read here,
- * the source when the app names one).
+ * The public pages' footer (server-rendered), one quiet line on the soft grey of Silicon Accounts' own: the copyright, a
+ * few links (the docs, the app's page in the store, what a Silicon can read here, the source when the app names one),
+ * and the page's appearance.
  */
 import { appConfig } from "@/lib/app.config";
+import { ThemeChoice } from "./theme-choice";
 import styles from "./site.module.css";
 
 const LINKS: Array<{ href: string; label: string; external?: boolean }> = [
@@ -28,6 +29,7 @@ export function SiteFooter() {
             ))}
           </ul>
         </nav>
+        <ThemeChoice />
       </div>
     </footer>
   );

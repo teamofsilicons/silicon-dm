@@ -4,12 +4,15 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/silicon-ui/button/button";
+import { Switch } from "@/components/silicon-ui/switch/switch";
+import { ButtonLink } from "@/components/foundation/button-link";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { AccountChip } from "@/components/foundation/account/account-chip";
 import { ApiError } from "@/lib/errors";
 import { dm } from "@/lib/chat/api";
 import { chatKeys } from "@/lib/chat/keys";
 import { requestsKey, useBook, useRequests } from "@/lib/chat/contacts";
+import { SectionsNav } from "../sidebar/sections-nav";
 import styles from "./people.module.css";
 
 export async function answerRequest(id: string, accept: boolean, owner: string, client: QueryClient) {
@@ -45,37 +48,50 @@ export function RequestsPage() {
   }
   return (
     <div className={styles.page}>
-      <div className={styles.top}>
-        <Link href="/c">Chats</Link>
-        <Link href="/contacts">Contacts</Link>
+      <div className={styles.column}>
+        <div className={styles.sections}>
+          <SectionsNav />
+        </div>
+        <header className={styles.headerText}>
+          <h1 className={styles.title}>Requests</h1>
+          <p className={styles.lede}>People outside your contacts who want to chat with you.</p>
+        </header>
+        {(query.error || error) && (
+          <ErrorAlert title="Could not complete the request" error={error ?? ApiError.from(query.error)} />
+        )}
+        {query.isPending && (
+          <p role="status" className={styles.quiet}>
+            Loading requests…
+          </p>
+        )}
+        {query.data && !query.data.items.length && <p className={styles.quiet}>No pending chat requests.</p>}
+        <ul className={styles.list} role="list">
+          {query.data?.items.map((r) => {
+            const p = book.project(r.sender);
+            return (
+              <li key={r.id}>
+                <AccountChip account={{ ...p, kind: p.type }} />
+                <div className={styles.actions}>
+                  <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void answer(r.id, false)}>
+                    Decline
+                  </Button>
+                  <ButtonLink
+                    size="sm"
+                    variant="secondary"
+                    href={`/contacts?person=${encodeURIComponent(p.id)}&request=${encodeURIComponent(r.id)}`}
+                    prefetch={false}
+                  >
+                    Save contact and accept
+                  </ButtonLink>
+                  <Button size="sm" disabled={!!busy} onClick={() => void answer(r.id, true)}>
+                    Accept
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
-      <h1>Requests</h1>
-      {(query.error || error) && (
-        <ErrorAlert title="Could not complete the request" error={error ?? ApiError.from(query.error)} />
-      )}
-      {query.isPending && <p role="status">Loading requests…</p>}
-      {query.data && !query.data.items.length && <p>No pending chat requests.</p>}
-      <ul className={styles.list}>
-        {query.data?.items.map((r) => {
-          const p = book.project(r.sender);
-          return (
-            <li key={r.id}>
-              <AccountChip account={{ ...p, kind: p.type }} />
-              <div className={styles.actions}>
-                <Button disabled={!!busy} onClick={() => void answer(r.id, true)}>
-                  Accept
-                </Button>
-                <Link href={`/contacts?person=${encodeURIComponent(p.id)}&request=${encodeURIComponent(r.id)}`}>
-                  Save contact and accept
-                </Link>
-                <Button variant="ghost" disabled={!!busy} onClick={() => void answer(r.id, false)}>
-                  Decline
-                </Button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
     </div>
   );
 }
@@ -103,17 +119,14 @@ export function DirectSettings() {
     }
   }
   return (
-    <div>
-      <label className={styles.inline}>
-        <input
-          type="checkbox"
-          disabled={!query.data || busy}
-          checked={!!query.data?.contacts_only}
-          onChange={(e) => void change(e.target.checked)}
-        />
-        Only contacts can DM me
-      </label>
-      <p>
+    <div className={styles.setting}>
+      <Switch
+        label="Only contacts can DM me"
+        disabled={!query.data || busy}
+        checked={!!query.data?.contacts_only}
+        onCheckedChange={(on) => void change(on)}
+      />
+      <p className={styles.quiet}>
         People outside your contacts will need your approval in <Link href="/requests">Requests</Link>.
       </p>
       {(error || query.error) && (

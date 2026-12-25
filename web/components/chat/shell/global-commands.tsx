@@ -17,7 +17,7 @@ import { toggleCommandPalette, useCommandPaletteQuery, useRegisterCommands, type
 import { notify } from "@/lib/notify";
 import { isShortcutAvailable, runShortcut, setShortcutAvailability, useShortcut, useShortcutAvailability } from "@/lib/shortcuts/react";
 import { useVoiceAvailability } from "@/lib/voice";
-import { askToSignOut } from "../dialogs/sign-out-dialog";
+import { askToSignOut } from "../dialogs/ask-to-sign-out";
 import { openDialog } from "../dialogs/store";
 import { requestSearchFocus, useOpenAddress } from "../sidebar/conversations-pane";
 import type { ConversationSummary } from "@/lib/chat/types";

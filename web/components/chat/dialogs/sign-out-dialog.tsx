@@ -10,25 +10,12 @@ import { useSyncExternalStore } from "react";
 import { Button } from "@/components/silicon-ui/button/button";
 import { Dialog, DialogContent } from "@/components/silicon-ui/dialog/dialog";
 import { useSignOut } from "@/lib/client/session";
-import { unsentCount, useOutbox } from "@/lib/chat/outbox-store";
+import { useOutbox } from "@/lib/chat/outbox-store";
 import { notifyError } from "@/lib/notify";
-import { closeDialog, openDialog, returnFocus } from "./store";
+import { closeDialog, returnFocus } from "./store";
 import styles from "./dialogs.module.css";
 
 const SAFE = "sign-out-stay";
-
-/** Signs out at once, or first asks when messages have not gone yet. Resolves when it has signed out or asked. */
-export async function askToSignOut(signOut: () => Promise<void>): Promise<void> {
-  if (unsentCount() > 0) {
-    openDialog("sign-out");
-    return;
-  }
-  try {
-    await signOut();
-  } catch (failure) {
-    notifyError(failure, "Could not sign out");
-  }
-}
 
 const subscribeNothing = () => () => undefined;
 

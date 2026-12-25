@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { conversationHref } from "@/lib/chat/address";
 import { useConversation } from "@/lib/chat/hooks";
+import type { Message, Page } from "@/lib/chat/types";
 import { ConversationView } from "../thread/conversation-view";
 import { useChat } from "./chat-context";
 
@@ -30,12 +31,12 @@ function CanonicalAddress({ address }: { address: string }) {
   return null;
 }
 
-export function ConversationRoute({ address }: { address: string }) {
+export function ConversationRoute({ address, newest }: { address: string; newest?: Promise<Page<Message> | null> }) {
   return (
     <>
       <CanonicalAddress address={address} />
       {/* A new conversation starts fresh: its reading position, its first unread, its composer state. */}
-      <ConversationView key={address} address={address} />
+      <ConversationView key={address} address={address} newest={newest} />
     </>
   );
 }

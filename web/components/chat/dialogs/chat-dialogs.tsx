@@ -1,14 +1,17 @@
 "use client";
 
 /** The chat's dialogs, mounted once; components/chat/dialogs/store.ts says which one is open. */
-import { Cheatsheet } from "../keyboard/cheatsheet";
-import { StickersDialog } from "../stickers/stickers-dialog";
-import { InvitationsDialog } from "./invitations-dialog";
-import { InviteToChatDialog } from "./invite-to-chat-dialog";
-import { NewConversationDialog } from "./new-conversation-dialog";
-import { NewGroupDialog } from "./new-group-dialog";
-import { SignOutDialog } from "./sign-out-dialog";
+import { later } from "@/components/foundation/later";
 import { useOpenDialog } from "./store";
+
+const isOpen = ({ open }: { open: boolean }) => open;
+const NewConversationDialog = later(() => import("./new-conversation-dialog").then(code => code.NewConversationDialog), isOpen);
+const NewGroupDialog = later(() => import("./new-group-dialog").then(code => code.NewGroupDialog), isOpen);
+const InvitationsDialog = later(() => import("./invitations-dialog").then(code => code.InvitationsDialog), isOpen);
+const InviteToChatDialog = later(() => import("./invite-to-chat-dialog").then(code => code.InviteToChatDialog), isOpen);
+const Cheatsheet = later(() => import("../keyboard/cheatsheet").then(code => code.Cheatsheet), isOpen);
+const StickersDialog = later(() => import("../stickers/stickers-dialog").then(code => code.StickersDialog), isOpen);
+const SignOutDialog = later(() => import("./sign-out-dialog").then(code => code.SignOutDialog), isOpen);
 
 export function ChatDialogs() {
   const open = useOpenDialog();

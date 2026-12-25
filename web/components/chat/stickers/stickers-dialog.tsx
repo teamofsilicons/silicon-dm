@@ -117,14 +117,14 @@ function Store({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () => v
         <ul className={styles.packs} role="list" aria-label={mine ? "Your packs" : "Sticker packs"}>
           {packs.map(pack => (
             <li key={pack.id} className={styles.pack}>
-              <button type="button" className={styles.packOpen} data-sq="" onClick={() => onOpen(pack.id)} aria-label={`${pack.name}, ${stickerCount(pack.stickers.length)}, ${byline(pack)}. See the pack.`}>
+              <button type="button" className={styles.packOpen} data-sq="" onClick={() => onOpen(pack.id)}>
                 <span className={styles.packName}>{pack.name}{pack.editable && !pack.published ? <span className={styles.badge}>Not in the store</span> : null}</span>
                 <span className={styles.packMeta}>{stickerCount(pack.stickers.length)} · {byline(pack)}</span>
                 <span className={styles.packPreview} aria-hidden="true">
                   {pack.stickers.slice(0, 5).map(sticker => <StickerImage key={sticker.id} sticker={sticker} />)}
                 </span>
               </button>
-              <Button size="sm" variant={pack.installed ? "ghost" : "primary"} loading={busy === pack.id} onClick={() => void toggle(pack)} aria-label={`${pack.installed ? "Remove" : "Add"} ${pack.name}`}>{pack.installed ? "Remove" : "Add"}</Button>
+              <Button size="sm" variant={pack.installed ? "ghost" : "secondary"} loading={busy === pack.id} onClick={() => void toggle(pack)} aria-label={`${pack.installed ? "Remove" : "Add"} ${pack.name}`}>{pack.installed ? "Remove" : "Add"}</Button>
             </li>
           ))}
         </ul>

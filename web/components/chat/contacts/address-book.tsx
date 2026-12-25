@@ -1,9 +1,14 @@
 "use client";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/silicon-ui/button/button";
+import { Input } from "@/components/silicon-ui/input/input";
+import { SearchField } from "@/components/silicon-ui/search-field/search-field";
+import { Switch } from "@/components/silicon-ui/switch/switch";
+import { Textarea } from "@/components/silicon-ui/textarea/textarea";
+import { ButtonLink } from "@/components/foundation/button-link";
 import { AccountChip } from "@/components/foundation/account/account-chip";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { ApiError } from "@/lib/errors";
@@ -14,6 +19,7 @@ import { useStartConversation } from "../dialogs/open-conversation";
 import { RecipientField } from "../dialogs/recipient-field";
 import { matchAccounts, typedAccount } from "../dialogs/contacts";
 import { answerRequest } from "./requests";
+import { SectionsNav } from "../sidebar/sections-nav";
 import styles from "./people.module.css";
 
 const defaults: ContactFields = {
@@ -106,7 +112,7 @@ function Editor({
   }
   return (
     <form onSubmit={save} className={styles.form}>
-      <h2>{saved ? "Edit contact" : "Add contact"}</h2>
+      <h2 className={styles.formTitle}>{saved ? "Edit contact" : "Add a contact"}</h2>
       <RecipientField
         id="contact-peer"
         label="Account"
@@ -115,31 +121,27 @@ function Editor({
         people={known}
         disabled={!!saved || busy}
       />
-      <label>
-        Contact name
-        <input required maxLength={200} value={effectiveName} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label>
-        Trust <span className={styles.muted}>1–255</span>
-        <input
-          type="number"
-          min={1}
-          max={255}
-          required
-          value={trust || ""}
-          onChange={(e) => setTrust(Number(e.target.value))}
-        />
-      </label>
-      <label className={styles.inline}>
-        <input type="checkbox" checked={trust === 2} onChange={(e) => setTrust(e.target.checked ? 2 : 1)} />
-        Trusted
-      </label>
-      <label>
-        Notes
-        <textarea aria-label="Notes" rows={3} maxLength={10000} value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
-      <label>
-        Contact photo
+      <Input
+        label="Contact name"
+        required
+        maxLength={200}
+        value={effectiveName}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <Input
+        label="Trust"
+        description="1 to 255. People you trust more come first when you search."
+        type="number"
+        min={1}
+        max={255}
+        required
+        value={trust || ""}
+        onChange={(e) => setTrust(Number(e.target.value))}
+      />
+      <Switch label="Trusted" checked={trust > 1} onCheckedChange={(on) => setTrust(on ? 2 : 1)} />
+      <Textarea label="Notes" rows={3} maxLength={10000} value={note} onChange={(e) => setNote(e.target.value)} />
+      <label className={styles.photo}>
+        <span>Contact photo</span>
         <input
           type="file"
           accept="image/png,image/jpeg,image/webp"
@@ -150,10 +152,7 @@ function Editor({
         />
       </label>
       {saved?.photo_id && !file && (
-        <label className={styles.inline}>
-          <input type="checkbox" checked={removePhoto} onChange={(e) => setRemovePhoto(e.target.checked)} />
-          Use account photo
-        </label>
+        <Switch label="Use the account's own photo" checked={removePhoto} onCheckedChange={setRemovePhoto} />
       )}
       {error && <ErrorAlert error={error} title="Could not save contact" />}
       <div className={styles.actions}>
@@ -193,72 +192,93 @@ export function AddressBookPage() {
   }
   return (
     <div className={styles.page}>
-      <div className={styles.top}>
-        <Link href="/c">Chats</Link>
-        <Link href="/requests">Requests</Link>
-      </div>
-      <header>
-        <h1>Contacts</h1>
-        <span className={styles.muted}>Your Silicon Contacts address book</span>
-      </header>
-      {book.error && <ErrorAlert error={ApiError.from(book.error)} title="Could not load Silicon Contacts" />}
-      {peer !== null ? (
-        book.loading ? (
-          <p role="status">Loading contacts…</p>
-        ) : (
-          <Editor
-            key={peer}
-            peer={selected?.account.id ?? peer}
-            saved={selected}
-            requestId={requestId}
-            onDone={() => router.replace("/contacts")}
-          />
-        )
-      ) : (
-        <>
-          <div className={styles.toolbar}>
-            <input
-              aria-label="Search contacts"
-              type="search"
-              placeholder="Search contacts"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-            <Link href="/contacts?person=">Add contact</Link>
+      <div className={styles.column}>
+        <div className={styles.sections}>
+          <SectionsNav />
+        </div>
+        <header className={styles.header}>
+          <div className={styles.headerText}>
+            <h1 className={styles.title}>Contacts</h1>
+            <p className={styles.lede}>Your address book in Silicon Contacts.</p>
           </div>
-          {book.loading && <p role="status">Loading contacts…</p>}
-          {!book.loading && !book.error && !matches.length && (
-            <p>{q ? "No contacts match this search." : "No saved contacts yet."}</p>
+          {peer === null && (
+            <ButtonLink href="/contacts?person=" size="sm">
+              <Plus size={16} strokeWidth={2} aria-hidden="true" />
+              Add contact
+            </ButtonLink>
           )}
-          {error && <ErrorAlert title="Could not complete the action" error={error} />}
-          <ul className={styles.list}>
-            {matches.map((p) => (
-              <li key={p.uuid}>
-                <AccountChip account={{ ...p, kind: p.type }} note={`Trust ${p.trust}`} />
-                <div className={styles.actions}>
-                  <Button
-                    variant="secondary"
-                    onClick={() => void start([p.id]).catch((e) => setError(ApiError.from(e)))}
-                  >
-                    Chat
-                  </Button>
-                  <Link href={`/contacts?person=${enc(p.id)}`}>Edit</Link>
-                  {confirm === p.uuid ? (
-                    <>
-                      <Button variant="ghost" onClick={() => void remove(p.uuid!)}>
-                        Confirm removal
-                      </Button>
-                      <button onClick={() => setConfirm("")}>Cancel</button>
-                    </>
-                  ) : (
-                    <button onClick={() => setConfirm(p.uuid!)}>Remove</button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+        </header>
+        {book.error && <ErrorAlert error={ApiError.from(book.error)} title="Could not load Silicon Contacts" />}
+        {peer !== null ? (
+          book.loading ? (
+            <p role="status" className={styles.quiet}>
+              Loading contacts…
+            </p>
+          ) : (
+            <Editor
+              key={peer}
+              peer={selected?.account.id ?? peer}
+              saved={selected}
+              requestId={requestId}
+              onDone={() => router.replace("/contacts")}
+            />
+          )
+        ) : (
+          <>
+            {refs.length > 0 && (
+              <div className={styles.search} role="search">
+                <SearchField label="Search contacts" placeholder="Search contacts" value={q} onValueChange={setQ} />
+              </div>
+            )}
+            {book.loading && (
+              <p role="status" className={styles.quiet}>
+                Loading contacts…
+              </p>
+            )}
+            {!book.loading && !book.error && !matches.length && (
+              <p className={styles.quiet}>
+                {q ? "No contacts match this search." : "No saved contacts yet. Add a Carbon or a Silicon to find them quickly."}
+              </p>
+            )}
+            {error && <ErrorAlert title="Could not complete the action" error={error} />}
+            <ul className={styles.list} role="list">
+              {matches.map((p) => (
+                <li key={p.uuid}>
+                  <AccountChip account={{ ...p, kind: p.type }} note={`Trust ${p.trust}`} />
+                  <div className={styles.actions}>
+                    {confirm === p.uuid ? (
+                      <>
+                        <Button size="sm" variant="danger" onClick={() => void remove(p.uuid!)}>
+                          Confirm removal
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setConfirm("")}>
+                          Cancel
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Button size="sm" variant="ghost" onClick={() => setConfirm(p.uuid!)}>
+                          Remove
+                        </Button>
+                        <ButtonLink size="sm" variant="ghost" href={`/contacts?person=${enc(p.id)}`} prefetch={false}>
+                          Edit
+                        </ButtonLink>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void start([p.id]).catch((e) => setError(ApiError.from(e)))}
+                        >
+                          Chat
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
     </div>
   );
 }

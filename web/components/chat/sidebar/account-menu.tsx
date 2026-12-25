@@ -14,7 +14,7 @@ import { useSignOut } from "@/lib/client/session";
 import { kindNoun } from "@/lib/format";
 import { formatBinding } from "@/lib/shortcuts/keys";
 import { useShortcuts } from "@/lib/shortcuts/react";
-import { askToSignOut } from "../dialogs/sign-out-dialog";
+import { askToSignOut } from "../dialogs/ask-to-sign-out";
 import { openDialog } from "../dialogs/store";
 import { useChat } from "../shell/chat-context";
 import styles from "./sidebar.module.css";

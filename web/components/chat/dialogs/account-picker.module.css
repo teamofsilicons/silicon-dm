@@ -9,7 +9,7 @@
 .control {
   --sq-r: var(--radius-control);
   --sq-fill: var(--surface);
-  --sq-stroke: var(--border);
+  --sq-stroke: var(--border-strong);
   display: flex;
   min-width: 0;
   min-height: var(--control-height-md, 44px);
@@ -22,7 +22,7 @@
   cursor: text;
   transition: border-color var(--duration-fast) var(--ease-standard);
 }
-@media (hover: hover) and (pointer: fine) { .control:hover:not(:focus-within) { --sq-stroke: var(--border-strong); } }
+@media (hover: hover) and (pointer: fine) { .control:hover:not(:focus-within) { --sq-stroke: var(--foreground); } }
 .control:focus-within { --sq-stroke: var(--foreground); }
 .control[data-invalid] { --sq-stroke: var(--danger); }
 .control[data-disabled] { opacity: .6; cursor: not-allowed; }

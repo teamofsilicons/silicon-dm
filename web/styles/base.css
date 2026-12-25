@@ -1,4 +1,4 @@
-/* Global base. Component styles live in CSS modules next to each component (copied from the developer site). */
+/* Global base. Component styles live in CSS modules next to each component. */
 *, *::before, *::after { box-sizing: border-box; }
 
 html {
@@ -74,10 +74,6 @@ hr { height: 1px; margin: 0; border: 0; background: var(--border); }
   border: 0;
 }
 .mono { font-family: var(--font-mono); letter-spacing: 0; font-variant-ligatures: none; }
-.serif { font-family: var(--font-serif); font-weight: 400; letter-spacing: -.005em; }
-.display { font-family: var(--font-display); font-weight: 500; letter-spacing: var(--tracking-display); }
-/* Small labels, dates and ids in the pixel face, as on Silicon Writings. */
-.pixel { font-family: var(--font-pixel); letter-spacing: 0; }
 .tabular { font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-muted); }
 .secondary { color: var(--text-secondary); }

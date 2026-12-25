@@ -1,6 +1,6 @@
 /*
  * The composer, docked under the thread: a hairline above, the field and its send button sharing one squircle (the
- * send button wakes up in the accent when there is something to send), the side actions quiet until used. What goes
+ * send button wakes up in ink when there is something to send), the side actions quiet until used. What goes
  * with the message sits above the field as quiet chips; the slash list, the GIF picker and the + menu float (the only
  * parts with a shadow).
  */
@@ -72,12 +72,12 @@
   cursor: default;
   transition: background-color var(--duration-standard) var(--ease-standard), color var(--duration-standard) var(--ease-standard), transform var(--duration-instant) var(--ease-standard);
 }
-.send[data-ready] { --sq-fill: var(--accent); color: var(--accent-foreground); cursor: pointer; }
+.send[data-ready] { --sq-fill: var(--primary); color: var(--primary-foreground); cursor: pointer; }
 .send[data-ready]:active { transform: scale(.94); }
 .send[data-pending] { --sq-fill: var(--accent-subtle); color: var(--accent); }
 /* Keyboard focus inside its own shape (Silicon UI's ring around it met the field's edge: two lines). */
 .send:focus-visible { --sq-fill: var(--surface-pressed); color: var(--foreground); box-shadow: var(--focus-edge); outline: none !important; --focus-outline: transparent; }
-.send[data-ready]:focus-visible { --sq-fill: var(--accent-strong); color: var(--accent-foreground); box-shadow: var(--focus-edge-on-fill); }
+.send[data-ready]:focus-visible { --sq-fill: var(--primary); color: var(--primary-foreground); box-shadow: var(--focus-edge-on-fill); }
 
 .bar {
   display: flex;

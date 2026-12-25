@@ -5,11 +5,11 @@
  * and a status line (online, last seen…, typing…, recording a voice message…, N members of a group, N people in a
  * conversation of several, or who is busy; "waiting for the network" while this browser is offline, when nobody's
  * presence is known), then Listen mode, the details panel (ⓘ, ⌘.) and a menu of the rest (copy
- * the address, the link, the CLI command; mark read). What someone starts doing is announced politely; presence coming
+ * the address, the link, the CLI command; pin it to the top of your list; mark read). What someone starts doing is announced politely; presence coming
  * and going is not.
  */
 import Link from "next/link";
-import { ArrowLeft, CheckCheck, Copy, Ellipsis, Info, Link2, Terminal } from "lucide-react";
+import { ArrowLeft, CheckCheck, Copy, Ellipsis, Info, Link2, Pin, Terminal } from "lucide-react";
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
 import { Tooltip } from "@/components/silicon-ui/tooltip/tooltip";
 import { conversationHref, inboxHref, isGroupAddress, kindWord, shellQuote, type ConversationKind } from "@/lib/chat/address";
@@ -18,6 +18,7 @@ import type { AccountRef, ConversationSummary, Presence } from "@/lib/chat/types
 import { ConversationAvatar } from "../common/avatars";
 import { IconAction } from "../common/icon-action";
 import { useDetails } from "../shell/details";
+import { usePinConversation } from "../sidebar/pin-conversation";
 import { ListenModeToggle } from "../voice/voice-parts";
 import { returnKeyboardToRow } from "./open-focus";
 import { activityStatus, busyWords, peopleWords, type Busy } from "./thread-model";
@@ -63,6 +64,7 @@ function statusLine(kind: ConversationKind, several: boolean, others: AccountRef
 
 export function ThreadHeader({ address, view, title, kind, conversation, others, presence, busy, offline = false, onCopy, onMarkRead }: ThreadHeaderProps) {
   const details = useDetails();
+  const togglePin = usePinConversation();
   // A conversation of several without a name is not a group (no name, no owners): its line says how many people.
   const several = kind === "group" && !conversation?.group && !isGroupAddress(address);
   const status = statusLine(kind, several, others, presence, busy, conversation, offline);
@@ -108,9 +110,10 @@ export function ThreadHeader({ address, view, title, kind, conversation, others,
             <DropdownMenuItem icon={<Copy size={16} strokeWidth={1.75} />} onSelect={() => onCopy(address, "Address")}>Copy the address</DropdownMenuItem>
             <DropdownMenuItem icon={<Link2 size={16} strokeWidth={1.75} />} onSelect={() => onCopy(link, "Link")}>Copy the link</DropdownMenuItem>
             <DropdownMenuItem icon={<Terminal size={16} strokeWidth={1.75} />} onSelect={() => onCopy(cli, "CLI command")}>Copy the CLI command</DropdownMenuItem>
-            {onMarkRead ? (
+            {onMarkRead && conversation ? (
               <>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem icon={<Pin size={16} strokeWidth={1.75} />} onSelect={() => togglePin(conversation)}>{conversation.pinned ? "Unpin conversation" : "Pin conversation"}</DropdownMenuItem>
                 <DropdownMenuItem icon={<CheckCheck size={16} strokeWidth={1.75} />} onSelect={onMarkRead}>Mark as read</DropdownMenuItem>
               </>
             ) : null}

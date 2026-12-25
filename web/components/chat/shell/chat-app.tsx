@@ -10,8 +10,9 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CommandMenu } from "@/components/foundation/shell/command-menu";
+import { later } from "@/components/foundation/later";
 import type { SessionAccount } from "@/lib/account";
+import { useCommandPaletteOpen } from "@/lib/commands";
 import { ContactProvider } from "@/lib/chat/contacts";
 import { useHydrated } from "@/lib/chat/hydrated";
 import { chatKeys } from "@/lib/chat/keys";
@@ -27,6 +28,8 @@ import { GlobalCommands } from "./global-commands";
 import { ToastPlace } from "./toast-place";
 import { useLayoutMode } from "./use-layout-mode";
 import styles from "./shell.module.css";
+
+const CommandMenu = later<{ open: boolean }>(() => import("@/components/foundation/shell/command-menu").then(code => code.CommandMenu), ({ open }) => open);
 
 export interface ChatAppProps {
   account: SessionAccount;
@@ -68,6 +71,10 @@ function routeOf(pathname: string): "inbox" | "thread" | "settings" {
   return pathname === "/c" || pathname === "/c/" ? "inbox" : "thread";
 }
 
+function Palette() {
+  return <CommandMenu open={useCommandPaletteOpen()} />;
+}
+
 function ChatFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // One list at a time: on a phone the sidebar is hidden (the inbox page is the list), so its list is not kept alive
@@ -104,7 +111,7 @@ export function ChatApp({ account, accountsUrl, tingOrigin, initialMe, initialCo
           <ChatRuntime />
           <GlobalCommands />
           <ChatFrame>{children}</ChatFrame>
-          <CommandMenu />
+          <Palette />
           <ChatDialogs />
           <DialogFromAddress />
           <ToastPlace />

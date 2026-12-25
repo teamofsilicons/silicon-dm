@@ -20,7 +20,7 @@ test("the landing page says what the app is, how to install it and how to sign i
   await expect(page.getByRole("main")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main");
 
-  await expect(page.getByRole("button", { name: "Appearance" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Appearance" }).getByRole("radio")).toHaveCount(3);
 
   const headers = response!.headers();
   expect(headers["content-security-policy"]).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
@@ -42,18 +42,15 @@ test("appearance follows the system and saves choices across tabs", async ({ pag
   const root = page.locator("html");
   await expect(root).toHaveAttribute("data-theme", "dark");
   await expect(root).toHaveAttribute("data-theme-preference", "system");
-  await page.getByRole("button", { name: "Appearance" }).click();
-  await page.getByRole("menuitemradio", { name: "Light" }).click();
+  await page.getByRole("radio", { name: "Light" }).check();
   await expect(root).toHaveAttribute("data-theme", "light");
   await page.reload();
   await expect(root).toHaveAttribute("data-theme", "light");
   const other = await context.newPage();
   await other.goto("/");
-  await other.getByRole("button", { name: "Appearance" }).click();
-  await other.getByRole("menuitemradio", { name: "Dark" }).click();
+  await other.getByRole("radio", { name: "Dark" }).check();
   await expect(root).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("button", { name: "Appearance" }).click();
-  await page.getByRole("menuitemradio", { name: "System" }).click();
+  await page.getByRole("radio", { name: "System" }).check();
   await expect(root).toHaveAttribute("data-theme-preference", "system");
   await expect(root).toHaveAttribute("data-theme", "dark");
   await page.emulateMedia({ colorScheme: "light" });

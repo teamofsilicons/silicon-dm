@@ -275,8 +275,8 @@
 }
 .recorderButton:hover, .recorderButton:focus-visible { --sq-fill: var(--surface-muted); color: var(--foreground); }
 .recorderButton:focus-visible { box-shadow: var(--focus-edge); outline: none !important; --focus-outline: transparent; }
-.recorderSend { --sq-fill: var(--accent); color: var(--accent-foreground); }
-.recorderSend:hover, .recorderSend:focus-visible { --sq-fill: var(--accent-strong); color: var(--accent-foreground); }
+.recorderSend { --sq-fill: var(--primary); color: var(--primary-foreground); }
+.recorderSend:hover, .recorderSend:focus-visible { --sq-fill: var(--primary-hover); color: var(--primary-foreground); }
 .recorderSend:focus-visible { box-shadow: var(--focus-edge-on-fill); }
 .recorderSend[aria-disabled="true"] { --sq-fill: var(--surface-muted); color: var(--text-muted); cursor: default; }
 .recorderBody { display: flex; min-width: 0; flex: 1; align-items: center; gap: var(--space-3); }
@@ -316,8 +316,8 @@
 /* A voice message left behind: what it is, Throw away and Send (the one filled button). */
 .recorder[data-phase="offer"] { align-items: center; padding-block: 6px; }
 .offerTitle { font-size: var(--text-sm); font-weight: 500; }
-.offerSend { --sq-fill: var(--accent); color: var(--accent-foreground); }
-.offerSend:hover, .offerSend:focus-visible { --sq-fill: var(--accent-strong); }
+.offerSend { --sq-fill: var(--primary); color: var(--primary-foreground); }
+.offerSend:hover, .offerSend:focus-visible { --sq-fill: var(--primary-hover); }
 .offerSend:focus-visible { box-shadow: var(--focus-edge-on-fill); }
 
 /* Voices: radio cards with a sample button on each ------------------------------------------------------------------ */

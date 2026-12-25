@@ -27,17 +27,16 @@ import { useParticipantsPresence } from "@/lib/chat/presence";
 import { markAllRead, noteDelivered } from "@/lib/chat/receipts";
 import { applyMessage } from "@/lib/chat/sync";
 import { useTitle } from "@/lib/chat/title";
-import type { AccountRef, Message, Presence } from "@/lib/chat/types";
+import type { AccountRef, Message, Page, Presence } from "@/lib/chat/types";
 import { notify } from "@/lib/notify";
 import { useShortcutScope } from "@/lib/shortcuts/react";
 import { toggleListen, useListenAnnouncement } from "@/lib/voice";
 import { Composer, type ComposerHandle } from "../composer/composer";
+import { later } from "@/components/foundation/later";
 import { useStartConversation } from "../dialogs/open-conversation";
-import { DetailsPanel } from "../details/details-panel";
 import { openDialog } from "../dialogs/store";
 import { useChat } from "../shell/chat-context";
 import { DetailsPortal } from "../shell/details";
-import { MessageDetailsDialog } from "./message-details-dialog";
 import { MessageList, type MessageListHandle } from "./message-list";
 import { MessageMenu, type MenuState } from "./message-menu";
 import { ReactionPicker, type ReactionTarget } from "./reactions";
@@ -53,6 +52,9 @@ import styles from "./thread.module.css";
 const UNREAD_PAGES = 4;
 /** Nobody's presence, while this browser is offline. */
 const NO_PRESENCE: Map<string, Presence> = new Map();
+const DetailsPanel = later(() => import("../details/details-panel").then(code => code.DetailsPanel));
+const MessageDetailsDialog = later(() => import("./message-details-dialog").then(code => code.MessageDetailsDialog), ({ message }) => !!message);
+
 const OFFLINE_WORDS = "You are offline. New messages arrive when you are back; what you send waits and goes out then.";
 
 async function copy(text: string, what: string) {
@@ -75,14 +77,15 @@ function fromAddress(address: string, perspective: AccountRef): { others: Accoun
   return { others: [], kind: "group", title: address };
 }
 
-export function ConversationView({ address }: { address: string }) {
+/** `newest`: the newest messages, when the page brought them (app/(workspace)/c/[address]/page.tsx). */
+export function ConversationView({ address, newest }: { address: string; newest?: Promise<Page<Message> | null> }) {
   const { me, view, viewed, perspective, readOnly } = useChat();
   const startConversation = useStartConversation();
   const queryClient = useQueryClient();
   const online = useOnline();
   const listening = useListenAnnouncement(address);
   const { conversation, error: conversationError } = useConversation(address, view);
-  const thread = useMessages(address, view);
+  const thread = useMessages(address, view, newest);
   const pinnedMessages = usePinnedMessages(address, view, !!conversation || thread.isSuccess);
   const outbox = useConversationOutbox(address);
   const pending = readOnly ? [] : outbox;

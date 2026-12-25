@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AccountChip } from "@/components/foundation/account/account-chip";
 import { useBook, useExactPerson } from "@/lib/chat/contacts";
 import type { AccountRef } from "@/lib/chat/types";
@@ -27,13 +27,24 @@ export function RecipientField({ id, label, value, onChange, people, allowEmail,
   const preview = useExactPerson(known?.id ?? value, known);
   const matches = matchAccounts(people, value, 6);
   const show = open && !!matches.length && !preview;
+  // The list closes after a click elsewhere, not when the press takes focus: closing then moved the button under the
+  // pointer away before the press counted (Cancel needed two clicks).
+  const field = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!field.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [open]);
   function pick(person: AccountRef) {
     onChange(person.id);
     setOpen(false);
     setActive(-1);
   }
   return (
-    <div className={styles.field}>
+    <div ref={field} className={styles.field}>
       <label className={styles.label} htmlFor={id}>
         {label}
       </label>
@@ -55,13 +66,13 @@ export function RecipientField({ id, label, value, onChange, people, allowEmail,
             setActive(-1);
           }}
           onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
           placeholder={allowEmail ? "Name, account ID or email" : "Name or account ID"}
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="none"
           maxLength={254}
           onKeyDown={(e) => {
+            if (e.key === "Tab") setOpen(false);
             if (e.key === "Escape" && show) {
               e.preventDefault();
               e.stopPropagation();

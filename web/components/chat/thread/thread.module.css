@@ -1,13 +1,13 @@
 /*
- * The thread, in the Writings look (spec §6.4): a column of about 760 px on warm paper; others' bubbles on the warm
- * panel colour, yours on the accent's faint tint, ink text in both; squircles with a tighter corner where a run of one
- * sender continues; no shadows on bubbles; hairline dividers; blue only for what is new and where you act.
+ * The thread, in the Silicon Accounts look (spec §6.4): a column of about 760 px on the white page panel; others'
+ * bubbles in soft grey, yours on the accent's faint tint, ink text in both; squircles with a tighter corner where a run
+ * of one sender continues; no shadows on bubbles; hairline dividers; blue only for what is new and where you act.
  */
 .thread { display: flex; height: 100%; min-height: 0; flex-direction: column; }
 
 /* Header ----------------------------------------------------------------------------------------------------------- */
 .header { display: flex; height: var(--topbar-height); flex: none; align-items: center; gap: var(--space-3); border-bottom: 1px solid var(--border-subtle); padding: 0 var(--space-3) 0 var(--space-5); background: var(--background); }
-.back { --sq-r: 12px; --sq-fill: transparent; display: none; width: 36px; height: 36px; flex: none; place-items: center; margin-left: -8px; background: var(--sq-fill); color: var(--text-secondary); }
+.back { --sq-r: 8px; --sq-fill: transparent; display: none; width: 36px; height: 36px; flex: none; place-items: center; margin-left: -8px; background: var(--sq-fill); color: var(--text-secondary); }
 /* Keyboard focus on the header's buttons, as on every IconAction: the fill and an accent edge inside the button's own
    shape (a fill alone is about 1.1:1 against the page; WCAG 1.4.11 asks 3:1 of a focus indicator). Silicon UI's ring
    is off: it sat around the button, over the header's hairline. */
@@ -15,7 +15,7 @@
 .back:focus-visible { box-shadow: var(--focus-edge); outline: none !important; --focus-outline: transparent; }
 .headerText { display: grid; min-width: 0; flex: 1; gap: 1px; }
 .titleRow { display: flex; min-width: 0; align-items: center; gap: var(--space-2); }
-.title { min-width: 0; overflow: hidden; font-size: 1rem; font-weight: 500; letter-spacing: -.005em; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.title { min-width: 0; overflow: hidden; font-size: 1rem; font-weight: 600; letter-spacing: -.015em; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .kind { --sq-r: var(--radius-pill); --sq-fill: var(--surface-muted); flex: none; padding: 1px 8px; background: var(--sq-fill); color: var(--text-secondary); font-size: 11px; font-weight: 500; line-height: 1.5; }
 .kind[data-kind="silicon"] { --sq-fill: var(--accent-subtle); color: var(--accent-ink); }
 .status { display: flex; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; line-height: 1.35; white-space: nowrap; }
@@ -24,12 +24,12 @@
 .status > span + span::before { margin: 0 .4em; color: var(--text-faint); content: "·"; }
 .status[data-online] .statusText { color: var(--success); }
 .status[data-live] .statusText { color: var(--accent-ink); }
-.statusId { font-family: var(--font-pixel); font-size: 11px; }
+.statusId { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0; }
 /* The chip says the kind on wide screens; on a phone the line does, instead of the id. */
 .statusKind { display: none; }
 .status > .statusKind + span::before { content: none; }
 .headerActions { display: flex; flex: none; align-items: center; gap: 2px; }
-.headerMore { --sq-r: 12px; --sq-fill: transparent; display: inline-grid; width: 36px; height: 36px; place-items: center; border: 0; padding: 0; background: var(--sq-fill); color: var(--text-secondary); cursor: pointer; transition: background-color var(--duration-fast) var(--ease-standard); }
+.headerMore { --sq-r: 8px; --sq-fill: transparent; display: inline-grid; width: 36px; height: 36px; place-items: center; border: 0; padding: 0; background: var(--sq-fill); color: var(--text-secondary); cursor: pointer; transition: background-color var(--duration-fast) var(--ease-standard); }
 .headerMore:hover, .headerMore:focus-visible, .headerMore[data-state="open"] { --sq-fill: var(--surface-muted); color: var(--foreground); }
 .headerMore:focus-visible { box-shadow: var(--focus-edge); outline: none !important; --focus-outline: transparent; }
 
@@ -71,12 +71,12 @@
 
 .beginning { display: grid; justify-items: center; gap: 2px; padding: var(--space-10) 0 var(--space-4); text-align: center; }
 .beginning[data-empty] { padding: var(--space-12) 0 var(--space-8); }
-.beginningName { margin-top: var(--space-2); font-size: 1rem; font-weight: 500; }
+.beginningName { margin-top: var(--space-2); font: var(--h2); letter-spacing: var(--tracking-display); }
 .beginningMeta { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .4em; color: var(--text-muted); font-size: var(--text-xs); }
-.beginningId { font-family: var(--font-pixel); font-size: 11px; }
+.beginningId { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0; }
 .beginningText { max-width: 46ch; margin-top: var(--space-3); color: var(--text-secondary); font-size: var(--text-sm); text-wrap: balance; }
 
-.day { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-6) 0 var(--space-2); color: var(--text-muted); font-family: var(--font-pixel); font-size: 12px; letter-spacing: .01em; }
+.day { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-6) 0 var(--space-2); color: var(--text-muted); font-size: var(--text-xs); font-weight: 500; }
 .day::before, .day::after { height: 1px; flex: 1; background: var(--border-subtle); content: ""; }
 .log > .day:first-child { padding-top: var(--space-2); }
 .unread { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-5) 0 var(--space-2); color: var(--accent-ink); font-size: var(--text-xs); font-weight: 500; }
@@ -115,6 +115,8 @@
 
 .bubbleRow { position: relative; display: flex; max-width: 100%; align-items: center; }
 .bubble {
+  /* Blue words sit on greys here (a quote, a voice's name): the stronger blue keeps them at 4.5:1. */
+  --accent-ink: var(--accent-strong);
   --sq-r: 18px;
   position: relative;
   --sq-fill: var(--surface-muted);
@@ -235,7 +237,7 @@
 /* Content ----------------------------------------------------------------------------------------------------------- */
 /* One column the width of the bubble: a long line or a wide card never widens it past the screen. */
 .richText { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
-.richText h1, .richText h2, .richText h3, .richText h4, .richText h5, .richText h6 { font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.richText h1, .richText h2, .richText h3, .richText h4, .richText h5, .richText h6 { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .richText h1 { font-size: 1.3em; }
 .richText h2 { font-size: 1.2em; }
 .richText h3 { font-size: 1.1em; }
@@ -251,7 +253,7 @@
 .inlineCode { --sq-r: 6px; --sq-fill: color-mix(in oklab, var(--foreground) 7%, transparent); padding: 1px 5px; background: var(--sq-fill); font-family: var(--font-mono); font-size: .85em; overflow-wrap: anywhere; }
 .codeBlock { --sq-r: 12px; --sq-fill: var(--surface); --sq-stroke: var(--border); min-width: 0; overflow: hidden; margin: 2px 0; border: 1px solid var(--sq-stroke); background: var(--sq-fill); }
 .codeHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-bottom: 1px solid var(--border-subtle); padding: 2px 4px 2px 12px; color: var(--text-muted); font-size: 11px; }
-.codeLanguage { font-family: var(--font-pixel); }
+.codeLanguage { font-family: var(--font-mono); letter-spacing: 0; }
 .codePre { max-height: 360px; margin: 0; overflow: auto; padding: 10px 12px; font-size: .8125rem; line-height: 1.6; white-space: pre; overscroll-behavior-x: contain; }
 .codePre:focus-visible { outline: none !important; --focus-outline: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .showAll { justify-self: start; max-width: 100%; border: 0; padding: 0; background: none; color: var(--accent-ink); font: inherit; font-size: var(--text-sm); text-align: left; text-decoration: underline; text-underline-offset: .18em; white-space: normal; cursor: pointer; }
@@ -347,7 +349,7 @@
 .cardKind [data-kind="silicon"] { color: var(--accent-ink); }
 .cardKind [data-online] { color: var(--success); }
 .cardId { --sq-r: 10px; --sq-fill: var(--surface-muted); display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 2px 2px 2px 10px; background: var(--sq-fill); }
-.cardIdValue { min-width: 0; font-family: var(--font-pixel); font-size: 12px; overflow-wrap: anywhere; }
+.cardIdValue { min-width: 0; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0; overflow-wrap: anywhere; }
 .cardLine { color: var(--text-secondary); font-size: var(--text-sm); }
 .cardActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
 .cardHint { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--text-muted); font-size: var(--text-xs); }

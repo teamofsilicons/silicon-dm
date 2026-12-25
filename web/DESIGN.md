@@ -1,18 +1,18 @@
 # The DM website's design
 
-DM's website looks like Silicon Writings, the Silicon Apps store and Silicon Accounts: warm paper, near-black ink, one
-calm blue, a serif for titles, and nothing that does not help someone read or act. Light, Dark and System appearances
-use the same neutral dark palette as Write. The site records **no telemetry** (every call the website's server
+DM's website looks like [Silicon Accounts](https://accounts.teamofsilicons.com): a neutral near-white page, near-black
+ink and ink buttons, one blue, soft greys, one typeface (Allo), and nothing that does not help someone read or act.
+Light, Dark and System appearances use Accounts' own values. The site records **no telemetry** (every call the website's server
 makes to the DM service sends the service's opt-out header, `appConfig.api.telemetryOptOut`). The values live in
 `styles/tokens.css` (on top of Silicon UI's `components/silicon-ui/foundation.css`); this page is the reasoning and the
 rules for what you add.
 
 ## Principles
 
-1. **One calm column.** Content first, chrome quiet: bars and the sidebar sit on the page colour with hairlines, not
-   boxes. No decorative cards, no FAQ sections, no busy rows of bordered buttons.
-2. **Blue is where you act.** Filled blue is the one primary action of a surface, the current item's indicator, links and
-   focus edges. Never decoration, never two filled buttons side by side.
+1. **One calm column.** Content first, chrome quiet: the signed-in page is a white panel on a soft grey canvas, and the
+   sidebar sits on the canvas itself. No decorative cards, no FAQ sections, no busy rows of bordered buttons.
+2. **Ink acts, blue points.** The one primary action of a surface is filled with ink (white in dark). Blue is for links,
+   focus edges, where you are, and what is new. Never two filled buttons side by side.
 3. **Every rounded surface is a squircle**, at a few sizes.
 4. **Borders, not shadows.** What rests on the page has a hairline at most; only floating layers (menus, dialogs, the
    palette, toasts, sheets) cast a shadow.
@@ -26,28 +26,27 @@ Use the semantic tokens, never hex values.
 
 | Token | Value | For |
 | --- | --- | --- |
-| `--background` | `#FFFDF9` paper | the page |
+| `--background` | `#FCFCFC` | the public page |
+| `--canvas`, `--page-line` | `--neutral-2`, a cool hairline | the grey under the signed-in page's white panels, and the line around them |
 | `--surface`, `--surface-raised` | `#FFFFFF` | fields, menus, dialogs |
-| `--surface-muted` | `#F6F2EA` | quiet fills: others' message bubbles, hovered rows, code |
-| `--surface-pressed` | `#EDE8E0` | the current item (the nav pill, the open conversation) |
-| `--foreground` | `#1E1E1C` ink | text, icons that matter |
-| `--text-secondary`, `--text-muted` | `#57544D`, `#6B675F` | descriptions; hints, times, ids |
-| `--border`, `--border-subtle`, `--border-strong` | `#E7E3D8`, `#EFEBE2`, `#D6D0C1` | edges, hairlines, hovered edges |
-| `--accent`, `--accent-ink`, `--primary` | `#1F5CB1` | focus edges and indicators, accent text and links, the filled button |
-| `--accent-subtle` | the blue at 9 % | your own message bubbles, selected states |
+| `--surface-muted` | `--neutral-3` | quiet fills: others' message bubbles, hovered rows, code |
+| `--surface-pressed` | `--neutral-4` | the open conversation, the current item of a list |
+| `--foreground` | `#1B1B1B` ink | text, icons that matter |
+| `--text-secondary`, `--text-muted` | `#505050`, `#6B6B6B` | descriptions; hints, times, ids |
+| `--border`, `--border-subtle`, `--border-strong` | 93.5 %, 96.5 % and 82 % grey | edges, hairlines, hovered edges |
+| `--accent`, `--accent-ink` | `#3460F0` | focus edges and indicators, unread counts, accent text and links |
+| `--primary` | `#181818` | the filled button, Send |
+| `--accent-subtle` | `#EEF2FE` | your own message bubbles, selected states |
 | `--success`, `--warning`, `--danger` | `#2B7148`, `#8F560D`, `#B42318` | status words and icons |
 
-Every text token clears 4.5:1 on `--background`, `--surface` and `--surface-muted` (the lowest pair is `--text-muted`
-on `--surface-muted`, 5.0:1); `--text-faint` is for rules and separators, never text. A new pair is checked before it
+Every text token clears 4.5:1 on `--background`, `--canvas`, `--surface` and `--surface-muted`; `--text-faint` is for rules and separators, never text. A new pair is checked before it
 ships.
 
 ## Type
 
 | Face | For |
 | --- | --- |
-| Hedvig Letters Serif (`--font-serif`, one weight, never bold) | page titles in `--accent-ink` (the landing headline, Settings, the inbox's note, problems), landing section titles |
-| BDO Grotesk (`--font-body`) | everything you read and press: messages, rows, buttons, section titles in the workspace |
-| Geist Pixel Square (`--font-pixel`) | the wordmark and small labels: day dividers, ids, code block captions |
+| Allo (`--font-body`, `--font-display`; variable, 400 to 700) | everything: text at 400, buttons and names at 500, titles at 600 with `--tracking-display` |
 | The system monospace (`--font-mono`) | code, addresses, CLI commands |
 
 - One `h1` per page, then `h2` per section; never skip a level for size (style the right level instead).
@@ -57,15 +56,15 @@ ships.
 
 ## Space and layout
 
-The 4 px scale (`--space-1` 4 … `--space-24` 96 px), nothing in between.
+The 4 px scale (`--space-1` 4 … `--space-16` 64 px), nothing in between.
 
-- **The chat frame** (`components/chat/shell`): sidebar 312 px | the thread, a centred column of about 760 px | the
-  details panel 340 px. From 768 to 1099 px the details are a drawer; under 768 one pane (the list or the thread) with
+- **The chat frame** (`components/chat/shell`): sidebar 304 px on the grey canvas | the thread in a white
+  panel, a centred column of about 760 px | the details in a panel of their own, 340 px, with 8 px between them. From 768 to 1099 px the details are a drawer; under 768 one pane (the list or the thread) with
   the details in a bottom sheet and the composer docked at the bottom with safe areas. The frame never scrolls; the
   list, the thread and the settings scroll on their own; nothing scrolls sideways except code.
 - **Messages**: grouped by sender within 5 minutes; others' bubbles on `--surface-muted`, yours on `--accent-subtle`,
   ink text, squircles (18 px, tighter corners where a run continues), no shadows, at most about 72 % of the column.
-- **Rows** (conversations, people, shortcuts): about 56–64 px, no box, a hairline between; actions are quiet
+- **Rows** (conversations, people, shortcuts): about 56–64 px, no box (people and shortcuts have a hairline between); actions are quiet
   words or a ⋯ menu, and a question (Remove Bo?) takes its own line when asked.
 - **Settings**: one column of sections, rows of label and description with the control at the end; a nav list beside
   the column at 1100 px and wider, a wrapping line of section links narrower.
@@ -165,9 +164,10 @@ name.
 ## Pages
 
 - **Public pages** (landing, sign-in, not-found) are server-rendered HTML with plain links and tiny islands (copy
-  buttons); they load no motion library and no query client. The landing page is one calm column: the kicker, the
-  serif headline, a lede, Sign in to DM and Read the docs, then For Carbons and For Silicons (with the install and
-  sign-in commands), a closing line and the footer. Its words live in `lib/app.config.ts` (`landing`).
+  buttons, the appearance); they load no motion library and no query client. The landing page opens with a story in
+  large type with small pictures between its words, Sign in to DM and Read the docs, then the headline over a picture of
+  a conversation, For Carbons and For Silicons (each beside a dotted panel: the keys, the install and sign-in commands),
+  a closing band and the footer. Its words live in `lib/app.config.ts` (`landing`).
 - **The workspace** (`/c`, `/c/<address>`, `/settings`): skeletons in the final layout while loading, never a page
   spinner; failures where they happened, with the service's words and a way to try again; an empty state that says
   what to do next.

@@ -18,14 +18,16 @@ export interface ButtonLinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorEle
   size?: ButtonSize;
   /** A plain <a> for other sites (no client-side navigation, no prefetch). */
   external?: boolean;
+  /** Next's link prefetching (rows of links turn it off). */
+  prefetch?: boolean;
   children: ReactNode;
 }
 
-export function ButtonLink({ href, variant = "primary", size = "md", external, className, children, ...rest }: ButtonLinkProps) {
+export function ButtonLink({ href, variant = "primary", size = "md", external, prefetch, className, children, ...rest }: ButtonLinkProps) {
   const classes = [buttonStyles.button, buttonStyles[variant], buttonStyles[size], styles.link, className].filter(Boolean).join(" ");
   const content = <span className={styles.content}>{children}</span>;
   if (external) {
     return <a {...rest} href={href} data-sq="surface" data-variant={variant} className={classes}>{content}</a>;
   }
-  return <Link {...rest} href={href} data-sq="surface" data-variant={variant} className={classes}>{content}</Link>;
+  return <Link {...rest} href={href} prefetch={prefetch} data-sq="surface" data-variant={variant} className={classes}>{content}</Link>;
 }

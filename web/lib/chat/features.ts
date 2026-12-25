@@ -11,7 +11,10 @@
  *   nobody's activity until the service says where it is (lib/chat/presence.ts).
  */
 import { useSyncExternalStore } from "react";
-import type { Contracts } from "./api";
+import { getContracts, type Contracts } from "./api";
+
+/** The one question every reader shares, so a tab asks once. */
+export const contractsQuery = { queryKey: ["dm", "contracts"], queryFn: ({ signal }: { signal: AbortSignal }) => getContracts(signal), staleTime: 300_000 };
 
 let active = false;
 let scopedActivity = false;

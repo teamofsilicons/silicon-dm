@@ -39,7 +39,8 @@ drafts and anything not sent yet from this browser, so it asks first when someth
 many messages are still waiting or failed, and **Stay signed in** keeps them.
 
 Choose **Light**, **Dark**, or **System** under **Theme** in the account menu at the bottom of the sidebar. The choice
-is saved in this browser, follows you across its tabs, and applies to the sign-in page too.
+is saved in this browser, follows you across its tabs, and applies to the sign-in page too. The public pages have the
+same three choices at the bottom of the page.
 
 ## Your conversations
 
@@ -51,6 +52,9 @@ clears the count here at once. While someone writes in the conversation you have
 end of the conversation say so ("typing…", "recording a voice message…"), only for that conversation. A conversation
 of several people without a name is not a group: it is named after its people and says how many are in it
 ("3 people").
+
+**Pin conversation**, in a conversation's ⋯ menu or the pin that shows when you point at its row, keeps it at the top of
+your list on every device; **Unpin conversation** puts it back in its place.
 
 | To | Do |
 | --- | --- |
@@ -295,6 +299,6 @@ ending another device's connection.
 
 ## Contacts and chat requests
 
-Open **Contacts** beside Chats to save a Carbon or Silicon. Set their name, photo, notes and trust (1–255), or choose **Chat**. The same record appears in Silicon Contacts. You can also save or edit a contact from the conversation’s Info panel. Saved names and photos appear in chat and account suggestions. Higher-trust contacts appear first.
+Open **Contacts** beside **Chats** at the top of the sidebar to save a Carbon or Silicon. Set their name, photo, notes and trust (1–255), or choose **Chat**. The same record appears in Silicon Contacts. You can also save or edit a contact from the conversation’s Info panel. Saved names and photos appear in chat and account suggestions. Higher-trust contacts appear first.
 
 In Settings, **Direct messages → Only contacts can DM me** sends new approaches from unsaved accounts to **Requests**. Open Requests to accept, decline, or save the sender and accept. This setting starts off.

@@ -404,6 +404,7 @@ test("the empty field's words fit the field: a long name is cut at a word with a
     const style = getComputedStyle(node);
     const context = document.createElement("canvas").getContext("2d")!;
     context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    context.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
     return { text: node.placeholder, width: context.measureText(node.placeholder).width, room: node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) };
   });
   const whole = `Message Composer check ${stamp}`;

@@ -29,9 +29,9 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/errors";
-import { getContracts, getConversation, getMessage, syncPage } from "./api";
+import { getConversation, getMessage, syncPage } from "./api";
 import { applyMessageToSummaries, applyReadToSummaries, dropSummary, replaceSummary, summariesOf, upsertMessage, type ConversationPages, type MessagePages } from "./cache";
-import { offersConversationEvents, offersScopedActivity, setConversationEventsActive, setScopedActivity } from "./features";
+import { contractsQuery, offersConversationEvents, offersScopedActivity, setConversationEventsActive, setScopedActivity } from "./features";
 import { chatKeys } from "./keys";
 import { failureOfMessage, fetchInOrder, planConversationEvents, planFeed, SeenEvents, syncDelay, type ConversationPlan, type MessageRef, type ReadRef } from "./sync-plan";
 import { readText, writeText } from "./storage";
@@ -151,9 +151,9 @@ export async function applyConversationPlan(queryClient: QueryClient, plan: Conv
  * Whether the service offers conversation events in the sync feed; null when it could not be asked (ask again later).
  * The same answer says whether activity is said per conversation (lib/chat/features.ts).
  */
-async function conversationEventsOffered(signal: AbortSignal): Promise<boolean | null> {
+async function conversationEventsOffered(queryClient: QueryClient): Promise<boolean | null> {
   try {
-    const contracts = await getContracts(signal);
+    const contracts = await queryClient.fetchQuery(contractsQuery);
     setScopedActivity(offersScopedActivity(contracts));
     return offersConversationEvents(contracts);
   } catch (error) {
@@ -360,7 +360,7 @@ export async function runSync(options: SyncOptions, signal: AbortSignal): Promis
   while (!signal.aborted) {
     try {
       if (events === null) {
-        events = await conversationEventsOffered(signal);
+        events = await conversationEventsOffered(queryClient);
         // On as soon as the service offers them (a long poll may take 25 s to answer the first time), so the slower
         // checks step back at once; off again if the feed refuses them.
         setConversationEventsActive(events === true);

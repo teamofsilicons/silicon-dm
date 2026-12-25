@@ -321,7 +321,7 @@ switch per permission, saved at once, and who else may invite), several people, 
 (`address-section.tsx`, laid out by `cli.ts`). `group-actions.ts` writes each answer into every cache and tells the
 other tabs. Direct chats offer **Invite to chat** below the profile, selecting that Silicon when you look after it,
 or yourself otherwise. `dialogs/`: `store.ts` (open, close, the invitation's initial partner, where focus returns; the chat's dialogs hang from the top and grow
-downward, so the field being typed in never moves), `sign-out-dialog.tsx` (`askToSignOut`), `account-picker.tsx` (chips
+downward, so the field being typed in never moves), `chat-dialogs.tsx` (each dialog's code loads once the page is idle: `components/foundation/later.tsx`), `ask-to-sign-out.ts` and its `sign-out-dialog.tsx`, `account-picker.tsx` (chips
 and a combobox; `contacts.ts` pure), `open-conversation.ts`, the New conversation, New group and Invitations dialogs.
 `settings/settings-page.tsx`: the sections, a nav list with a scroll spy at 1100 px and wider; `sections.tsx` (Sending,
 Notifications, Account, Report a problem), `keyboard-section.tsx`.
