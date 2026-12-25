@@ -1,0 +1,33 @@
+{
+  "change": "native-direct-files",
+  "date": "2026-12-25",
+  "revision": "2332fc97568749fd71622d1a2e21a4febb3ce833",
+  "version": "0.20.0",
+  "build_run": "https://github.com/teamofsilicons/silicon-dm/actions/runs/51787551269",
+  "checks_run": "https://github.com/teamofsilicons/silicon-dm/actions/runs/51789180065 (2fa0ac2: the same sources with two test fixes)",
+  "database_snapshot": "dm-pre-native-20261225",
+  "migration": 65,
+  "installed_at": "2026-12-25T13:08:55Z",
+  "unavailable_seconds": 25,
+  "from": "the containers dm-accounts-api, dm-accounts-worker and dm-accounts-web, stopped and kept",
+  "to": "systemd services dm@api, dm@worker and dm@web",
+  "website_setting_added": "BRIEFCASE_STORAGE_ORIGINS",
+  "before_the_switch": [
+    "the staged website, on a loopback port with a session key of its own, against production Briefcase as si:saket-agents: a 20 MiB file straight to its storage in three parts, published, read back identical through the file host, with ranges; publishing too early refused; a cancelled reservation let go; a 2.6 MB photo's preview 34 KB"
+  ],
+  "after_the_switch": [
+    "/ready 204 and the website 200 through the public origins",
+    "settings identical to the containers' but for the CA and sign-in store paths",
+    "no restarts; warnings only recipient_not_registered, as before",
+    "public, sign-in and workspace pages load in Chromium without an error",
+    "GET /api/uploads/config enabled, uncapped",
+    "keep-alive 185 s"
+  ],
+  "found": [
+    "speech renders are refused (speech_rejected) for every voice: ElevenLabs answers Deepgram 401 payment_required, 'failed or incomplete payment'; Deepgram's own voices work with the same key. Not caused by this release; the last render before it was 2026-12-21."
+  ],
+  "not_checked": [
+    "compressed speech in production, for that reason",
+    "a signed-in Carbon's own upload in a browser"
+  ]
+}
