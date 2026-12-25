@@ -1,2 +1,0 @@
-#!/bin/sh
-exec /opt/silicon-dm/current/bin/node /opt/silicon-dm/current/web/server.js

@@ -1,4 +1,4 @@
-# One DM process: dm@api, dm@worker, dm@web. deploy/native/release.py installs it.
+# One DM process: dm@api or dm@worker. deploy/native/release.py installs it.
 [Unit]
 Description=Silicon DM (%i)
 Wants=network-online.target
@@ -11,7 +11,7 @@ EnvironmentFile=/etc/silicon-dm/%i.env
 User=silicon-dm
 Restart=always
 RestartSec=2
-# The website cancels the uploads under way, the service answers what it has begun.
+# The service answers what it has begun.
 TimeoutStopSec=30
 MemoryMax=768M
 TasksMax=256

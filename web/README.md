@@ -90,12 +90,11 @@ Testing section has the rules for running beside others on one stack.
 
 ## Deployment
 
-Production runs the Next standalone server (`node server.js`) as the systemd service `dm@web` on port 4316 behind the
-load balancer; `deploy/native/` builds it with the DM service and installs both. `Dockerfile.gateway` builds it as an
-image for the Fargate alternative, `deploy/aws/web.yaml`. When the server starts, `instrumentation.ts` runs `prepareServer` (`lib/server/briefcase.ts`):
+Production runs on Vercel, as the project `silicon-dm-web` (`vercel.json`): `../docs/operations/deployment.md` has how
+to upgrade it, its settings and the checks after a deployment. `Dockerfile.gateway` builds the Next standalone server
+(`node server.js`) as an image for the Fargate alternative, `deploy/aws/web.yaml`. When that server starts, `instrumentation.ts` runs `prepareServer` (`lib/server/briefcase.ts`):
 from its first request a request's body may take a day (Node's own limit is 5 minutes) and idle connections are kept
-185 s; told to stop, it takes no new upload and cancels those under way. `../docs/operations/deployment.md` has the
-host, the settings, stopping, rolling back and the checks after a deployment.
+185 s; told to stop, it takes no new upload and cancels those under way.
 
 Register the production `PUBLIC_URL/auth/callback` before switching traffic. Keep one website build and secret per
 deployment. Sign-in redirects, refreshed sessions, writes, uploads and sign-out must be checked on the deployed origin;
