@@ -46,6 +46,8 @@ const env = {
   ACCOUNTS_URL: pick("ACCOUNTS_URL", "http://localhost:9840")!,
   ACCOUNTS_API_URL: pick("ACCOUNTS_API_URL", "http://127.0.0.1:9839")!,
   APP_API_URL: `http://127.0.0.1:${API_PORT}`,
+  // Pages calling DM's service themselves, as in production: needs a dm-api whose DM_WEB_URL is this site.
+  ...(process.env.E2E_DIRECT === "1" ? { API_BROWSER_ORIGIN: `http://127.0.0.1:${API_PORT}` } : {}),
   SESSION_SECRET: sessionSecret,
   REFRESH_STATE_PATH: process.env.REFRESH_STATE_PATH || `.dev/refresh-state-e2e-${PORT}.sqlite`,
   PUBLIC_URL: `http://127.0.0.1:${PORT}`,

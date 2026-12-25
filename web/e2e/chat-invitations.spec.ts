@@ -37,7 +37,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 900, height: 900 
       if (viewport.width < 1100) await info.click();
       await inviteButton.click();
       await dialog.getByLabel("Invite", { exact: true }).fill(uniqueEmail("info-invite"));
-      const sent = page.waitForResponse(response => response.url().endsWith("/api/api/v1/chat-invitations") && response.request().method() === "POST");
+      const sent = page.waitForResponse(response => response.url().endsWith("/api/v1/chat-invitations") && response.request().method() === "POST");
       await dialog.getByRole("button", { name: "Send invitation" }).click();
       const response = await sent;
       expect(response.status()).toBe(201);
@@ -86,7 +86,7 @@ test("invite by ID, show both identities, and open the same chat after acceptanc
     await expect(dialog.getByLabel("Invite", { exact: true })).toBeFocused();
     await dialog.getByLabel("Invite", { exact: true }).fill(runAccounts().friend.id);
     await captureViews(page, "chat-invite-form");
-    const sent = page.waitForResponse(response => response.url().endsWith("/api/api/v1/chat-invitations") && response.request().method() === "POST");
+    const sent = page.waitForResponse(response => response.url().endsWith("/api/v1/chat-invitations") && response.request().method() === "POST");
     await dialog.getByRole("button", { name: "Send invitation" }).click();
     const response = await sent;
     expect(response.status()).toBe(201);

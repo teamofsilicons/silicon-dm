@@ -3,7 +3,7 @@
 /**
  * Where the audio comes from, and the caches that make a replay instant (spec §6.6).
  *
- * - Spoken messages and Listen: GET …/messages/{code}/speech through the website's /api proxy (Ogg Opus where the
+ * - Spoken messages and Listen: GET …/messages/{code}/speech of DM's service (Ogg Opus where the
  *   browser plays it, else 24 kHz WAV). The first
  *   listen to a text message can take a few seconds (the service renders it); after that the service and this tab
  *   both have it.
@@ -22,9 +22,10 @@
  * message's audio never changes (its voice is pinned), so its copy is used as it is; Listen on a text message speaks
  * in the sender's current voice, so a persisted copy is checked with its ETag first (304: it is still right).
  */
-import { DM_CONTRACT, messageSpeechUrl, renderSpeech } from "@/lib/chat/api";
+import { DM_CONTRACT, messageSpeechPath, renderSpeech } from "@/lib/chat/api";
 import type { Message, Speech, VoiceOption } from "@/lib/chat/types";
-import { ensureFreshSession, markSignedOut } from "@/lib/client/session";
+import { serviceFetch } from "@/lib/client/api";
+import { markSignedOut } from "@/lib/client/session";
 import { ApiError, errorFromResponse, networkError } from "@/lib/errors";
 import { isBriefcaseFile, readable, speechUrl } from "@/lib/upload/display";
 import { readJson, writeJson } from "@/lib/chat/storage";
@@ -223,14 +224,11 @@ async function durationOf(blob: Blob, header: string | null): Promise<number | n
 const playsOpus = () => typeof document !== "undefined" && document.createElement("audio").canPlayType('audio/ogg; codecs="opus"') !== "";
 
 /** GET a message's speech, with If-None-Match when a copy is at hand (blob null: 304, the copy is right). */
-async function fetchSpeech(url: string, etag: string | null): Promise<Fetched> {
-  await ensureFreshSession();
-  const path = url.replace(/^\/api/, "");
+async function fetchSpeech(path: string, etag: string | null): Promise<Fetched> {
   let response: Response;
   try {
-    response = await fetch(url, {
-      credentials: "same-origin",
-      cache: "no-store",
+    response = await serviceFetch(path, {
+      method: "GET",
       headers: { "x-dm-contract-version": DM_CONTRACT, Accept: "audio/ogg, audio/wav", ...(etag ? { "If-None-Match": etag } : {}) },
     });
   } catch (error) {
@@ -328,7 +326,7 @@ async function fetchSpeechAudio(source: SpeechSource, key: string): Promise<Cach
   if (stored && pinned) return remember(key, stored.blob, { durationMs: stored.durationMs, etag: stored.etag, speaker });
   let fetched: Fetched;
   try {
-    fetched = await whileBusy(() => fetchSpeech(messageSpeechUrl(source.address, source.code, source.view, playsOpus()), stored?.etag ?? null));
+    fetched = await whileBusy(() => fetchSpeech(messageSpeechPath(source.address, source.code, source.view, playsOpus()), stored?.etag ?? null));
   } catch (error) {
     // Offline with a copy at hand: the copy, even if a newer voice exists.
     if (stored && ApiError.from(error).isNetwork) return remember(key, stored.blob, { durationMs: stored.durationMs, etag: stored.etag, speaker });

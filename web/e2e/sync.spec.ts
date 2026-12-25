@@ -28,7 +28,7 @@ const row = (page: Page, name: string) => page.locator("a[data-row]:visible", { 
 
 /** Holds this page to a service without conversation events: its contracts say nothing of them. */
 async function withoutConversationEvents(page: Page): Promise<void> {
-  await page.route(url => url.pathname === "/api/api/v1/contracts", async route => {
+  await page.route(url => url.pathname.endsWith("/api/v1/contracts"), async route => {
     const response = await route.fetch();
     const body = (await response.json().catch(() => null)) as { data?: { features?: Record<string, unknown> } } | null;
     if (body?.data?.features) delete body.data.features.conversation_events;
@@ -54,7 +54,7 @@ test("without conversation events, a group joined on another device shows in the
   await signIn(friend, runAccounts().friend.email);
   // Only a message in the sync feed may bring the group in here: invitations are held still, so no refresh comes from
   // them, and the service's conversation events are not asked for.
-  await page.route(url => url.pathname === "/api/api/v1/invitations", route => route.fulfill({ json: { type: "invitations", data: { items: [] } } }));
+  await page.route(url => url.pathname.endsWith("/api/v1/invitations"), route => route.fulfill({ json: { type: "invitations", data: { items: [] } } }));
   await withoutConversationEvents(page);
   await page.goto("/c");
   await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
@@ -166,7 +166,7 @@ test("with conversation events, an invitation, a join, a rename and a removal on
   await signIn(page, runAccounts().carbon.email);
   test.skip(!(await serviceHasConversationEvents(ada)), "the DM service on the stack does not announce conversation events");
   await signIn(friend, runAccounts().friend.email);
-  const reading = page.waitForRequest(request => request.url().includes("/api/api/v1/sync?") && request.url().includes("include=conversations"));
+  const reading = page.waitForRequest(request => request.url().includes("/api/v1/sync?") && request.url().includes("include=conversations"));
   await page.goto("/c");
   await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
   await reading;

@@ -562,3 +562,74 @@ async fn retired_uuid_tokens_cannot_recreate_the_old_account() -> Result<(), Box
     assert_eq!(count, 0);
     app.close().await
 }
+
+/// DM's website calls the API from the browser with the access token in a cookie, so its reads
+/// need no preflight. The same cookie sent from any other page is no sign-in at all.
+#[tokio::test]
+async fn the_websites_own_pages_sign_in_with_their_cookie() -> Result<(), BoxError> {
+    use axum::{body::Body, http::Request};
+    let app = TestApp::start().await?;
+    let ada = TestAccount::carbon("a8K", "c:ada");
+    app.accounts.add_account(&ada).await;
+    let website = app.state.settings.web_url.origin().ascii_serialization();
+    let cookie = format!("theme=dark; dm_access={}", app.accounts.token(&ada));
+    let request = |method: Method, path: &str, origin: &str| {
+        Request::builder()
+            .method(method)
+            .uri(path)
+            .header("origin", origin)
+            .header("cookie", &cookie)
+            .header("accept-encoding", "gzip")
+    };
+
+    let me = request(Method::GET, "/api/v1/me", &website).body(Body::empty())?;
+    let (status, headers, body) = app.raw(me).await?;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["access-control-allow-origin"], website.as_str());
+    assert_eq!(headers["access-control-allow-credentials"], "true");
+    // Longer than a kilobyte: compressed for whoever can read that.
+    assert_eq!(headers["content-encoding"], "gzip");
+    assert_eq!(body[..2], [0x1f, 0x8b]);
+
+    // A change from the website is one like any other; from another page it is signed out, and
+    // that page may not read an answer to a cookie either.
+    let draft = |origin: &str| {
+        request(Method::POST, "/api/v1/groups", origin)
+            .header("content-type", "application/json")
+            .header("idempotency-key", "website-cookie-1")
+            .body(Body::from(
+                json!({"type": "create_group", "data": {"name": "Ours"}}).to_string(),
+            ))
+    };
+    let (status, _, body) = app.raw(draft(&website)?).await?;
+    assert!(
+        status.is_success(),
+        "{status}: {}",
+        String::from_utf8_lossy(&body)
+    );
+    for forged in [
+        draft("https://elsewhere.example")?,
+        request(Method::GET, "/api/v1/me", "https://elsewhere.example").body(Body::empty())?,
+    ] {
+        let (status, headers, _) = app.raw(forged).await?;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(!headers.contains_key("access-control-allow-credentials"));
+    }
+
+    // What a browser asks before a change, once in two hours.
+    let preflight = Request::builder()
+        .method(Method::OPTIONS)
+        .uri("/api/v1/groups")
+        .header("origin", &website)
+        .header("access-control-request-method", "POST")
+        .header(
+            "access-control-request-headers",
+            "content-type,idempotency-key,x-dm-contract-version",
+        )
+        .body(Body::empty())?;
+    let (status, headers, _) = app.raw(preflight).await?;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["access-control-max-age"], "7200");
+    assert_eq!(headers["access-control-allow-credentials"], "true");
+    app.close().await
+}

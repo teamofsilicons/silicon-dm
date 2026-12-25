@@ -13,6 +13,7 @@
  */
 import { appConfig } from "@/lib/app.config";
 import "server-only";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { ApiError, errorFromResponse, networkError, type ApiErrorInit } from "../errors";
@@ -33,12 +34,13 @@ async function currentPath(): Promise<string> {
   return safeReturnPath((await headers()).get("x-kit-path"));
 }
 
-async function storedSession(): Promise<StoredSession | null> {
+/** Once per page: every call it makes to the service asks, and each ask reads the session's durable state. */
+const storedSession = cache(async (): Promise<StoredSession | null> => {
   const store = await cookies();
   const state = await freshSession(sessionFromCookie(store.get(sessionCookieName())?.value), "api", clientHeaders({ headers: await headers() }));
   if (state.kind === "unavailable") throw new ApiError({ status: state.status, code: state.code, message: state.message });
   return state.kind === "fresh" ? state.session : null;
-}
+});
 
 const toPublic = (session: StoredSession): PublicSession => ({ account: session.acct, expiresAt: session.ae, scope: session.scope });
 

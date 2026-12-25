@@ -57,9 +57,10 @@ under 768. The frame never scrolls (`overflow: clip`); the list, the thread and 
 
 ## Data (lib/chat)
 
-Server state is TanStack Query, keyed by `lib/chat/keys.ts` (every key starts with `"dm"` and carries the view). The
-browser never holds a token: `lib/chat/api.ts` calls the service through the same-origin proxy (`/api` + the service
-path, so `/api/v1/me` is fetched at `/api/api/v1/me`).
+Server state is TanStack Query, keyed by `lib/chat/keys.ts` (every key starts with `"dm"` and carries the view).
+No script holds a token: `lib/chat/api.ts` calls the service itself where `API_BROWSER_ORIGIN` is set (an httpOnly cookie
+signs the call in), otherwise through the same-origin proxy (`/api` + the service path, so `/api/v1/me` is fetched at
+`/api/api/v1/me`), which also takes a call whose cookie has ended.
 
 ```
 service ──GET /api/v1/sync?wait=25──▶ sync.ts ──getMessage──▶ cache.ts (upsertMessage, applyMessageToSummaries)

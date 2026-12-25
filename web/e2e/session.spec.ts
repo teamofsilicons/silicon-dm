@@ -79,7 +79,7 @@ test("the session keeper's refresh does nothing while the token has time left", 
   expect(response.status()).toBe(200);
   const after = await response.json();
   expect(after.expires_at).toBe(before.expires_at);
-  expect(response.headers()["set-cookie"]).toBeUndefined();
+  expect(response.headers()["set-cookie"] ?? "").not.toContain("dm_session");
 });
 
 test("signing out revokes the sign-in, closes every door, and other tabs follow", async () => {

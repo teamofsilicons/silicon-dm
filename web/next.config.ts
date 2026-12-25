@@ -1,9 +1,9 @@
 /**
  * Next.js config of DM's website, built from the Silicon web kit.
  *
- * Topology: the website's own server stands between the browser and the DM service. DM API calls use this
- * origin; the optional Ting receiver uses its explicitly permitted cookie origin; the Next server holds the account's Silicon Accounts tokens in a sealed httpOnly cookie and calls the DM
- * service itself:
+ * Topology: pages call the DM service themselves where API_BROWSER_ORIGIN is set (lib/client/api.ts), and through this
+ * site's proxy otherwise or when their sign-in needs renewing; the optional Ting receiver uses its explicitly permitted
+ * cookie origin. The Next server holds the account's Silicon Accounts tokens in a sealed httpOnly cookie:
  *   /api/*          → ${APP_API_URL}/* with Authorization: Bearer (app/api/[...path]/route.ts)
  *   /auth/sign-in   → the hosted sign-in on ${ACCOUNTS_URL}/authorize (PKCE S256, state in a sealed cookie)
  *   /auth/callback  → exchanges the code with the app secret, seals the tokens into the session cookie
@@ -79,7 +79,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/api/interface/uploads/:path*", headers: [
         {key:"Access-Control-Allow-Origin",value:"*"},
-        {key:"Access-Control-Allow-Methods",value:"GET, HEAD, POST, DELETE, OPTIONS"},
+        {key:"Access-Control-Allow-Methods",value:"GET, HEAD, POST, PUT, DELETE, OPTIONS"},
         {key:"Access-Control-Allow-Headers",value:"Authorization, Content-Type, Range, If-Range, If-None-Match, X-DM-Contract-Version, Idempotency-Key"},
         {key:"Access-Control-Expose-Headers",value:"ETag, Content-Range, Accept-Ranges, Retry-After"}] },
       // The font files never change in place (a new cut gets a new name).

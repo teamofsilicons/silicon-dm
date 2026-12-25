@@ -17,6 +17,8 @@
 import { useMemo, useState } from "react";
 import { ChevronRight, ExternalLink, File, Link2, MessageSquarePlus, Music, Pin, Settings2 } from "lucide-react";
 import { Button } from "@/components/silicon-ui/button/button";
+import { serviceUrl } from "@/lib/client/api";
+import { messageSpeechPath } from "@/lib/chat/api";
 import { accountName, custodianWords, directParticipants, otherParticipants, sameAccount } from "@/lib/chat/address";
 import type { AccountRef, ConversationSummary, Presence } from "@/lib/chat/types";
 import { openDialog } from "../dialogs/store";
@@ -64,7 +66,7 @@ function mediaEntries(messages: Message[], wanted: MediaKind, address: string): 
       if (wanted === "all" || wanted === "files") result.push({ url: message.gif.url, name: message.gif.title || "GIF", kind: "files" });
     }
     if (message.speech && (wanted === "all" || wanted === "audio")) {
-      const url = `/api/v1/conversations/${encodeURIComponent(address)}/messages/${encodeURIComponent(message["message-id"])}/speech`;
+      const url = serviceUrl(messageSpeechPath(address, message["message-id"]));
       if (!seen.has(url)) {
         seen.add(url);
         result.push({ url, name: "Spoken message", kind: "audio" });

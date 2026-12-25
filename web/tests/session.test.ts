@@ -96,3 +96,30 @@ test("the account from a token response keeps what the shell shows", () => {
   assert.equal(accountFrom(null), null);
   assert.equal(accountFrom({ uuid: "K1E", kind: "carbon", id: "c:x", display_name: "  " })?.display_name, "c:x", "a blank name shows the id");
 });
+
+test("the browser's own sign-in to the service goes only there, and only where the site says it is", () => {
+  const cookieFor = (env: Record<string, string>, ae = Date.now() + 30 * 60_000) => {
+    applyTestEnv(env);
+    try {
+      const response = NextResponse.next();
+      writeSession(response, session({ ae }));
+      const cleared = NextResponse.next();
+      clearSession(cleared);
+      const access = (from: NextResponse) => from.headers.getSetCookie().find(cookie => cookie.includes("dm_access")) ?? null;
+      return { written: access(response), cleared: access(cleared) };
+    } finally {
+      applyTestEnv();
+    }
+  };
+  const site = { PUBLIC_URL: "https://dm.example" };
+  assert.deepEqual(cookieFor(site), { written: null, cleared: null });
+
+  const { written, cleared } = cookieFor({ ...site, API_BROWSER_ORIGIN: "https://api.dm.example" });
+  assert.match(written ?? "", /^__Secure-dm_access=eyJ\.a\.b;/);
+  for (const part of [/Path=\/api\/v1(;|$)/, /Domain=dm\.example(;|$)/, /HttpOnly/i, /Secure/, /SameSite=strict/i, /Max-Age=1(799|800)(;|$)/]) assert.match(written ?? "", part);
+  assert.match(cleared ?? "", /^__Secure-dm_access=;.*Domain=dm\.example/, "cleared where it was set");
+  assert.match(cleared ?? "", /Max-Age=0/);
+  assert.equal(cookieFor({ ...site, API_BROWSER_ORIGIN: "https://api.dm.example" }, Date.now() - 1).written, null, "a token that ended is not handed out");
+  // One machine: the host is the same, so the cookie is its alone.
+  assert.match(cookieFor({ API_BROWSER_ORIGIN: "http://127.0.0.1:4121" }).written ?? "", /^dm_access=(?!.*Domain)/);
+});

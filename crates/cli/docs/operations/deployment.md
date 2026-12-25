@@ -121,6 +121,7 @@ older than 30 days, which no client can still ask for.
 | `APP_SECRET`, `SESSION_SECRET` | From the secret (changing `SESSION_SECRET` signs every browser out) |
 | `ACCOUNTS_URL` | `https://accounts.teamofsilicons.com` |
 | `APP_API_URL` | `http://127.0.0.1:8081`, the DM service on the same host |
+| `API_BROWSER_ORIGIN` | `https://api.dm.teamofsilicons.com`: pages call the DM service themselves. Take it out to send every call through the website again |
 | `PUBLIC_URL` | `https://dm.teamofsilicons.com` |
 | `HOSTNAME`, `PORT` | `0.0.0.0`, `4316` |
 | `BRIEFCASE_API_URL` | `https://api.briefcase.teamofsilicons.com`: uploads are on |
@@ -210,7 +211,7 @@ database before upgrading; replacing an image never deletes data.
 
 | Path | Required handling |
 | --- | --- |
-| `/api/v1/*` | HTTPS requests; preserve `Authorization`, `Idempotency-Key`, `If-Match`, `Range` and `x-dm-contract-version` |
+| `/api/v1/*` | HTTPS requests; preserve `Authorization`, `Cookie`, `Origin`, `Idempotency-Key`, `If-Match`, `Range` and `x-dm-contract-version` |
 | `/api/v1/sync` | Long-poll: allow responses up to 45 s without buffering |
 | `/api/v1/conversations/*/speech`, `/api/v1/speech` | Rendering takes 2 to 6 seconds and at most about 3 minutes: allow responses up to 200 s |
 | `/api/v1/speech/transcriptions` | Audio uploads up to `DM_TRANSCRIBE_MAX_BYTES`: allow the body and up to 10 minutes |
@@ -224,10 +225,10 @@ default).
 ## The website
 
 The website is a Next.js server (`node server.js`). Production runs it as `dm@web` on port 4316; the Fargate alternative is
-[`deploy/aws/web.yaml`](../../deploy/aws/web.yaml) ([its notes](../../deploy/aws/README.web.md)). Browsers talk only to
-it, except for files, which with `BRIEFCASE_STORAGE_ORIGINS` they load from Silicon Briefcase and, from 4 MiB up, send to
-it. It signs Carbons in, forwards their calls to the DM service through its same-origin proxy (`/api/…`), and saves
-their files and voice notes in Silicon Briefcase. Its settings are in
+[`deploy/aws/web.yaml`](../../deploy/aws/web.yaml) ([its notes](../../deploy/aws/README.web.md)). It signs Carbons in, renders the pages, and saves
+Carbons' files and voice notes in Silicon Briefcase. With `API_BROWSER_ORIGIN`, browsers call the DM service themselves;
+without it, through the website's same-origin proxy (`/api/…`). With `BRIEFCASE_STORAGE_ORIGINS` they load files from
+Silicon Briefcase and, from 4 MiB up, send them to it. Its settings are in
 [configuration](../reference/configuration.md#the-website).
 
 | Path | Required handling |

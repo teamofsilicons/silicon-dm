@@ -1134,9 +1134,11 @@ function linkFailed(why: UploadFailure | null, place: string): UploadFailure {
  * browser that crashed) is cancelled too, as a transfer is when its browser goes away: nothing would use the file. The
  * wait is long because the bytes are all at Briefcase by then: a laptop closed for a few minutes, or a phone changing
  * networks, still gets its file. An outcome is kept for `keepMs`, longer than that. All of it lives in this server's
- * memory, so one website process takes a Carbon's uploads (production runs one; with several, keep a Carbon on one).
+ * memory, so one website process takes a Carbon's uploads (with several, keep a Carbon on one). On Vercel, where the next
+ * ask may reach another process, POST waits for the outcome instead: the bodies it takes are under 4.5 MB, which
+ * Briefcase stores at once, and nothing cuts a silent request before the function's own 300 s.
  */
-export const SAVING_TIMING = { holdMs: 20_000, waitMs: 25_000, abandonMs: 10 * 60_000, keepMs: 15 * 60_000 };
+export const SAVING_TIMING = { holdMs: process.env.VERCEL ? 280_000 : 20_000, waitMs: 25_000, abandonMs: 10 * 60_000, keepMs: 15 * 60_000 };
 
 /** What the browser gets for a saved file: the link a message carries, and what the website saved it as. */
 export interface SavedUpload {

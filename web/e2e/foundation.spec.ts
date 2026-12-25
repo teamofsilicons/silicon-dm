@@ -155,7 +155,7 @@ test("a removal asked in place waits for an answer, and a click elsewhere keeps 
   const writes: string[] = [];
   try {
     // A removal is answered here, never by the service: the group stays as it is whatever the keys do.
-    await page.route(/\/api\/api\/v1\/groups\/[^/]+\/members/, route => {
+    await page.route(/\/api\/v1\/groups\/[^/]+\/members/, route => {
       if (route.request().method() === "GET") return route.continue();
       writes.push(`${route.request().method()} ${route.request().postData()}`);
       return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ type: "error", data: { error: { code: "busy", message: "Held by the test." } } }) });
@@ -217,13 +217,13 @@ test("someone's activity shows only when the DM service says it is about this co
   // A service without activity per conversation (the contracts held without it): Cy may be typing to anyone, so
   // nothing says she types here.
   const plain = await signedIn(browser, "ada");
-  await plain.page.route(/\/api\/api\/v1\/contracts$/, async route => {
+  await plain.page.route(/\/api\/v1\/contracts$/, async route => {
     const response = await route.fetch();
     const body = (await response.json()) as { data: { features?: Record<string, unknown> } };
     if (body.data.features) delete body.data.features.presence_activity;
     await route.fulfill({ response, json: body });
   });
-  await plain.page.route(/\/api\/api\/v1\/presence\/c(%3A|:)dmc-cy/, typing);
+  await plain.page.route(/\/api\/v1\/presence\/c(%3A|:)dmc-cy/, typing);
   await plain.page.goto(`/c/${direct.id}`);
   await expect(plain.page.getByRole("heading", { level: 1 })).toBeVisible();
   await plain.page.waitForTimeout(3000);
@@ -232,13 +232,13 @@ test("someone's activity shows only when the DM service says it is about this co
   // A service that says it: the website asks about this conversation, and shows it.
   const scoped = await signedIn(browser, "ada");
   const asked: string[] = [];
-  await scoped.page.route(/\/api\/api\/v1\/contracts$/, async route => {
+  await scoped.page.route(/\/api\/v1\/contracts$/, async route => {
     const response = await route.fetch();
     const body = (await response.json()) as { data: { features?: Record<string, unknown> } };
     body.data.features = { ...(body.data.features ?? {}), presence_activity: { scope: "conversation", renew_field: "conversation_id", query: "conversation" } };
     await route.fulfill({ response, json: body });
   });
-  await scoped.page.route(/\/api\/api\/v1\/presence\/c(%3A|:)dmc-cy/, route => {
+  await scoped.page.route(/\/api\/v1\/presence\/c(%3A|:)dmc-cy/, route => {
     asked.push(new URL(route.request().url()).searchParams.get("conversation") ?? "");
     return typing(route);
   });

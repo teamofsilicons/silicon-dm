@@ -97,10 +97,34 @@ export const sealSession = (session: StoredSession) => seal(session, SESSION_PUR
 export function writeSession(response: NextResponse, session: StoredSession, sealed: string = sealSession(session)): void {
   const seconds = Math.max(60, Math.min(MAX_COOKIE_SECONDS, Math.floor((session.re - Date.now()) / 1000)));
   response.cookies.set(sessionCookieName(), sealed, cookieOptions(seconds));
+  writeAccess(response, session);
 }
 
 export function clearSession(response: NextResponse): void {
   response.cookies.set(sessionCookieName(), "", cookieOptions(0));
+  setAccess(response, "", 0);
+}
+
+/**
+ * The access token as the browser's own sign-in to DM's service (API_BROWSER_ORIGIN), in a cookie rather than a header:
+ * an Authorization header makes a browser ask first, one more round trip, at every new address. No page can read it, it
+ * goes to the service's routes alone (Path), only from pages of this site's domain (SameSite), and it ends with the token;
+ * the service takes it only for this site's pages (src/api/extract.rs website_credential).
+ */
+export function writeAccess(response: NextResponse, session: StoredSession): void {
+  const seconds = Math.floor((session.ae - Date.now()) / 1000);
+  if (seconds > 0) setAccess(response, session.at, seconds);
+}
+
+function setAccess(response: NextResponse, value: string, maxAge: number): void {
+  const env = serverEnv();
+  if (!env.apiBrowserOrigin) return;
+  const site = new URL(env.publicUrl).hostname;
+  const secure = secureCookies(env);
+  response.cookies.set(secure ? "__Secure-dm_access" : "dm_access", value, {
+    httpOnly: true, secure, sameSite: "strict", path: "/api/v1", maxAge,
+    ...(new URL(env.apiBrowserOrigin).hostname === site ? {} : { domain: site }),
+  });
 }
 
 /** One sign-in started in this browser and not finished yet. */

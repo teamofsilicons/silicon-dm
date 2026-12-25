@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { serviceUrl } from "../client/api";
 import { dm } from "./api";
 import type { AccountRef, ConversationSummary, GroupDetails, Message } from "./types";
 import { parseAccountId } from "../ids";
@@ -65,7 +66,7 @@ export function refOf(p: Profile): AccountRef {
     id: p.id,
     type: p.kind,
     display_name: p.display_name || undefined,
-    pfp_url: p.pfp_url?.startsWith("/api/v1/contact-photos/") ? `/api${p.pfp_url}` : p.pfp_url || undefined,
+    pfp_url: p.pfp_url?.startsWith("/api/v1/contact-photos/") ? serviceUrl(p.pfp_url) : p.pfp_url || undefined,
     deleted: p.status === "deleted",
   };
 }
@@ -75,7 +76,7 @@ function savedRef(c: Contact): AccountRef {
     display_name: c.name,
     trust: c.trust,
     pfp_url: c.photo_id
-      ? `/api/api/v1/contact-photos/${encodeURIComponent(c.photo_id)}`
+      ? serviceUrl(`/api/v1/contact-photos/${encodeURIComponent(c.photo_id)}`)
       : c.account.pfp_url || undefined,
   };
 }

@@ -316,7 +316,7 @@ test("a failed transcription keeps what was said (Try again sends it again); a f
   await page.route(url => url.pathname.endsWith("/api/v1/speech/transcriptions"), async route => {
     asked += 1;
     if (!refuse) return route.continue();
-    return route.fulfill({ status: 503, headers: { "content-type": "application/json", "retry-after": "5" }, body: JSON.stringify({ type: "error", data: { error: { code: "speech_unavailable", message: "The speech provider did not answer in time.", hint: "Try again in a moment." } } }) });
+    return route.fulfill({ status: 503, headers: { "content-type": "application/json", "retry-after": "5", "access-control-expose-headers": "retry-after" }, body: JSON.stringify({ type: "error", data: { error: { code: "speech_unavailable", message: "The speech provider did not answer in time.", hint: "Try again in a moment." } } }) });
   });
   await field.click();
   await field.press(`${MOD}+Shift+D`);
@@ -375,7 +375,7 @@ test("with uploads off the microphone dictates and says why; with speech off lis
     if (route.request().url().endsWith("/api/v1/voices") && body.data) body.data.enabled = false;
     await route.fulfill({ response, json: body });
   };
-  await page.route(url => url.pathname === "/api/api/v1/me" || url.pathname === "/api/api/v1/voices", speechOff);
+  await page.route(url => url.pathname.endsWith("/api/v1/me") || url.pathname.endsWith("/api/v1/voices"), speechOff);
   await page.reload();
   await expect(page.getByRole("button", { name: /^Listen mode \(Speech is not set up on this DM service/ })).toBeVisible();
   await page.goto("/settings#voice");

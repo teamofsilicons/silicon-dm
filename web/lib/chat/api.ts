@@ -1,14 +1,14 @@
 /**
  * Typed calls to the DM service from the browser, one function per route the website uses (openapi.yaml, plus the
- * 0.17 additions in the build spec §4). They go through the same-origin API proxy (`request` in lib/client/api.ts:
- * `/api` + the service's own path, so `/api/v1/me` is fetched at `/api/api/v1/me`), unwrap the `{type, data}`
+ * 0.17 additions in the build spec §4). They go to the service itself, or through this site's API proxy (`serviceFetch`
+ * in lib/client/api.ts: `/api` + the service's own path, so `/api/v1/me` is fetched at `/api/api/v1/me`), unwrap the `{type, data}`
  * envelope, and throw ApiError with the service's code, message and hint.
  *
  * `view` is a custodian's read-only view of one of their Silicons (`?for=si:x`); the service refuses writes in it.
  */
 import { ApiError, errorFromResponse, networkError } from "@/lib/errors";
-import { request, seg, type QueryValue, type RequestOptions } from "@/lib/client/api";
-import { ensureFreshSession, markSignedOut } from "@/lib/client/session";
+import { request, seg, serviceFetch, type QueryValue, type RequestOptions } from "@/lib/client/api";
+import { markSignedOut } from "@/lib/client/session";
 import type {
   AccountVoice,
   ChatInvitation,
@@ -365,18 +365,17 @@ export const setVoice = (account: string, voice: string) =>
   dm<AccountVoice>(`/api/v1/voices/${seg(account)}`, { method: "PUT", body: { type: "voice.set", data: { voice } }, idempotencyKey: true });
 export const resetVoice = (account: string) => dm<AccountVoice>(`/api/v1/voices/${seg(account)}`, { method: "DELETE" });
 
-/** Where the browser fetches a message's speech through the proxy: WAV, or Ogg Opus when `opus`. Range requests work. */
-export const messageSpeechUrl = (address: string, code: string, view?: string | null, opus = false) => {
+/** The service's path of a message's speech: WAV, or Ogg Opus when `opus`. */
+export const messageSpeechPath = (address: string, code: string, view?: string | null, opus = false) => {
   const query = [view && `for=${encodeURIComponent(view)}`, opus && "format=opus"].filter(Boolean).join("&");
-  return `/api${messagePath(address, code)}/speech${query && `?${query}`}`;
+  return `${messagePath(address, code)}/speech${query && `?${query}`}`;
 };
 
 /** A binary answer (audio) with the same error handling as JSON calls. */
 async function binary(path: string, init: RequestInit & { method: string }): Promise<{ blob: Blob; headers: Headers }> {
-  await ensureFreshSession();
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, { credentials: "same-origin", cache: "no-store", ...init, headers: { ...HEADERS, ...(init.headers as Record<string, string> | undefined) } });
+    response = await serviceFetch(path, { ...init, headers: { ...HEADERS, ...(init.headers as Record<string, string> | undefined) } });
   } catch (error) {
     throw networkError(error, init.method, path, "this site");
   }

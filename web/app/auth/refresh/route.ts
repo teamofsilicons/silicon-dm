@@ -10,7 +10,7 @@ import type { NextRequest } from "next/server";
 import { EnvError, serverEnv } from "@/lib/server/env";
 import { freshSession } from "@/lib/server/fresh";
 import { json, misconfigured, redirectTo } from "@/lib/server/responses";
-import { clearSession, clientHeaders, errorBody, readSession, safeReturnPath, sameOriginProblem, writeSession } from "@/lib/server/session";
+import { clearSession, clientHeaders, errorBody, readSession, safeReturnPath, sameOriginProblem, writeAccess, writeSession } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   if (state.kind === "signed_out") return json(401, errorBody("signed_out", state.message, "Sign in again."), state.clear ? clearSession : undefined);
   if (state.kind === "unavailable") return json(state.status, errorBody(state.code, state.message, "Wait a moment and try again."));
   return json(200, { signed_in: true, account: state.session.acct, expires_at: new Date(state.session.ae).toISOString() }, response => {
-    if (state.rotated) writeSession(response, state.session);
+    (state.rotated ? writeSession : writeAccess)(response, state.session);
   });
 }
 
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
   const state = await freshSession(readSession(request), "page", clientHeaders(request));
   if (state.kind === "fresh") {
     const response = redirectTo(new URL(back, env.publicUrl));
-    if (state.rotated) writeSession(response, state.session);
+    (state.rotated ? writeSession : writeAccess)(response, state.session);
     return response;
   }
   if (state.kind === "signed_out" && !state.clear) {

@@ -4,14 +4,15 @@ The chat app Carbons use: conversations at `/c`, a conversation at `/c/<address>
 Next.js 16, React 19 and Silicon UI. `components/chat/README.md` is the map of the chat (routes, frame, data, keyboard,
 each area, testing); `DESIGN.md` is the look.
 
-The website's own server stands between the browser and the DM service. Silicon Accounts tokens stay in a sealed,
-HttpOnly cookie, so no script on a page can read them; sign-in uses PKCE and a state cookie, token claims are checked
+The website's own server signs Carbons in and renders the pages; with `API_BROWSER_ORIGIN` the pages call the DM service
+themselves. Silicon Accounts tokens stay in HttpOnly cookies, so no script on a page can read them: the sealed session is
+this site's alone, and the 30-minute access token goes only to the service's `/api/v1`; sign-in uses PKCE and a state cookie, token claims are checked
 against Silicon Accounts' JWKS, and every write must come from this site's own pages.
 
 | Route | What |
 | --- | --- |
 | `/auth/sign-in`, `/auth/callback`, `/auth/refresh`, `/auth/session`, `/auth/sign-out` | The sign-in at Silicon Accounts and the session cookie |
-| `/api/<service path>` | The DM service, called with the session's token (`app/api/[...path]/route.ts`); Range, ETag and If-None-Match pass through for speech audio |
+| `/api/<service path>` | The DM service, called with the session's token (`app/api/[...path]/route.ts`): every call where `API_BROWSER_ORIGIN` is unset, otherwise only those whose sign-in needs renewing (`serviceFetch`, `lib/client/api.ts`); Range, ETag and If-None-Match pass through for speech audio |
 | `POST /api/uploads?name=&size=&sha256=` | Saves a file or voice note into the Carbon's own Silicon Briefcase (`apps/dm/`) as DM acting for them, and answers its link (or 202 while Briefcase is still saving a large file) |
 | `GET`/`DELETE /api/uploads/saving?id=` | A file still being saved into Briefcase after its last byte (the POST answered 202): ask until it has the link; `DELETE` cancels it |
 | `POST`/`PUT`/`DELETE /api/uploads/direct?operation=` | Around a large file the page sends to Briefcase's storage itself: reserve it, publish it, let it go (with `BRIEFCASE_STORAGE_ORIGINS`) |
@@ -19,7 +20,7 @@ against Silicon Accounts' JWKS, and every write must come from this site's own p
 | `GET`/`HEAD /api/uploads/file?url=` | A message's file through this website, where `BRIEFCASE_STORAGE_ORIGINS` is unset (with it, pages load files from Briefcase itself): the configured Briefcase's public files only, inline only for pictures, audio, video and PDF (everything else is a download), always nosniff and a sandbox CSP |
 | `/llms.txt`, `/llms-full.txt`, `/robots.txt`, `/sitemap.xml` | For Silicons and crawlers (`lib/agent/files.ts`) |
 
-Every page gets a fresh CSP nonce (`proxy.ts`): scripts from this site only, `connect-src 'self'` plus the optional exact Ting receiver origin, no framing, and the
+Every page gets a fresh CSP nonce (`proxy.ts`): scripts from this site only, `connect-src 'self'` plus the exact origins of the DM service, Briefcase and Ting where they are set, no framing, and the
 microphone allowed for this site alone. The website records no telemetry, and tells the DM service so on every call.
 
 ## Run locally
@@ -50,6 +51,7 @@ Read on the server at request time (a missing or malformed value stops the serve
 | `APP_SECRET` | Its app secret (server only) |
 | `ACCOUNTS_URL`, `ACCOUNTS_API_URL` | Silicon Accounts' public origin (the hosted sign-in and the token issuer), and where this server reaches its API (defaults to the first) |
 | `APP_API_URL` | The DM service |
+| `API_BROWSER_ORIGIN` | That service as browsers reach it, on this site's host or beneath it: pages call it themselves. Unset, every call passes through this website |
 | `SESSION_SECRET` | At least 32 random bytes; seals the session cookie. Changing it signs every browser out |
 | `PUBLIC_URL` | This site's origin; `{PUBLIC_URL}/auth/callback` is registered at Silicon Accounts |
 | `EXTRA_IMG_ORIGINS`, `EXTRA_ORIGINS` | More profile-photo origins; another explicitly trusted origin of this site |

@@ -94,3 +94,13 @@ test("Ting is optional and allows exactly one secure origin (HTTP only on loopba
     assert.ok(problemsOf({ TING_BROWSER_ORIGIN: origin }).some(problem => problem.startsWith("TING_BROWSER_ORIGIN")));
   }
 });
+
+test("API_BROWSER_ORIGIN names a host this site's cookie reaches", () => {
+  const site = { PUBLIC_URL: "https://dm.example" };
+  assert.equal(read(site).apiBrowserOrigin, undefined);
+  assert.equal(read({ ...site, API_BROWSER_ORIGIN: "https://api.dm.example/" }).apiBrowserOrigin, "https://api.dm.example");
+  assert.equal(read({ PUBLIC_URL: "http://127.0.0.1:4530", API_BROWSER_ORIGIN: "http://127.0.0.1:4521" }).apiBrowserOrigin, "http://127.0.0.1:4521");
+  for (const origin of ["https://api.example", "https://evildm.example", "http://127.0.0.1:4521", "https://api.dm.example/api"]) {
+    assert.ok(problemsOf({ ...site, API_BROWSER_ORIGIN: origin }).some(problem => problem.startsWith("API_BROWSER_ORIGIN")), origin);
+  }
+});

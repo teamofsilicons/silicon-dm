@@ -5,13 +5,18 @@ use std::time::Duration;
 use axum::{
     Router,
     extract::DefaultBodyLimit,
-    http::{HeaderName, Method, StatusCode, Uri, header},
+    http::{HeaderName, HeaderValue, Method, StatusCode, Uri, header},
     response::Response,
     routing::{delete, get, post, put},
 };
 use tower::ServiceBuilder;
 use tower_http::{
     catch_panic::CatchPanicLayer,
+    compression::{
+        CompressionLayer,
+        predicate::{NotForContentType, Predicate as _, SizeAbove},
+    },
+    cors::{AllowCredentials, AllowOrigin},
     request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer},
     sensitive_headers::SetSensitiveRequestHeadersLayer,
     timeout::TimeoutLayer,
@@ -324,10 +329,15 @@ async fn prevent_response_caching(mut response: Response) -> Response {
 /// `{type, data}` envelope.
 pub fn build_router(state: AppState) -> Router {
     let maximum_body = state.settings.server.max_body_bytes;
+    let website =
+        HeaderValue::from_str(&state.settings.web_url.origin().ascii_serialization()).ok();
     let api = build_api_router(state);
     let request_id_header = HeaderName::from_static("x-request-id");
     let middleware = ServiceBuilder::new()
-        .layer(SetSensitiveRequestHeadersLayer::new([header::AUTHORIZATION]))
+        .layer(SetSensitiveRequestHeadersLayer::new([
+            header::AUTHORIZATION,
+            header::COOKIE,
+        ]))
         .layer(SetRequestIdLayer::new(
             request_id_header.clone(),
             MakeRequestUuid,
@@ -345,7 +355,16 @@ pub fn build_router(state: AppState) -> Router {
         .layer(CatchPanicLayer::new());
 
     let cors = tower_http::cors::CorsLayer::new()
-        .allow_origin(tower_http::cors::Any)
+        // Any page may call the API with a token of its own; only the website's pages with their
+        // cookie (`website_credential`). A browser refuses `*` beside credentials, so every origin
+        // is named back.
+        .allow_origin(AllowOrigin::predicate(|_, _| true))
+        .allow_credentials(AllowCredentials::predicate(move |origin, _| {
+            website.as_ref() == Some(origin)
+        }))
+        // The longest a browser remembers a preflight (Chrome's own limit), so only the first
+        // change at an address pays its round trip.
+        .max_age(Duration::from_secs(7_200))
         .allow_methods([
             Method::GET,
             Method::HEAD,
@@ -374,10 +393,18 @@ pub fn build_router(state: AppState) -> Router {
             HeaderName::from_static("x-dm-voice"),
             HeaderName::from_static("x-dm-duration-ms"),
         ]);
+    // A page of conversations is 24 KB of JSON, more than a connection's first 14 KB: a far browser
+    // waited a second round trip for the rest. Audio is compressed already, and is read in ranges.
+    let compression = CompressionLayer::new().compress_when(
+        SizeAbove::new(1024)
+            .and(NotForContentType::IMAGES)
+            .and(NotForContentType::const_new("audio/")),
+    );
     api.layer(DefaultBodyLimit::max(maximum_body))
         .layer(middleware)
         .layer(axum::middleware::from_fn(silicon_dm_protocol::responses))
         .layer(axum::middleware::map_response(prevent_response_caching))
+        .layer(compression)
         .layer(cors)
 }
 

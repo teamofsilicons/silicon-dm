@@ -526,6 +526,12 @@ errors as `{"error": {"code", "message", "hint"?}}` in a Carbon's words; [Errors
 every code. Everything else under the website's `/api/…` is its same-origin proxy to the DM service: `/api` and the
 service's path, such as `/api/api/v1/me`.
 
+With `API_BROWSER_ORIGIN` set, the website's pages call the service themselves and use that proxy only when a sign-in
+needs renewing. The website gives the browser the access token in an httpOnly cookie, `__Secure-dm_access`, that no
+script can read and that goes to the service's `/api/v1` alone. The service takes it only without an `Authorization`
+header and from the website's own origin (`DM_WEB_URL`), so no other site can use it. Every other client sends
+`Authorization: Bearer`, as above.
+
 | Method and path | What it does | Who may call it |
 | --- | --- | --- |
 | `POST /api/uploads?name=<file name>&size=<bytes>&sha256=<hex>` | Saves the request's body, the file's bytes with its real `Content-Type` and exact `Content-Length`, in the signed-in Carbon's Briefcase under `apps/dm/`, and answers the link a message carries | This site's own pages (`Origin` and `Sec-Fetch-Site`), signed in |
@@ -611,6 +617,9 @@ upload, so every request may be repeated:
 3. `PUT /api/uploads/direct?operation=<UUID>&upload=<upload_id>&name=<stored_name>` publishes it and answers
    `{"type": "upload", "data": {"url"}}`, the link a message carries. Bytes that are not all there are 400
    `upload_interrupted`.
+
+Interfaces have the same three requests at `/api/interface/uploads/direct`, with a DM access token
+([Files and voice notes](../start/interfaces.md#files-and-voice-notes)).
 
 `DELETE /api/uploads/direct?operation=<UUID>` cancels it: `{"type": "upload.cancel", "data": {"state"}}`, `cancelled` or
 `stopped`, as above. A website without `BRIEFCASE_STORAGE_ORIGINS` answers 409 `direct_upload_unavailable`, and Briefcase

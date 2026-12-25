@@ -6,6 +6,7 @@
  * between conversations and the settings.
  */
 import type { ReactNode } from "react";
+import { preconnect } from "react-dom";
 import { Providers } from "@/components/foundation/providers";
 import { ChatApp } from "@/components/chat/shell/chat-app";
 import type { ConversationSummary, Invitation, Me, Page } from "@/lib/chat/types";
@@ -21,6 +22,8 @@ interface Envelope<T> {
 
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
   const session = await requireSession();
+  const { apiBrowserOrigin, tingBrowserOrigin } = serverEnv();
+  if (apiBrowserOrigin) preconnect(apiBrowserOrigin, { crossOrigin: "use-credentials" });
   // The invitations too: their line sits above the list, and arriving after it moved every row down under a tap.
   const [me, conversations, invitations] = await Promise.all([
     tryApiFetch<Envelope<Me>>("/api/v1/me"),
@@ -29,7 +32,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   ]);
   return (
     <Providers session={{ signedIn: true, account: session.account, expiresAt: session.expiresAt }}>
-      <ChatApp files={directFiles()} tingOrigin={serverEnv().tingBrowserOrigin} account={session.account} accountsUrl={accountsOrigin()} initialMe={me.data?.data ?? null} initialConversations={conversations.data?.data ?? null} initialInvitations={invitations.data?.data ?? null}>
+      <ChatApp files={directFiles()} service={apiBrowserOrigin} tingOrigin={tingBrowserOrigin} account={session.account} accountsUrl={accountsOrigin()} initialMe={me.data?.data ?? null} initialConversations={conversations.data?.data ?? null} initialInvitations={invitations.data?.data ?? null}>
         {children}
       </ChatApp>
     </Providers>

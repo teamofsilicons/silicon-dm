@@ -8,9 +8,11 @@ extension points, testing). `README.md` covers running it, the environment, the 
 before relying on memory.
 
 - The product contract is `../understanding/UNDERSTANDING.md`: never edit it. The repository's rules are in `../AGENTS.md`.
-- **The browser never holds a token.** Pages call the DM service through the same-origin proxy (`/api/*`,
-  `lib/chat/api.ts`), Server Components through `apiFetch()` / `tryApiFetch()` (`lib/server/rsc.ts`). Writes must be
-  same-origin. The browser uses this site for DM data. The one exception is the exact configured `TING_BROWSER_ORIGIN`: cookie-authenticated identity checks and receiver WebSockets, never DM tokens or mutations. CSP permits only that origin and its WebSocket equivalent in addition to `'self'`.
+- **No script ever holds a token.** Pages call the DM service with `serviceFetch` (`lib/client/api.ts`, under
+  `lib/chat/api.ts`): the service itself where `API_BROWSER_ORIGIN` is set, signed in by an httpOnly cookie only the
+  service's `/api/v1` gets, and once more through the same-origin proxy (`/api/*`) when that cookie has ended. Give a
+  read no header of its own: one makes the browser ask first (a preflight), a whole round trip. Server Components call
+  it through `apiFetch()` / `tryApiFetch()` (`lib/server/rsc.ts`). Writes must come from this site. The other origin is the exact configured `TING_BROWSER_ORIGIN`: cookie-authenticated identity checks and receiver WebSockets, never DM tokens or mutations. CSP permits only that origin and its WebSocket equivalent in addition to `'self'`, the service and Briefcase.
 - **Data** goes through `lib/chat/**` (typed API, query keys, the sync loop, outbox, drafts, receipts, presence, news
   between tabs); **keys** through `lib/shortcuts/**` (every shortcut is in `registry.ts`, behaviour attached with
   `useShortcut`); **voice** through `lib/voice` (`index.ts` is its public face); **files** through `lib/upload`

@@ -1,5 +1,6 @@
 /**
- * /api/* → {APP_API_URL}/*: the API proxy. The browser calls this origin with its sealed session cookie; this handler
+ * /api/* → {APP_API_URL}/*: the API proxy, for a site without API_BROWSER_ORIGIN; with it, pages call the service
+ * themselves and come here only when it answered them 401. The browser calls this origin with its sealed session cookie; this handler
  * unseals it, refreshes the access token only when it has under 30 seconds left (the browser's session keeper and page
  * loads refresh well before that), and forwards the request to the app's service with `Authorization: Bearer`:
  *
@@ -15,7 +16,7 @@ import { EnvError, serverEnv } from "@/lib/server/env";
 import { forwardRequestHeaders, relayResponseHeaders, upstreamPath } from "@/lib/server/forward";
 import { freshSession } from "@/lib/server/fresh";
 import { json, misconfigured } from "@/lib/server/responses";
-import { clearSession, clientHeaders, errorBody, readSession, sameOriginProblem, writeSession } from "@/lib/server/session";
+import { clearSession, clientHeaders, errorBody, readSession, sameOriginProblem, writeAccess, writeSession } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 
@@ -90,7 +91,8 @@ async function handle(request: NextRequest): Promise<NextResponse> {
 
   const bodyless = method === "HEAD" || upstream.status === 204 || upstream.status === 205 || upstream.status === 304;
   const response = new NextResponse(bodyless ? null : upstream.body, { status: upstream.status, headers: relayResponseHeaders(upstream.headers) });
-  if (rotated) writeSession(response, session);
+  // The browser comes here when its own sign-in to the service is gone (lib/client/api.ts serviceFetch): renew that too.
+  (rotated ? writeSession : writeAccess)(response, session);
   return response;
 }
 

@@ -163,7 +163,12 @@ impl FromRequestParts<AppState> for Authenticated {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         let secret;
-        let credential = match presented_credential(&parts.headers)? {
+        let presented =
+            match website_credential(&parts.method, &parts.headers, &state.settings.web_url) {
+                Some(token) => (Scheme::Bearer, token),
+                None => presented_credential(&parts.headers)?,
+            };
+        let credential = match presented {
             (Scheme::Bearer, token) => {
                 secret = token;
                 PresentedCredential::Bearer(&secret)
@@ -587,6 +592,47 @@ pub(super) fn presented_credential(headers: &HeaderMap) -> AppResult<(Scheme, Se
     parse_credential(authorization)
 }
 
+/// The access token DM's website gives its own browser for this API (`web/lib/server/session.ts`),
+/// sent as a cookie because an `Authorization` header costs a browser a preflight, one more
+/// round trip, for every new address. Same-site requests alone carry it (`SameSite=Strict`), and it
+/// counts only for the website's own pages: a change must name them in `Origin`, which no page
+/// can forge; a read may leave `Origin` out, as an image does. Anything else is as if signed out.
+fn website_credential(
+    method: &Method,
+    headers: &HeaderMap,
+    website: &url::Url,
+) -> Option<SecretString> {
+    if headers.contains_key(axum::http::header::AUTHORIZATION) {
+        return None;
+    }
+    let ours = match headers.get(axum::http::header::ORIGIN) {
+        Some(origin) => origin.as_bytes() == website.origin().ascii_serialization().as_bytes(),
+        None => method == Method::GET || method == Method::HEAD,
+    };
+    if !ours {
+        return None;
+    }
+    let name = if website.scheme() == "https" {
+        "__Secure-dm_access"
+    } else {
+        "dm_access"
+    };
+    let mut tokens = headers
+        .get_all(axum::http::header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .filter_map(|(key, value)| (key == name).then_some(value));
+    // Two of them: another site under the same domain planted one, and nothing says which.
+    let (Some(token), None) = (tokens.next(), tokens.next()) else {
+        return None;
+    };
+    parse_credential(&format!("Bearer {token}"))
+        .ok()
+        .map(|(_, token)| token)
+}
+
 /// How to send an idempotency key (every change takes one).
 const IDEMPOTENCY_HINT: &str = "Send Idempotency-Key: one new value per change, 8 to 255 visible ASCII characters (a UUID works), and the same value on every retry of that change.";
 
@@ -624,8 +670,44 @@ mod tests {
 
     use super::{
         IDEMPOTENCY_KEY, Scheme, optional_single_header, parse_credential, presented_credential,
-        route_requirement,
+        route_requirement, website_credential,
     };
+
+    #[test]
+    fn the_website_cookie_counts_only_for_the_websites_own_pages() -> Result<(), url::ParseError> {
+        use secrecy::ExposeSecret;
+        let website = url::Url::parse("https://dm.example")?;
+        let token = |method: Method, headers: &[(&'static str, &'static str)]| {
+            let mut map = HeaderMap::new();
+            for (name, value) in headers {
+                map.append(*name, HeaderValue::from_static(value));
+            }
+            website_credential(&method, &map, &website)
+                .map(|token| token.expose_secret().to_owned())
+        };
+        let cookie = ("cookie", "a=b; __Secure-dm_access=jwt.x.y");
+        let ours = ("origin", "https://dm.example");
+        let some = Some("jwt.x.y".to_owned());
+        assert_eq!(token(Method::GET, &[cookie, ours]), some);
+        assert_eq!(token(Method::POST, &[cookie, ours]), some);
+        // An image sends no Origin; a change always does.
+        assert_eq!(token(Method::GET, &[cookie]), some);
+        assert_eq!(token(Method::POST, &[cookie]), None);
+        assert_eq!(token(Method::DELETE, &[cookie]), None);
+        for origin in ["https://iris.example", "null", "http://dm.example"] {
+            assert_eq!(token(Method::GET, &[cookie, ("origin", origin)]), None);
+            assert_eq!(token(Method::POST, &[cookie, ("origin", origin)]), None);
+        }
+        // Planted beside ours, named without the prefix, or beside a real credential.
+        let planted = ("cookie", "__Secure-dm_access=other");
+        assert_eq!(token(Method::GET, &[cookie, planted, ours]), None);
+        assert_eq!(token(Method::GET, &[("cookie", "dm_access=x"), ours]), None);
+        assert_eq!(
+            token(Method::GET, &[cookie, ours, ("authorization", "Bearer b")]),
+            None
+        );
+        Ok(())
+    }
 
     #[test]
     fn credentials_are_one_exact_bearer_or_proof() {

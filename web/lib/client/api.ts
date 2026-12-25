@@ -1,7 +1,8 @@
 /**
- * The browser's way to the app's service: same-origin calls to the API proxy, JSON in and out, errors as ApiError
- * (the service's code, message and hint). Paths are the service's own (`/v1/items`); this sends them to `/api/v1/items`,
- * where the server adds the bearer token from the sealed session. The browser never holds a token.
+ * The browser's way to the app's service: JSON in and out, errors as ApiError (the service's code, message and hint).
+ * Paths are the service's own (`/v1/items`). They go straight to the service where the site says where it is
+ * (`callsService`), signed in by a cookie no script can read, and otherwise to the API proxy (`/api/v1/items`), where the
+ * server adds the bearer token from the sealed session. No page ever holds a token.
  *
  *   const items = await api.get<Item[]>("/v1/items", { query: { q: "notes" } });
  *   await api.post("/v1/items", { title: "Write the report" }, { idempotencyKey: true });
@@ -49,6 +50,34 @@ export function queryString(query: Record<string, QueryValue> | undefined): stri
 /** Encodes one path segment (ids such as `c:ada`). */
 export const seg = (value: string | number): string => encodeURIComponent(String(value));
 
+/** Where the browser calls the service itself (its origin); null: through this site's proxy. */
+let service: string | null = null;
+
+/** Says where the service is, as the workspace renders, on the server and in the browser alike (like loadsFrom for files). */
+export function callsService(origin: string | null): void {
+  service = origin;
+}
+
+/** The address of one of the service's own paths, for an `<img>`. */
+export const serviceUrl = (path: string) => `${service ?? "/api"}${path}`;
+
+/**
+ * One call to the service. A read sends no header of DM's own, so the browser asks nothing first (a preflight, one more
+ * round trip, for every new address): the service takes no version for the current one. A 401 is asked once more through
+ * the site's server: it renews the browser's sign-in to the service if only that was missing, and ends the session if it
+ * is over. The refused call did nothing, so a change is safe to repeat.
+ */
+export async function serviceFetch(path: string, init: RequestInit & { method: string; headers: Record<string, string> }): Promise<Response> {
+  await ensureFreshSession();
+  if (service) {
+    const headers = { ...init.headers };
+    if (init.method === "GET") delete headers["x-dm-contract-version"];
+    const response = await fetch(`${service}${path}`, { ...init, headers, credentials: "include", cache: "no-store" });
+    if (response.status !== 401) return response;
+  }
+  return fetch(`/api${path}`, { ...init, credentials: "same-origin", cache: "no-store" });
+}
+
 async function readBody(response: Response): Promise<unknown> {
   if (response.status === 204 || response.status === 205) return null;
   const text = await response.text();
@@ -78,10 +107,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey === true ? newIdempotencyKey() : options.idempotencyKey;
 
-  await ensureFreshSession();
   let response: Response;
   try {
-    response = await fetch(`/api${path}${queryString(options.query)}`, { method, headers, body, credentials: "same-origin", cache: "no-store", signal: options.signal });
+    response = await serviceFetch(`${path}${queryString(options.query)}`, { method, headers, body, signal: options.signal });
   } catch (error) {
     throw networkError(error, method, path, "this site");
   }

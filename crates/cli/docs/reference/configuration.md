@@ -151,7 +151,8 @@ Attachments are external links; no upload credentials are required by the servic
 ### Chat invitation email
 
 Set `DM_WEB_URL` to the website origin, default `https://dm.teamofsilicons.com`. Invitation links use this trusted
-origin, never a request header. Production requires HTTPS; a local test website may use loopback HTTP.
+origin, never a request header, and it is the one origin whose pages may sign in with the website's cookie
+([the website's `API_BROWSER_ORIGIN`](#the-website)). Production requires HTTPS; a local test website may use loopback HTTP.
 Chat invitations share the Postmark settings below and send from `dm@teamofsilicons.com`. Production email
 invitations require a configured transport; without it the request returns `503 dependency_unavailable`.
 Outside production, invitation emails are **always simulated**, even if a Postmark token is present.
@@ -189,13 +190,16 @@ The website's server (Next.js) reads these at request time; none of them reaches
 | `APP_ID` | `dm` |
 | `APP_SECRET` | DM's app secret at Silicon Accounts (the server-side sign-in) |
 | `ACCOUNTS_URL`, `ACCOUNTS_API_URL` | Silicon Accounts, as for the service |
-| `APP_API_URL` | The DM service the website calls through its same-origin proxy |
+| `APP_API_URL` | The DM service the website's server calls: for its own pages, and through its same-origin proxy |
+| `API_BROWSER_ORIGIN` | The DM service's origin as browsers reach it, on the website's own host or beneath it (`https://api.dm.teamofsilicons.com` for `https://dm.teamofsilicons.com`). With it, pages call the service themselves, which is faster; the service's `DM_WEB_URL` must be `PUBLIC_URL`. Unset (the default), every call passes through the website |
 | `SESSION_SECRET` | At least 32 random bytes; seals the session cookie (changing it signs every browser out) |
 | `PUBLIC_URL` | The website's own origin; `{PUBLIC_URL}/auth/callback` is registered at Silicon Accounts |
 | `EXTRA_IMG_ORIGINS`, `EXTRA_ORIGINS` | More trusted profile-photo origins; another explicitly trusted website origin |
 | `BRIEFCASE_API_URL` | Silicon Briefcase's API origin, where the website saves a Carbon's files and voice notes (in `apps/dm/` of the Carbon's own Briefcase). Unset: uploads are off and the website says so; links and GIFs still work |
 | `BRIEFCASE_STORAGE_ORIGINS` | Where Silicon Briefcase keeps its files, as `https://` origins separated by commas. With it, browsers load the files in messages from Briefcase itself (photos as small previews), and send a file of 4 MiB or more straight to that storage; the website's security policy lets its pages reach exactly these origins and `BRIEFCASE_API_URL`. Unset (the default), every byte passes through the website |
 | `UPLOADS_MAX_BYTES` | Optional: a limit of the website's own on one file, in bytes, for an operator who wants one. Unset (the default), the website takes files of any size up to Silicon Briefcase's 5 TiB |
+| `REFRESH_STATE_TABLE`, `REFRESH_STATE_REGION`, `REFRESH_STATE_ROLE_ARN` | The DynamoDB table that keeps the sign-ins, its region, and on Vercel the role that may read and write DM's rows. Required on Vercel |
+| `REFRESH_STATE_PATH` | Instead of the table, for a website on one host: a private file that keeps the sign-ins |
 | `KEEP_ALIVE_TIMEOUT` | Optional, in milliseconds (Next's own setting): how long the website keeps an idle connection. Unset, it keeps one 185 seconds, longer than a load balancer keeps its own (production's: 180); behind a balancer whose idle timeout is longer, set it above that, or the balancer now and then reuses a connection the website is closing and answers 502 |
 
 The DM service never handles files: uploads are the website's job, done as DM acting for the Carbon at Silicon

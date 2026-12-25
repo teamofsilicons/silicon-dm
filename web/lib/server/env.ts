@@ -9,6 +9,8 @@
  *                      (https://accounts.teamofsilicons.com; a local stack: http://localhost:9590)
  *   ACCOUNTS_API_URL   the Accounts API, server to server                   [default: ACCOUNTS_URL]
  *   APP_API_URL        this app's own service; /api/* and apiFetch() call it with Authorization: Bearer
+ *   API_BROWSER_ORIGIN optional: where browsers reach the same service themselves (this site's host or one under it);
+ *                      pages then call it directly, with the access token in a cookie only that service gets
  *   SESSION_SECRET     at least 32 bytes of randomness; seals the session cookies (openssl rand -base64 48)
  *   PUBLIC_URL         this site's origin; the redirect URI registered at Accounts is exactly {PUBLIC_URL}/auth/callback
  *   EXTRA_IMG_ORIGINS  optional, comma separated: more origins the CSP lets images load from (a local mock Iris)
@@ -27,6 +29,8 @@ export interface ServerEnv {
   accountsApiUrl: string;
   /** Base URL of the app's own service (no trailing slash; may carry a path prefix). */
   appApiUrl: string;
+  /** Where the browser calls the service itself; absent: through this site's /api proxy. */
+  apiBrowserOrigin?: string;
   sessionSecret: string;
   /** This site's origin (no trailing slash). */
   publicUrl: string;
@@ -156,16 +160,25 @@ export function readEnv(source: Source = process.env): ServerEnv {
   if (tingRaw?.includes("*")) problems.push("TING_BROWSER_ORIGIN must name one exact host, without wildcards.");
   const tingBrowserOrigin = tingRaw ? url("TING_BROWSER_ORIGIN", tingRaw, "origin", true, problems, "https://ting.teamofsilicons.com") ?? undefined : undefined;
 
+  const apiBrowserRaw = value(source, "API_BROWSER_ORIGIN");
+  const apiBrowserOrigin = apiBrowserRaw ? url("API_BROWSER_ORIGIN", apiBrowserRaw, "origin", production, problems, "https://api.dm.teamofsilicons.com") ?? undefined : undefined;
+  if (apiBrowserOrigin && publicUrl) {
+    const [service, site] = [new URL(apiBrowserOrigin), new URL(publicUrl)];
+    if (service.protocol !== site.protocol || (service.hostname !== site.hostname && !service.hostname.endsWith(`.${site.hostname}`))) {
+      problems.push(`API_BROWSER_ORIGIN is "${apiBrowserRaw}"; its host must be ${site.hostname} or one under it, over ${site.protocol}// too, or no cookie of this site would reach it.`);
+    }
+  }
+
   const extraImgOrigins = origins("EXTRA_IMG_ORIGINS", value(source, "EXTRA_IMG_ORIGINS"), problems);
   const extraOrigins = origins("EXTRA_ORIGINS", value(source, "EXTRA_ORIGINS"), problems);
 
   if (problems.length || !appSecret || !accountsUrl || !accountsApiUrl || !appApiUrl || !sessionSecret || !publicUrl) {
     throw new EnvError(problems.length ? problems : ["The environment could not be read."]);
   }
-  return { appId, appSecret, accountsUrl, accountsApiUrl, appApiUrl, sessionSecret, publicUrl, extraImgOrigins, extraOrigins, production, ...(tingBrowserOrigin ? { tingBrowserOrigin } : {}) };
+  return { appId, appSecret, accountsUrl, accountsApiUrl, appApiUrl, sessionSecret, publicUrl, extraImgOrigins, extraOrigins, production, ...(apiBrowserOrigin ? { apiBrowserOrigin } : {}), ...(tingBrowserOrigin ? { tingBrowserOrigin } : {}) };
 }
 
-const KEYS = ["NODE_ENV", "APP_ID", "APP_SECRET", "ACCOUNTS_URL", "ACCOUNTS_API_URL", "APP_API_URL", "SESSION_SECRET", "PUBLIC_URL", "EXTRA_IMG_ORIGINS", "EXTRA_ORIGINS", "TING_BROWSER_ORIGIN"];
+const KEYS = ["NODE_ENV", "APP_ID", "APP_SECRET", "ACCOUNTS_URL", "ACCOUNTS_API_URL", "APP_API_URL", "API_BROWSER_ORIGIN", "SESSION_SECRET", "PUBLIC_URL", "EXTRA_IMG_ORIGINS", "EXTRA_ORIGINS", "TING_BROWSER_ORIGIN"];
 let cached: { fingerprint: string; env: ServerEnv } | null = null;
 
 /** The checked settings (cached until the environment changes). Throws EnvError like readEnv. */
