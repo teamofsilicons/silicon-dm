@@ -5,11 +5,11 @@ group: app
 host: backend.dm.teamofsilicons.com
 serve: ["/server", "serve"]
 migrate: ["/server", "migrate"]
-migrate_secrets: [DM_MIGRATOR_DATABASE_URL]   # the owner of the tables; the server never gets it
+migrate_secrets: [DM_MIGRATOR_DATABASE_URL]   # signs in as the owner of the database, dm; the server never gets it
 port: 8080
 needs:
-  postgres: true                              # version 17; deploy/runtime-grants.sql gives the runtime user its rights
-  postgres_users: [migrator, runtime]
+  postgres: true                              # version 17
+  postgres_users: [dm_accounts_runtime]       # the server and the worker; `migrate` sets its rights every time
   files: []                                   # rendered speech is a cache in Postgres; attachments stay in Briefcase
   valkey: false                               # copies wake each other with LISTEN/NOTIFY
   other: []
@@ -20,10 +20,11 @@ env:
   SILICON_ACCOUNTS_BACKEND_URL: Where Accounts answers
   SILICON_CONTACTS_BACKEND_URL: Where Contacts answers
   SILICON_TING_BACKEND_URL: Where Ting answers; without it nothing is handed to Ting beside an Accounts of your own
+  DM_RUNTIME_DATABASE_ROLE: The database user whose rights `migrate` sets; the image says dm_accounts_runtime
   DM_PROOF_ISSUERS: Which apps may act for an account, by scope, such as dm.messages.read=interface
   DM_LOG_FILTER: How much is logged, such as info
 secrets:
-  - DM_DATABASE_URL                           # the runtime user, with sslmode=verify-full
+  - DM_DATABASE_URL                           # signs in as dm_accounts_runtime, with sslmode=verify-full
   - DM_APP_SECRET
   - DM_ACCOUNTS_WEBHOOK_SECRET
   - DM_DATA_KEY                               # must stay the same forever: it opens saved proofs and sync positions
@@ -36,6 +37,7 @@ optional:
   - SILICON_ACCOUNTS_BACKEND_URL
   - SILICON_CONTACTS_BACKEND_URL
   - SILICON_TING_BACKEND_URL
+  - DM_RUNTIME_DATABASE_ROLE
   - DM_PROOF_ISSUERS
   - DM_LOG_FILTER
   - DM_DEEPGRAM_API_KEY                       # without it speech answers 503 speech_not_configured

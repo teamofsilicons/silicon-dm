@@ -46,9 +46,9 @@ docker run -d --name "$N-postgres" --network "$N" --network-alias postgres -e PO
 sql() { docker exec -i -e PGPASSWORD="${2:-postgres}" "$N-postgres" psql -qAt -h 127.0.0.1 -U "${1:-postgres}" -d "${3:-postgres}" -v ON_ERROR_STOP=1 "${@:4}"; }
 for _ in $(seq 60); do sql <<<'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
 sql <<'SQL'
-CREATE ROLE dm_migrator LOGIN PASSWORD 'migrator-test';
-CREATE ROLE dm_runtime LOGIN PASSWORD 'runtime-test';
-CREATE DATABASE dm OWNER dm_migrator;
+CREATE ROLE dm LOGIN PASSWORD 'owner-test';
+CREATE ROLE dm_accounts_runtime LOGIN PASSWORD 'runtime-test';
+CREATE DATABASE dm OWNER dm;
 SQL
 
 # --------------------------------------------------------------------------------------------------- the neighbours
@@ -63,7 +63,7 @@ pod=(--network "$N" --add-host "neighbours.localhost:$neighbours" --read-only --
   --security-opt no-new-privileges --memory "${MEMORY:-256m}" --cpus "${CPUS:-1}"
   -e DM_ENVIRONMENT=test -e DM_LOG_FILTER="${DM_LOG_FILTER:-info}")
 server=("${pod[@]}"
-  -e DM_DATABASE_URL=postgres://dm_runtime:runtime-test@postgres:5432/dm
+  -e DM_DATABASE_URL=postgres://dm_accounts_runtime:runtime-test@postgres:5432/dm
   -e SILICON_DM_BACKEND_URL=http://dm.localhost:8080 -e SILICON_DM_URL=http://dm-web.localhost
   -e SILICON_ACCOUNTS_BACKEND_URL=http://neighbours.localhost:9001 -e SILICON_TING_BACKEND_URL=http://neighbours.localhost:9002
   -e SILICON_CONTACTS_BACKEND_URL=http://neighbours.localhost:9003 -e DM_POSTMARK_EMAIL_URL=http://neighbours.localhost:9004/email
@@ -74,11 +74,20 @@ server=("${pod[@]}"
   -e DM_POSTMARK_SERVER_TOKEN=test
   -e DM_PROOF_ISSUERS=dm.conversations.read=interface,dm.messages.read=interface,dm.messages.write=interface)
 
-migrate() { docker run --rm --name "$N-migrate" "${pod[@]}" -e DM_MIGRATOR_DATABASE_URL=postgres://dm_migrator:migrator-test@postgres:5432/dm "$image" migrate; }
+migrate() { docker run --rm --name "$N-migrate" "${pod[@]}" -e DM_MIGRATOR_DATABASE_URL=postgres://dm:owner-test@postgres:5432/dm "$image" migrate; }
 migrate >/dev/null
-sql dm_migrator migrator-test dm -v runtime_role=dm_runtime <deploy/runtime-grants.sql >/dev/null
-migrate >/dev/null # a second run changes nothing
-echo "ok   migrate runs twice as the migrator; the runtime user gets its rights from deploy/runtime-grants.sql"
+migrate >/dev/null
+as_runtime() { sql dm_accounts_runtime runtime-test dm; }
+# Nobody but `migrate` has given a right. A table of a later migration, made as the owner, is usable at once.
+sql dm owner-test dm <<<'CREATE TABLE dm.of_a_later_migration (id int)'
+as_runtime <<<"INSERT INTO dm.of_a_later_migration VALUES (1); INSERT INTO dm.leases VALUES ('test', gen_random_uuid(), now()); DELETE FROM dm.leases"
+sql dm owner-test dm <<<'DROP TABLE dm.of_a_later_migration'
+for forbidden in 'CREATE TABLE dm.mine (id int)' 'ALTER TABLE dm.messages ADD mine int' 'DELETE FROM dm.accounts_uuid128_map' 'SELECT FROM dm.system_events'; do
+  if as_runtime <<<"$forbidden" >/dev/null 2>&1; then echo "FAIL the runtime user may: $forbidden"; exit 1; fi
+done
+if docker run --rm --name "$N-migrate" "${pod[@]}" -e DM_MIGRATOR_DATABASE_URL=postgres://dm:owner-test@postgres:5432/dm \
+  -e DM_RUNTIME_DATABASE_ROLE=nobody "$image" migrate >/dev/null 2>&1; then echo "FAIL migrate accepts a user that does not exist"; exit 1; fi
+echo "ok   migrate runs twice as the owner and gives the runtime user its rights, and no more"
 
 start() { docker run -d --name "$N-$1" --network-alias "$1" "${server[@]}" "$image" "${@:2}" >/dev/null; }
 wait_ready() {
@@ -99,7 +108,7 @@ stop() {
 client=(--network "$N" -v "$PWD":/repo:ro -v "$N-state":/state "$NODE" node /repo/deploy/pods/two-copies.mjs)
 connections() {
   sql <<'SQL'
-SELECT client_addr, count(*) FROM pg_stat_activity WHERE usename = 'dm_runtime' GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+SELECT client_addr, count(*) FROM pg_stat_activity WHERE usename = 'dm_accounts_runtime' GROUP BY 1 ORDER BY 2 DESC LIMIT 1
 SQL
 }
 # The most connections one container has while a command runs (looked at ten times a second).

@@ -117,7 +117,7 @@ async function together() {
   }, (event) => event.change === 'read');
   await arrives('a deletion', ONE, bo, () => call(TWO, 'DELETE', at(talk, `/messages/${message}`), { token: ada }), from(talk, 'message'));
   const group = await arrives('an invitation to a new group', TWO, bo, () => call(ONE, 'POST', '/api/v1/groups', { token: ada, type: 'create_group', data: { name: 'Two copies', member_ids: ['c:ben'] } }), (event) => event.change === 'invited');
-  const groupId = group.group.id;
+  const groupId = group.id;
   await arrives('an accepted invitation', ONE, ada, () => call(TWO, 'POST', at(groupId, '/accept').replace('/conversations/', '/groups/'), { token: bo }), (event) => event.change === 'members_changed');
   const device = `test-${randomUUID().slice(0, 8)}`;
   const present = await call(ONE, 'PUT', `/api/v1/presence/devices/${device}`, { token: ada, type: 'renew_presence', data: {} });
@@ -132,7 +132,7 @@ async function together() {
   for (const base of [ONE, TWO]) byProof.push((await call(base, 'GET', at(talk, '/messages'), { token: proof_token })).status);
   check('a proof works on both copies', byProof.every((status) => status === 200), byProof.join(' '));
   await control('POST', 'end-proof', { proof: proof_token });
-  const refused = await call(ONE, 'POST', '/api/v1/messages', { token: proof_token, type: 'message.create', data: { recipient_id: 'c:ada', message: 'Never' } });
+  const refused = await call(ONE, 'DELETE', at(talk, `/messages/${id}`), { token: proof_token }); // This route asks Accounts every time.
   const elsewhere = await call(TWO, 'GET', at(talk, '/messages'), { token: proof_token });
   check('one sees that a proof has ended, and two refuses it at once', refused.status === 401 && elsewhere.status === 401, `${refused.status} ${elsewhere.status}`);
   const out = await control('POST', 'webhook', { type: 'membership.signed_out', data: { uuid: people['c:cyd'].uuid, membership_id: `dm:${people['c:cyd'].uuid}`, reason: 'user_revoked' }, occurred_at: new Date(Date.now() + 1000).toISOString() });

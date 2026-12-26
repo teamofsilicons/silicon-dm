@@ -20,7 +20,8 @@ const MIGRATE_USAGE: &str = "\
 dm-migrate: Silicon DM database migrations and Silicon Accounts cutover commands.
 
 USAGE:
-    dm-migrate                                   Apply the embedded schema migrations.
+    dm-migrate                                   Apply the embedded schema migrations, and set the
+                                                 rights of the user DM_RUNTIME_DATABASE_ROLE names.
     dm-migrate link-identities --file <mapping.csv> [--dry-run] [--offline] [--force-relink]
                                                  Re-key IAM-era identities (c:handle, si:handle) to
                                                  Silicon Accounts uuids in one transaction.
@@ -37,7 +38,8 @@ link-identities:
     again with a corrected mapping re-points links (before cutover). --dry-run reports and
     rolls back. Prints the JSON report on stdout.
 
-Environment: DM_DATABASE_URL (the migrator role), DM_ENVIRONMENT, DM_LOG_FILTER.
+Environment: DM_MIGRATOR_DATABASE_URL, else DM_DATABASE_URL (the role that owns the tables),
+DM_RUNTIME_DATABASE_ROLE (unset: rights are left alone), DM_ENVIRONMENT, DM_LOG_FILTER.
 ";
 
 /// `dm-api`: what its arguments name, the API without any.

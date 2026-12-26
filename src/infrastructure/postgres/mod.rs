@@ -23,6 +23,7 @@ mod public_messages;
 mod read_states;
 mod revisions;
 mod rows;
+mod runtime_rights;
 mod shared;
 mod speech;
 mod stickers;
@@ -206,14 +207,30 @@ impl PostgresStore {
         Ok(())
     }
 
-    /// Opens a migration-only pool and applies embedded migrations.
+    /// Opens a migration-only pool, applies embedded migrations, and then sets the rights of
+    /// the runtime user when the settings name one.
     ///
     /// # Errors
     ///
     /// Returns a redacted configuration, connection, or migration error.
     pub async fn migrate_from_settings(settings: &MigrationSettings) -> AppResult<()> {
         let store = Self::connect(&settings.database).await?;
+        let role = settings.runtime_role.as_deref();
+        // Before anything changes: a wrong name stops the update with the old tables in place.
+        if let Some(role) = role {
+            store
+                .check_runtime_role(role)
+                .await
+                .map_err(AppError::internal)?;
+        }
         store.migrate().await?;
+        if let Some(role) = role {
+            store
+                .grant_runtime_role(role)
+                .await
+                .map_err(AppError::internal)?;
+            tracing::info!(role, "the rights of the runtime user are set");
+        }
         store.pool.close().await;
         Ok(())
     }

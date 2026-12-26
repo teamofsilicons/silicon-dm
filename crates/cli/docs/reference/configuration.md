@@ -87,6 +87,7 @@ requires no account details (email and timezone are optional).
 | `DM_DATABASE_MAX_CONNECTIONS`, `DM_DATABASE_MIN_CONNECTIONS` | `16`, `1` | The connection pool for queries. Each process also opens up to three connections of its own for `LISTEN` wake-ups, outside it (`dm-api` three, `dm-worker` two; none with a pool of one) |
 | `DM_DATABASE_SHARED_LISTENER` | `false` | `true`: one `LISTEN` connection for all wake-ups of a process instead of up to three, so a process holds at most `DM_DATABASE_MAX_CONNECTIONS` + 1 |
 | `DM_MIGRATOR_DATABASE_URL` | `DM_DATABASE_URL` | The role that owns the tables, for `dm-migrate` alone; never give it to `dm-api` or `dm-worker` |
+| `DM_RUNTIME_DATABASE_ROLE` | unset | The database user of `dm-api` and `dm-worker`. `dm-migrate` gives it the rights in `deploy/runtime-grants.sql` after every run, and fails when it cannot. Unset, rights are left alone and an operator runs that file |
 | `DM_DATABASE_ACQUIRE_TIMEOUT_SECONDS` | `5` | Waiting for a pooled connection |
 | `DM_DATABASE_STATEMENT_TIMEOUT_SECONDS` | `10` | One statement's limit in `dm-api` and `dm-worker`; `dm-migrate` runs without it (a backfill must not be cut short) |
 | `DM_LOG_FILTER` | `info,silicon_dm=debug` | Log levels. Whatever the level, DM never logs scripts, audio, transcripts or credentials |

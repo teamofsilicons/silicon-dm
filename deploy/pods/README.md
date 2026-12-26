@@ -18,16 +18,19 @@ copy needs, [configuration](../../docs/reference/configuration.md) every setting
 deploy/pods/two-copies.sh
 ```
 
-It needs Docker. It builds the image, starts PostgreSQL 17 with the two users DM has in production, runs the migrations
+It needs Docker. It builds the image, starts PostgreSQL 17 with the two users DM has in the cluster, runs the migrations
 as the one and two copies and a worker as the other, and checks what one copy does against the other, also while copies
 are replaced under load. `KEEP=1` leaves everything running. Accounts, Ting, Contacts, Deepgram, Giphy and Postmark are
 stand-ins: [neighbours.mjs](neighbours.mjs), one file that other tests can start too; its first lines say what it can do.
 
 ## What surprises people
 
-- **A new database needs its rights once.** `migrate` makes tables and never touches users. Create both users first, run
-  `migrate` as the migrator, then as the same user, once:
-  `psql -v runtime_role=<runtime user> -f deploy/runtime-grants.sql`. Tables of later migrations are covered.
+- **The database has two users.** `dm` owns it, and only `migrate` signs in as `dm`. The server and the worker sign in as
+  `dm_accounts_runtime`, which can change rows but no tables. Both must exist before the first `migrate`.
+- **`migrate` sets the rights of `dm_accounts_runtime` every time,** from
+  [runtime-grants.sql](../runtime-grants.sql), the only list. It ends with an error when it cannot, so the update stops.
+  `DM_RUNTIME_DATABASE_ROLE` names another user.
+- **A copied database is restored as `dm`,** without the old owner and rights; the next `migrate` sets them.
 - **Copies talk through PostgreSQL.** `LISTEN`/`NOTIFY` wakes a client that waits on another copy, and each copy also
   looks once a second. So the database address must be the server itself or a pooler in session mode: `LISTEN` does not
   work through one in transaction mode.

@@ -282,6 +282,9 @@ pub struct MigrationSettings {
     pub environment: RuntimeEnvironment,
     /// PostgreSQL settings.
     pub database: DatabaseSettings,
+    /// The database user of the programs that serve, whose rights the migration sets; `None`
+    /// leaves rights alone.
+    pub runtime_role: Option<String>,
     /// Tracing filter directive.
     pub log_filter: String,
 }
@@ -825,6 +828,7 @@ impl MigrationSettings {
         Ok(Self {
             environment,
             database,
+            runtime_role: optional("DM_RUNTIME_DATABASE_ROLE"),
             log_filter: parse_or("DM_LOG_FILTER", "info,silicon_dm=debug")?,
         })
     }

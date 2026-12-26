@@ -17,6 +17,7 @@ COPY migrations ./migrations
 COPY src ./src
 COPY crates ./crates
 COPY docs ./docs
+COPY deploy/runtime-grants.sql ./deploy/
 
 FROM source AS builder
 
@@ -61,19 +62,21 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 FROM gcr.io/distroless/cc-debian12:nonroot AS pod
 
 # Amazon signs its databases' certificates itself; production connects with sslmode=verify-full.
-ADD --chmod=0444 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /rds-global-bundle.pem
+ADD --chmod=0444 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /certificates/rds.pem
 COPY --from=server /out/server /server
 
 # What one copy may use (deploy/pods/README.md): at most five database connections, four for work and one that
-# listens; two threads; 25 seconds to finish, the first five of them still taking requests.
+# listens; two threads; 25 seconds to finish, the first five of them still taking requests. `migrate` sets the rights of the
+# database user dm_accounts_runtime, which the server and the worker sign in as.
 ENV DM_BIND_ADDR=0.0.0.0:8080 \
     DM_WORKER_HEALTH_ADDR=0.0.0.0:8080 \
     DM_DATABASE_MAX_CONNECTIONS=4 \
     DM_DATABASE_SHARED_LISTENER=true \
+    DM_RUNTIME_DATABASE_ROLE=dm_accounts_runtime \
     DM_RUNTIME_THREADS=2 \
     DM_SHUTDOWN_TIMEOUT_SECONDS=25 \
     DM_SHUTDOWN_DRAIN_SECONDS=5 \
-    PGSSLROOTCERT=/rds-global-bundle.pem
+    PGSSLROOTCERT=/certificates/rds.pem
 
 EXPOSE 8080
 ENTRYPOINT ["/server"]

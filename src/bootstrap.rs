@@ -157,7 +157,7 @@ async fn supervise(
     let mut delivery = work.spawn({
         let worker = build_ting_worker(&state, finished.clone());
         let stopping = stopping.clone();
-        async move { worker.run(stopping).await }
+        async move { Box::pin(worker.run(stopping)).await }
     });
     if api {
         work.spawn(crate::reporting::run(state.clone(), stopping.clone()));
@@ -173,16 +173,15 @@ async fn supervise(
         }
     });
     let server = async {
-        match http {
-            Some((listener, router)) => map_server_result(
+        if let Some((listener, router)) = http {
+            map_server_result(
                 axum::serve(listener, router)
                     .with_graceful_shutdown(port_closed.clone().cancelled_owned())
                     .await,
-            ),
-            None => {
-                port_closed.cancelled().await;
-                Ok(())
-            }
+            )
+        } else {
+            port_closed.cancelled().await;
+            Ok(())
         }
     };
     tokio::pin!(server);

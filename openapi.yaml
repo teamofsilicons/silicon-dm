@@ -3041,7 +3041,7 @@ paths:
           content:
             application/json:
               schema: {type: object, required: [status], properties: {status: {type: string}}}
-              example: {status: ok}
+              example: {status: running}
   /readyz:
     get:
       operationId: podReadiness
