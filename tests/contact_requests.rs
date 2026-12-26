@@ -99,7 +99,7 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
         .await?;
     expect_status(&accepted, StatusCode::OK)?;
     assert!(accepted.1["conversation_id"].is_string());
-    assert!(pending(&app, &b).await?.is_empty());
+    assert_eq!(pending(&app, &b).await?, Vec::<serde_json::Value>::new());
     let sent = app
         .post(&send_path, &a, json!({"message":"approved message"}))
         .await?;
@@ -134,7 +134,7 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
         )
         .await?;
     expect_status(&declined, StatusCode::OK)?;
-    assert!(pending(&app, &b).await?.is_empty());
+    assert_eq!(pending(&app, &b).await?, Vec::<serde_json::Value>::new());
     Mock::given(method("POST"))
         .and(path(check))
         .and(body_json(json!({"recipient":"Bob","sender":"Sct"})))

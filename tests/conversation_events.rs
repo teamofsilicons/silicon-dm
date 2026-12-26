@@ -444,7 +444,7 @@ async fn new_conversations_appear_for_everyone_in_them() -> Result<(), BoxError>
         )
         .await?;
     expect_status(&again, StatusCode::CREATED)?;
-    assert!(bob.changes(&app).await?.is_empty());
+    assert_eq!(bob.changes(&app).await?, Vec::<(String, String)>::new());
 
     // A conversation of several is named by its UUID.
     let several = app

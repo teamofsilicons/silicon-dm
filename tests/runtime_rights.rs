@@ -110,7 +110,7 @@ async fn refused(connection: &mut PgConnection, statement: &'static str) -> Opti
     Some(
         error
             .as_database_error()
-            .and_then(|error| error.code())
+            .and_then(sqlx::error::DatabaseError::code)
             .map_or_else(|| error.to_string(), std::borrow::Cow::into_owned),
     )
 }
