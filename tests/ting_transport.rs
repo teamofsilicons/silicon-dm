@@ -160,6 +160,7 @@ async fn prewarms_and_preserves_exact_body_with_idle_and_inflight_heartbeats() -
     let cancellation = CancellationToken::new();
     let publisher = start(&settings, cancellation.clone());
     timeout(Duration::from_secs(4), ready).await??;
+    becomes(&publisher, true).await?;
     let first = publisher.send(BODY, authority("proof-first")).await?;
     let second = publisher.send(BODY, authority("proof-fresh")).await?;
     assert_eq!(first, second);
@@ -167,6 +168,39 @@ async fn prewarms_and_preserves_exact_body_with_idle_and_inflight_heartbeats() -
     assert!(!first.silent);
     cancellation.cancel();
     server.await??;
+    Ok(())
+}
+
+async fn becomes(publisher: &TingSocket, connected: bool) -> TestResult {
+    timeout(Duration::from_secs(4), async {
+        while publisher.is_connected() != connected {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn says_whether_ting_is_connected_through_a_loss_and_a_reconnect() -> TestResult {
+    let (listener, settings) = fixture(Duration::from_secs(2)).await?;
+    let cancellation = CancellationToken::new();
+    let publisher = start(&settings, cancellation.clone());
+    assert!(!publisher.is_connected(), "Ting has not greeted it yet");
+    let first = accept(&listener).await?;
+    becomes(&publisher, true).await?;
+    drop(first);
+    becomes(&publisher, false).await?;
+    // Known at once and for certain, not after the request timeout.
+    let refused = timeout(
+        Duration::from_millis(500),
+        publisher.send(BODY, authority("proof-stays-here")),
+    )
+    .await?;
+    assert!(matches!(refused, Err(TingFailure::NotConnected)));
+    let _second = accept(&listener).await?;
+    becomes(&publisher, true).await?;
+    cancellation.cancel();
     Ok(())
 }
 
@@ -216,6 +250,7 @@ async fn rejected_and_mismatched_responses_never_confirm_acceptance() -> TestRes
         });
         let cancellation = CancellationToken::new();
         let publisher = start(&settings, cancellation.clone());
+        becomes(&publisher, true).await?;
         let result = publisher.send(BODY, authority("proof-test")).await;
         if matches!(invalid, "error" | "unsafe_error") {
             let Err(TingFailure::Rejected(code)) = result else {
@@ -282,6 +317,7 @@ async fn cancelled_inflight_caller_discards_socket_before_its_own_deadline() -> 
     let cancellation = CancellationToken::new();
     let _cancel_on_exit = cancellation.clone().drop_guard();
     let publisher = start(&settings, cancellation);
+    becomes(&publisher, true).await?;
     let first_publisher = publisher.clone();
     let first = tokio::spawn(async move {
         first_publisher
@@ -292,6 +328,7 @@ async fn cancelled_inflight_caller_discards_socket_before_its_own_deadline() -> 
     first.abort();
     assert!(matches!(first.await,Err(error) if error.is_cancelled()));
     timeout(Duration::from_secs(4), ready).await??;
+    becomes(&publisher, true).await?;
     assert_eq!(
         publisher
             .send(BODY, authority("proof-after-cancel"))
@@ -328,12 +365,16 @@ async fn a_valid_ready_greeting_is_required_before_transmitting_a_proof() -> Tes
         });
         let cancellation = CancellationToken::new();
         let publisher = start(&settings, cancellation.clone());
-        assert!(
-            publisher
-                .send(BODY, authority("proof-must-stay-local"))
-                .await
-                .is_err()
-        );
+        // Until the server has seen the connection end, however often DM asks.
+        while !server.is_finished() {
+            assert!(matches!(
+                publisher
+                    .send(BODY, authority("proof-must-stay-local"))
+                    .await,
+                Err(TingFailure::NotConnected)
+            ));
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
         cancellation.cancel();
         server.await??;
     }
@@ -382,6 +423,7 @@ async fn assert_uncertain_retry(disconnect: bool) -> TestResult {
     });
     let cancellation = CancellationToken::new();
     let publisher = start(&settings, cancellation.clone());
+    becomes(&publisher, true).await?;
     let result = publisher.send(BODY, authority("proof-uncertain")).await;
     if disconnect {
         assert!(matches!(result, Err(TingFailure::Transport)));
@@ -389,6 +431,7 @@ async fn assert_uncertain_retry(disconnect: bool) -> TestResult {
         assert!(matches!(result, Err(TingFailure::Timeout)));
     }
     timeout(Duration::from_secs(4), ready).await??;
+    becomes(&publisher, true).await?;
     let accepted = publisher
         .send(BODY, authority("proof-after-uncertain"))
         .await?;
@@ -418,6 +461,7 @@ async fn invalid_local_requests_are_not_transmitted() -> TestResult {
     let cancellation = CancellationToken::new();
     let publisher = start(&settings, cancellation.clone());
     ready.await?;
+    becomes(&publisher, true).await?;
     for body in [
         "[]".to_owned(),
         "{".into(),
@@ -459,6 +503,7 @@ async fn blocked_notification_is_a_terminal_preference_outcome() -> TestResult {
     });
     let cancellation = CancellationToken::new();
     let publisher = start(&settings, cancellation.clone());
+    becomes(&publisher, true).await?;
     assert!(matches!(
         publisher.send(BODY, authority("proof-test")).await,
         Err(TingFailure::Blocked)

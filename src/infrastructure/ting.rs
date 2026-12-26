@@ -3,7 +3,13 @@
 //! Each send carries DM's App verification proof for Ting (scope `tings.send`). A live
 //! socket does not provide authority by itself.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use futures::{SinkExt as _, StreamExt as _};
 use secrecy::{ExposeSecret as _, SecretString};
@@ -48,6 +54,9 @@ pub struct TingAcceptance {
 /// Redacted, retryable handoff outcome. No failure is a DM message failure.
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum TingFailure {
+    /// There is no connection, and nothing of this attempt left the process.
+    #[error("Ting is not connected; nothing was sent")]
+    NotConnected,
     /// A connection or send was interrupted; acceptance may be uncertain.
     #[error("Ting transport is unavailable")]
     Transport,
@@ -76,6 +85,7 @@ impl TingFailure {
     #[must_use]
     pub fn code(&self) -> &str {
         match self {
+            Self::NotConnected => "ting_not_connected",
             Self::Transport => "ting_transport_unavailable",
             Self::Timeout => "ting_acceptance_uncertain",
             Self::Protocol => "ting_protocol_error",
@@ -101,6 +111,7 @@ struct SendRequest {
 pub struct TingSocket {
     requests: mpsc::Sender<SendRequest>,
     request_timeout: Duration,
+    connected: Arc<AtomicBool>,
 }
 
 impl TingSocket {
@@ -113,18 +124,33 @@ impl TingSocket {
         cancellation: CancellationToken,
     ) -> Self {
         let (sender, receiver) = mpsc::channel(1);
-        tokio::spawn(run(base_url, settings.clone(), receiver, cancellation));
+        let connected = Arc::new(AtomicBool::new(false));
+        tokio::spawn(run(
+            base_url,
+            settings.clone(),
+            receiver,
+            connected.clone(),
+            cancellation,
+        ));
         Self {
             requests: sender,
             request_timeout: settings.request_timeout,
+            connected,
         }
+    }
+
+    /// Whether Ting has greeted this connection and nothing has ended it since.
+    #[must_use]
+    pub fn is_connected(&self) -> bool {
+        self.connected.load(Ordering::Relaxed) && !self.requests.is_closed()
     }
 
     /// Sends exactly one attempt without retrying or changing its body bytes.
     ///
     /// # Errors
-    /// Returns a redacted rejection, protocol/transport failure or uncertain
-    /// timeout. The caller must obtain a fresh proof before another attempt.
+    /// Without a connection, returns [`TingFailure::NotConnected`] at once instead of waiting
+    /// for the reconnect. Otherwise returns a redacted rejection, protocol/transport failure or
+    /// uncertain timeout. The caller must obtain a fresh proof before another attempt.
     pub async fn send(
         &self,
         body: &str,
@@ -158,7 +184,7 @@ impl TingSocket {
         timeout_at(deadline, self.requests.send(request))
             .await
             .map_err(|_| TingFailure::Timeout)?
-            .map_err(|_| TingFailure::Transport)?;
+            .map_err(|_| TingFailure::NotConnected)?;
         timeout_at(deadline, response)
             .await
             .map_err(|_| TingFailure::Timeout)?
@@ -166,30 +192,49 @@ impl TingSocket {
     }
 }
 
+/// Answers every send while there is no connection; ends when no sender is left.
+async fn refuse(requests: &mut mpsc::Receiver<SendRequest>) {
+    while let Some(request) = requests.recv().await {
+        let _ = request.reply.send(Err(TingFailure::NotConnected));
+    }
+}
+
 async fn run(
     base_url: url::Url,
     settings: TingSettings,
     mut requests: mpsc::Receiver<SendRequest>,
+    is_connected: Arc<AtomicBool>,
     cancellation: CancellationToken,
 ) {
     let mut failures = 0_u32;
     loop {
-        if requests.is_closed() || cancellation.is_cancelled() {
-            return;
-        }
-        let Some(connected) = cancellation
-            .run_until_cancelled(Box::pin(connect(&base_url, &settings)))
-            .await
-        else {
-            return;
+        let connected = tokio::select! {
+            biased;
+            () = cancellation.cancelled() => return,
+            () = refuse(&mut requests) => return,
+            connected = Box::pin(connect(&base_url, &settings)) => connected,
         };
         match connected {
             Ok(mut socket) => {
+                is_connected.store(true, Ordering::Relaxed);
                 let started = Instant::now();
                 loop {
                     tokio::select! {
                         biased;
                         () = cancellation.cancelled() => return,
+                        // First, so that a connection Ting has closed takes no further send.
+                        frame = socket.next() => {
+                            match frame {
+                                Some(Ok(Message::Ping(payload))) => {
+                                    if !timeout(settings.request_timeout, socket.send(Message::Pong(payload))).await
+                                        .is_ok_and(|result| result.is_ok()) { break; }
+                                },
+                                Some(Ok(Message::Pong(_))) => {},
+                                // A publisher has no recipient subscriptions. Unsolicited
+                                // application frames must not be mistaken for acceptance.
+                                _ => break,
+                            }
+                        },
                         request = requests.recv() => {
                             let Some(request) = request else { return; };
                             if request.reply.is_closed() || request.cancellation.is_cancelled()
@@ -206,21 +251,10 @@ async fn run(
                             let reset = matches!(result, Err(TingFailure::Transport | TingFailure::Protocol | TingFailure::Timeout));
                             let _ = request.reply.send(result);
                             if reset { break; }
-                        },
-                        frame = socket.next() => {
-                            match frame {
-                                Some(Ok(Message::Ping(payload))) => {
-                                    if !timeout(settings.request_timeout, socket.send(Message::Pong(payload))).await
-                                        .is_ok_and(|result| result.is_ok()) { break; }
-                                },
-                                Some(Ok(Message::Pong(_))) => {},
-                                // A publisher has no recipient subscriptions. Unsolicited
-                                // application frames must not be mistaken for acceptance.
-                                _ => break,
-                            }
                         }
                     }
                 }
+                is_connected.store(false, Ordering::Relaxed);
                 if started.elapsed() >= Duration::from_secs(60) {
                     failures = 0;
                 }
@@ -231,12 +265,11 @@ async fn run(
         }
         let delay = reconnect_delay(failures);
         failures = failures.saturating_add(1);
-        if cancellation
-            .run_until_cancelled(sleep(delay))
-            .await
-            .is_none()
-        {
-            return;
+        tokio::select! {
+            biased;
+            () = cancellation.cancelled() => return,
+            () = refuse(&mut requests) => return,
+            () = sleep(delay) => {},
         }
     }
 }
@@ -374,6 +407,12 @@ pub trait TingPublisher: Send + Sync {
         &self,
         claim: &crate::infrastructure::postgres::TingDeliveryClaim,
     ) -> Result<TingAcceptance, TingFailure>;
+
+    /// Whether an attempt can go out now. The worker claims no handoff while this is false,
+    /// so another process that still reaches Ting sends it instead.
+    fn is_ready(&self) -> bool {
+        true
+    }
 }
 
 /// Shared publisher boundary for independent durable workers.
