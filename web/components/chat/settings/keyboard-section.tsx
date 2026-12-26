@@ -7,9 +7,9 @@
  * (`dm:shortcuts:v1`) and apply in every tab at once.
  */
 import { Fragment, useMemo, useState } from "react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { SearchField } from "@/components/silicon-ui/search-field/search-field";
-import { ShortcutRecorder } from "@/components/silicon-ui/shortcut-recorder/shortcut-recorder";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { SearchField } from "@teamofsilicons/silicon-ui/search-field";
+import { ShortcutRecorder } from "@teamofsilicons/silicon-ui/shortcut-recorder";
 import { formatBinding, normalizeBinding } from "@/lib/shortcuts/keys";
 import { shortcutOffReason, useShortcutAvailability, useShortcuts } from "@/lib/shortcuts/react";
 import { scopeWords, SHORTCUT_GROUPS, shortcutDefinition } from "@/lib/shortcuts/registry";

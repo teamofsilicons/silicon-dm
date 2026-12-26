@@ -4,7 +4,7 @@ DM's website looks like [Silicon Accounts](https://accounts.teamofsilicons.com):
 ink and ink buttons, one blue, soft greys, one typeface (Allo), and nothing that does not help someone read or act.
 Light, Dark and System appearances use Accounts' own values. The site records **no telemetry** (every call the website's server
 makes to the DM service sends the service's opt-out header, `appConfig.api.telemetryOptOut`). The values live in
-`styles/tokens.css` (on top of Silicon UI's `components/silicon-ui/foundation.css`); this page is the reasoning and the
+`styles/tokens.css` (on top of Silicon UI's own, `@teamofsilicons/silicon-ui/styles.css`); this page is the reasoning and the
 rules for what you add.
 
 ## Principles
@@ -81,7 +81,7 @@ Every custom rounded surface is a squircle (`styles/squircle.css`, `lib/squircle
 it natively, others get an SVG-path fallback painted from the same variables. Mark the element with `data-sq`, give it
 `--sq-r`, and paint through `--sq-fill` / `--sq-stroke` (so hover and the fallback follow); never set `border-radius`
 on it. Photos use `data-sq="clip"`; an element that draws its own `::before`/`::after` uses `data-sq-native`. Profile
-photos are 30 % squircles (Silicon UI's Avatar), never circles. Silicon UI components keep their own registry tokens.
+photos are 30 % squircles (Silicon UI's Avatar), never circles. Silicon UI components keep their own radius tokens.
 
 ```css
 /* Do */
@@ -95,8 +95,8 @@ photos are 30 % squircles (Silicon UI's Avatar), never circles. Silicon UI compo
 
 - Resting things: a hairline; `--shadow-resting` at most. Floating layers: `--shadow-floating`, with the `--overlay`
   scrim behind modal ones.
-- Silicon UI's motion: things glide, morph and settle on springs (`--duration-fast` 160 ms for hovers and fades,
-  `--duration-standard` 240 ms for most changes, `--ease-enter` arriving, `--ease-exit` leaving); nothing bounces for
+- Silicon UI's motion: things glide, morph and settle on springs (`--duration-fast` 80 ms for hovers and fades,
+  `--duration-standard` 160 ms for most changes, `--ease-enter` arriving, `--ease-exit` leaving); nothing bounces for
   show. Under `prefers-reduced-motion: reduce` movement becomes an instant change or a short fade (Motion follows the
   device; CSS transitions are declared under `no-preference` or switched off), GIFs show their first frame until played,
   waveforms stop animating. Never rely on motion to say something.
@@ -126,7 +126,7 @@ photos are 30 % squircles (Silicon UI's Avatar), never circles. Silicon UI compo
     keyboard on it. A change of colour alone is not enough.
   - **Silicon UI's own components**, and controls inside a message with room around them and no edge of their own (a
     file's Download, a GIF's pause, an audio file's play, the waveform): their fill and Silicon UI's 2 px accent ring
-    (`foundation.css`).
+    (its `styles.css`).
 - **Never two at once.** Silicon UI draws its ring with `!important`, so `outline: none` does not remove it: a rule that
   draws its own focus (an edge, an underline) sets `--focus-outline: transparent` in the same rule, or the ring lands on
   top of it as a second line. A fill alone (1.1:1) or a hairline (`--border-strong`, 1.4:1) is not a focus indicator.

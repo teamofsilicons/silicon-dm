@@ -12,9 +12,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Clock, Plus } from "lucide-react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Popover, PopoverContent } from "@/components/silicon-ui/popover/popover";
-import { SearchField } from "@/components/silicon-ui/search-field/search-field";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Popover, PopoverContent } from "@teamofsilicons/silicon-ui/popover";
+import { SearchField } from "@teamofsilicons/silicon-ui/search-field";
 import { loadEmoji } from "@/lib/chat/emoji";
 import { useStickerPacks } from "@/lib/chat/hooks";
 import { emojiWords, recentStickers, rememberSticker, searchStickers, stickersOf, stickerWords } from "@/lib/chat/stickers";

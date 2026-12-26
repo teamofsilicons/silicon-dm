@@ -1,0 +1,6 @@
+/* "Try again", in the look of Silicon UI's secondary Button. The component itself needs the motion library, and this
+   page's script is part of every page, the public ones included. */
+.retry { display: inline-flex; min-height: var(--control-height-md); align-items: center; justify-content: center; border: 1px solid var(--border); padding: 0 var(--space-inset); background: var(--surface); color: var(--foreground); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: var(--leading-body); white-space: nowrap; cursor: pointer; transition: background-color var(--duration-fast) var(--ease-standard); }
+.retry:active { background: var(--surface-muted); }
+@media (hover: hover) and (pointer: fine) { .retry:hover { background: var(--surface-muted); } }
+@media (prefers-reduced-motion: reduce) { .retry { transition: none; } }

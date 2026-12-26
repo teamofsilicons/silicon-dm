@@ -16,7 +16,7 @@
  */
 import { useMemo, useState } from "react";
 import { ChevronRight, ExternalLink, File, Link2, MessageSquarePlus, Music, Pin, Settings2 } from "lucide-react";
-import { Button } from "@/components/silicon-ui/button/button";
+import { Button } from "@teamofsilicons/silicon-ui/button";
 import { serviceUrl } from "@/lib/client/api";
 import { messageSpeechPath } from "@/lib/chat/api";
 import { accountName, custodianWords, directParticipants, otherParticipants, sameAccount } from "@/lib/chat/address";

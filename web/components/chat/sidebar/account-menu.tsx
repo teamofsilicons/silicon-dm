@@ -8,7 +8,7 @@
 import { useRouter } from "next/navigation";
 import { BookOpen, CircleUserRound, Keyboard, Settings2 } from "lucide-react";
 import { useTheme } from "@/components/foundation/theme/use-theme";
-import { UserMenu } from "@/components/silicon-ui/user-menu/user-menu";
+import { UserMenu } from "@teamofsilicons/silicon-ui/user-menu";
 import { appConfig } from "@/lib/app.config";
 import { useSignOut } from "@/lib/client/session";
 import { kindNoun } from "@/lib/format";

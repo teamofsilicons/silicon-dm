@@ -8,9 +8,9 @@
  */
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Copy, Ellipsis, MessageCircle } from "lucide-react";
-import { ConfirmMorph, type ConfirmMorphState } from "@/components/silicon-ui/confirm-morph/confirm-morph";
-import { CopyButton } from "@/components/silicon-ui/copy-button/copy-button";
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
+import { ConfirmMorph, type ConfirmMorphState } from "@teamofsilicons/silicon-ui/confirm-morph";
+import { CopyButton } from "@teamofsilicons/silicon-ui/copy-button";
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@teamofsilicons/silicon-ui/dropdown-menu";
 import { KindMarker } from "@/components/foundation/account/account-chip";
 import { accountName, firstName, sameAccount } from "@/lib/chat/address";
 import { lastSeen } from "@/lib/chat/format";

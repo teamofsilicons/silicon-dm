@@ -7,7 +7,7 @@
  */
 import { useId, useState } from "react";
 import { Link2, X } from "lucide-react";
-import { Button } from "@/components/silicon-ui/button/button";
+import { Button } from "@teamofsilicons/silicon-ui/button";
 import { normalizeLink } from "./slash";
 import styles from "./composer.module.css";
 

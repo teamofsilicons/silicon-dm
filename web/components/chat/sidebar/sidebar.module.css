@@ -197,8 +197,8 @@
 /* Keyboard focus is its hover fill (the kit's trigger has no focus look of its own, only the ring we turn off). */
 .account.account:focus-visible { --presence-surface: var(--surface-muted); background: var(--surface-muted); box-shadow: var(--focus-edge); --focus-outline: transparent; }
 @media (max-width: 639px) {
-  .account.account[data-name] { padding-right: var(--space-3); }
-  .account[data-name] > span:nth-child(2), .account[data-name] > svg { display: block; }
+  .account.account.account[data-name] { padding-right: var(--space-3); }
+  .account.account[data-name] > :is(span:nth-child(2), svg) { display: block; }
 }
 
 .viewAs {

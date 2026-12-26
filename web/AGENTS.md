@@ -1,7 +1,7 @@
 # Silicon DM website
 
 The chat app Carbons use (Silicons use the `dm` command): Next.js 16 App Router, React 19, TypeScript strict, pnpm,
-TanStack Query, and Silicon UI vendored in `components/silicon-ui/` (each file's hash in `silicon-ui-registry.json`).
+TanStack Query, and Silicon UI from npm (`@teamofsilicons/silicon-ui`, pinned to an exact version; never copy its files in).
 Read `components/chat/README.md` first: the map of the chat (routes, frame, data, keyboard, each area and its
 extension points, testing). `README.md` covers running it, the environment, the server routes and deployment;
 `DESIGN.md` is the look (the Writings look with Light, Dark, and System appearance). Read the bundled Next docs in `node_modules/next/dist/docs/`

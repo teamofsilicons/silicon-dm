@@ -6,8 +6,8 @@
  * width the block really has (the panel, the drawer or the bottom sheet; cli.ts), so it never scrolls sideways.
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { CodeBlock } from "@/components/silicon-ui/code-block/code-block";
-import { CopyButton } from "@/components/silicon-ui/copy-button/copy-button";
+import { CodeBlock } from "@teamofsilicons/silicon-ui/code-block";
+import { CopyButton } from "@teamofsilicons/silicon-ui/copy-button";
 import { conversationHref } from "@/lib/chat/address";
 import { conversationCommands, DEFAULT_COLUMNS } from "./cli";
 import styles from "./details.module.css";
