@@ -16,14 +16,15 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     AppError, AppResult,
-    application::{speech::render, state::AppState},
+    application::{
+        speech::{RENDER_LEASE, render},
+        state::AppState,
+    },
     infrastructure::postgres::{Listener, MAX_RENDER_ATTEMPTS, RenderClaim, RenderOutcome},
 };
 
 /// Renders running at once in one process.
 const CONCURRENT_RENDERS: i64 = 4;
-/// Longer than one rendering may take (three minutes).
-const RENDER_LEASE: Duration = Duration::from_secs(240);
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(600);
 /// Waits before the second to fifth attempt.
@@ -123,12 +124,27 @@ impl SpeechWorker {
         }
     }
 
+    /// Renders one spoken message, keeping its claim meanwhile: another process takes it over
+    /// only when this one is gone.
     async fn render_one(&self, claim: RenderClaim) -> AppResult<()> {
+        let keeping = self.state.store.keep_speech_lease(
+            claim.message_id,
+            &claim.cache_key,
+            claim.lease_id,
+            RENDER_LEASE,
+        );
+        tokio::select! {
+            rendered = self.render_claimed(&claim) => rendered,
+            never = keeping => match never {},
+        }
+    }
+
+    async fn render_claimed(&self, claim: &RenderClaim) -> AppResult<()> {
         let store = &self.state.store;
         if store.message_deleted(claim.message_id).await? {
             return store
                 .finish_speech_render(
-                    &claim,
+                    claim,
                     RenderOutcome::Failed {
                         error: "message_deleted",
                     },
@@ -166,7 +182,7 @@ impl SpeechWorker {
                 outcome_of_failure(&error, claim.attempts)
             }
         };
-        store.finish_speech_render(&claim, outcome).await
+        store.finish_speech_render(claim, outcome).await
     }
 
     /// Maintenance once every ten minutes for the whole service, however many copies run.

@@ -12,20 +12,25 @@ client never notices which one answers. Last updated: 26 December 2026.
 `dm-api`, `dm-worker` and `dm-migrate` are the same programs under their old names. [pod.yaml](../pod.yaml) lists what a
 copy needs, [configuration](../../docs/reference/configuration.md) every setting.
 
-## Try two copies on your own computer
+## Test the image on your own computer
 
 ```sh
-deploy/pods/two-copies.sh          # builds the image first
-deploy/pods/two-copies.sh IMAGE    # one that exists
+deploy/pods/test.sh IMAGE          # every backend test there is of a finished image
+deploy/pods/two-copies.sh IMAGE    # one part of it; without IMAGE it builds the image first
 ```
 
-It needs Docker. It starts PostgreSQL 18 with the two users DM has in the cluster, runs the migrations
-as the one and two copies and a worker as the other, and checks what one copy does against the other, also while copies
-are replaced under load. `KEEP=1` leaves everything running. Accounts, Ting, Contacts, Deepgram, Giphy and Postmark are
-stand-ins: [neighbours.mjs](neighbours.mjs), one file that other tests can start too; its first lines say what it can do.
+It needs Docker. `test.sh` is what a deployment asks before anything goes live: it ends with 0 only when every part ran
+and passed. Its parts:
 
-`deploy/pods/test.sh IMAGE` runs every backend test there is of a finished image, this one among them. It is what a
-deployment asks before anything goes live: it ends with 0 only when every part ran and passed.
+| Part | What it proves |
+| --- | --- |
+| `two-copies.sh` | What one copy does the other knows; no request fails while copies are replaced under load |
+| `restart.sh` | Nothing is lost when the server and the worker are killed in the middle of their work |
+
+Each part starts PostgreSQL 18 with the two users DM has in the cluster, runs the migrations as the one and DM as the
+other ([stack.sh](stack.sh)). `KEEP=1` leaves everything running. Accounts, Ting, Contacts, Deepgram, Giphy and Postmark
+are stand-ins: [neighbours.mjs](neighbours.mjs), one file that other tests can start too; its first lines say what it
+can do.
 
 ## What surprises people
 
@@ -39,7 +44,9 @@ deployment asks before anything goes live: it ends with 0 only when every part r
   looks once a second. So the database address must be the server itself or a pooler in session mode: `LISTEN` does not
   work through one in transaction mode.
 - **Work happens once** because it is claimed in the database, with a time limit. A copy that dies loses its claim after
-  at most 30 seconds, and another one goes on.
+  at most 30 seconds, and another one goes on, or the same one after it was started again.
+- **Ting may get a notification twice, always under the same key,** when DM dies between sending it and noting that it
+  was sent. Ting answers the second one like the first and shows nothing new.
 - **`DM_DATA_KEY` can never change.** It opens saved proofs and the places clients stopped reading at.
 - **Stopping takes up to 25 seconds.** After SIGTERM `/readyz` says 503 and requests are still taken for five seconds,
   so that the load balancer can turn away; then the port closes and what runs is finished. Waiting syncs answer at once.

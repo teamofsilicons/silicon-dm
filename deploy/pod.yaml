@@ -42,6 +42,7 @@ optional:
   - DM_LOG_FILTER
   - DM_DEEPGRAM_API_KEY                       # without it speech answers 503 speech_not_configured
   - DM_POSTMARK_SERVER_TOKEN                  # without it reports and invitations by email answer 503 in production
+practice_stand_ins: [DM_GIPHY_API_KEY, DM_DEEPGRAM_API_KEY, DM_POSTMARK_SERVER_TOKEN]
 calls: [accounts, contacts, ting]
 workers:
   - name: worker                              # sends to Ting and renders speech; the server does the same work beside it

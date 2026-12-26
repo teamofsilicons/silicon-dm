@@ -4,7 +4,7 @@
 //! again from a message's script and pinned voice, so the worker evicts rows by size and age
 //! without losing anything, and no uploaded file ever lands there.
 
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, convert::Infallible, time::Duration};
 
 use sqlx::{FromRow, Postgres, Transaction};
 use time::OffsetDateTime;
@@ -640,6 +640,37 @@ impl PostgresStore {
         } else {
             SpeechLease::NoJob
         })
+    }
+
+    /// Keeps a render's lease for as long as this future runs, renewing it well before
+    /// `lasting` ends. A process that dies loses it within that time.
+    pub(crate) async fn keep_speech_lease(
+        &self,
+        message_id: Uuid,
+        cache_key: &[u8; 32],
+        lease_id: Uuid,
+        lasting: Duration,
+    ) -> Infallible {
+        loop {
+            tokio::time::sleep(lasting / 3).await;
+            let renewed = sqlx::query(
+                "UPDATE speech_renders
+                 SET lease_expires_at = clock_timestamp() + ($4::bigint * interval '1 millisecond')
+                 WHERE message_id = $1 AND cache_key = $2 AND lease_id = $3",
+            )
+            .bind(message_id)
+            .bind(cache_key.as_slice())
+            .bind(lease_id)
+            .bind(i64::try_from(lasting.as_millis()).unwrap_or(i64::MAX))
+            .execute(self.pool())
+            .await;
+            if let Err(error) = renewed {
+                tracing::warn!(
+                    code = AppError::database(error).code(),
+                    "renewing a render's lease failed; trying again"
+                );
+            }
+        }
     }
 
     /// Gives back a listener's lease (whatever its render did).

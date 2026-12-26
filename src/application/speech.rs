@@ -534,17 +534,15 @@ impl Render {
     }
 }
 
-/// How long one copy's claim on rendering a piece of audio outlives that copy; it is renewed
-/// while the render runs.
-const RENDER_LEASE: Duration = Duration::from_secs(30);
+/// How long one copy's claim on rendering a piece of audio, or a spoken message, outlives that
+/// copy; it is renewed while the render runs.
+pub(crate) const RENDER_LEASE: Duration = Duration::from_secs(30);
 
 /// Longest a listener waits for a spoken message's render under way elsewhere (a worker in
 /// any process, or another listener) before it is told to retry; renders take seconds, the
 /// longest scripts a minute or two, and the route is cut at 200 seconds.
 const PRE_RENDER_WAIT: Duration = Duration::from_secs(150);
 const PRE_RENDER_POLL: Duration = Duration::from_millis(500);
-/// How long a listener's own render of a spoken message holds the rendering's lease.
-const LISTENER_LEASE: Duration = Duration::from_secs(240);
 /// How long a listener leaves a pre-render that is due now to the worker about to take it
 /// (workers poll every two seconds, and are woken at once) before rendering it itself.
 const WORKER_GRACE: Duration = Duration::from_secs(5);
@@ -612,14 +610,15 @@ async fn spoken_audio(
             .lease_speech_render(
                 message_id,
                 &key,
-                LISTENER_LEASE,
+                RENDER_LEASE,
                 started.elapsed() < WORKER_GRACE,
             )
             .await?
         {
             SpeechLease::Busy => {}
             lease => {
-                let rendered = render(
+                let store = &state.store;
+                let rendering = render(
                     state,
                     None,
                     key,
@@ -627,10 +626,16 @@ async fn spoken_audio(
                     &pinned.voice_id,
                     &pinned.model,
                     Some(RENDER_QUEUE_WAIT),
-                )
-                .await;
+                );
+                let rendered = if let SpeechLease::Taken(lease_id) = lease {
+                    tokio::select! {
+                        rendered = rendering => rendered,
+                        never = store.keep_speech_lease(message_id, &key, lease_id, RENDER_LEASE) => match never {},
+                    }
+                } else {
+                    rendering.await
+                };
                 if let SpeechLease::Taken(lease_id) = lease {
-                    let store = &state.store;
                     let finished = match &rendered {
                         Ok(rendered) => {
                             store
