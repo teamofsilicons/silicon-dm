@@ -42,7 +42,7 @@ a:not([data-variant]):hover { color: var(--accent-strong); }
    component's own focus rule for its links still wins. */
 :where(a:not([data-variant], [data-sq])):focus-visible {
   outline: none;
-  /* Silicon UI's keyboard ring (components/silicon-ui/foundation.css) wins over `outline: none`; this turns it off. */
+  /* Silicon UI's keyboard ring (its styles.css) wins over `outline: none`; this turns it off. */
   --focus-outline: transparent;
   border-radius: 4px;
   background: color-mix(in oklab, var(--accent) 12%, transparent);

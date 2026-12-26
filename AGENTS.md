@@ -154,7 +154,7 @@ Accounts stack on this machine (`tests/e2e/README.md`).
   `crates/cli` (and their pins), `web/package.json` and `docs-site/package.json` carry the same version, 0.17.1 now;
   the Silicon Apps manifest takes the CLI's.
 - **The website** supports Light, Dark, and System appearance, in the look of Silicon Accounts (`web/DESIGN.md`), and squircles (`data-sq`) instead of `border-radius` on custom
-  surfaces, Silicon UI components from `web/components/silicon-ui/`, and every action reachable by keyboard and by
+  surfaces, Silicon UI components from the npm package `@teamofsilicons/silicon-ui`, and every action reachable by keyboard and by
   name. `web/AGENTS.md` has its rules.
 - **Folder READMEs.** When you change code in a folder, update its README and its Last updated date.
 - **Comments** match the code around them and record the reason next to the code they explain.

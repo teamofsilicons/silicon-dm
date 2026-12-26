@@ -9,8 +9,8 @@
  * In a custodian's "Viewing as" the website is read only: the dialog says so and offers the way back.
  */
 import { useRef, useState } from "react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Dialog, DialogContent } from "@/components/silicon-ui/dialog/dialog";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Dialog, DialogContent } from "@teamofsilicons/silicon-ui/dialog";
 import { ButtonLink } from "@/components/foundation/button-link";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { accountName, inboxHref } from "@/lib/chat/address";

@@ -8,8 +8,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Switch } from "@/components/silicon-ui/switch/switch";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Switch } from "@teamofsilicons/silicon-ui/switch";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { accountName, sameAccount } from "@/lib/chat/address";
 import { useGroup } from "@/lib/chat/hooks";

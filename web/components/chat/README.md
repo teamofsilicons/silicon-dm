@@ -340,14 +340,10 @@ they name is in `docs/reference/cli.md`, which a CLI test keeps equal to the rea
 the website is `docs/start/website.md` (`dm docs website`): when a visible name or place changes, change it there and
 run `python3 scripts/sync-cli-docs.py` from the repository root.
 
-### Silicon UI (`components/silicon-ui/**`)
-Vendored from https://ui.teamofsilicons.com/r/<name>.json, each file's sha256 in `silicon-ui-registry.json`
-(`tests/kit-manifest.test.ts` checks every one). Compose the kit's parts rather than editing them; when a file must
-change, keep the edit small, record its new hash and a `local_edit` saying what and why (today: command-palette's
-ranking `filter`, draw-order rows and highlighted best match; dialog's focus brought into view; tooltip opening on
-keyboard focus only; user-menu's name and sheet; shortcut-recorder's "Esc" and its name while recording; json-viewer's
-tree item names and stable layout group; segmented-control's stable layout group; dropdown-menu's hints hidden on touch;
-hold-to-confirm's painted fill text; inline-edit's room for its actions; shortcut-recorder's one focus indicator).
+### Silicon UI (`@teamofsilicons/silicon-ui`)
+From npm, one exact version (`web/README.md`, Silicon UI). Compose its parts; what is missing or wrong in one is reported
+to Silicon UI, never patched here. The one exception is the command palette, kept as a copy in
+`components/foundation/shell/command-palette/` for DM's ranking `filter`, `onQueryChange` and `emptyLabel`.
 Keyboard focus is one indicator that changes the control by at least 3:1 (`DESIGN.md`, Focus and accessibility): an
 accent edge inside the control (`box-shadow: var(--focus-edge)`, `--focus-edge-on-fill` on a filled one), a bordered
 control's own edge in accent, a field's ink edge, an underline, or Silicon UI's ring. Silicon UI draws its ring with

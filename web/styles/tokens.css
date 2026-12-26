@@ -1,6 +1,6 @@
 /*
  * Silicon Accounts' look (accounts.teamofsilicons.com), mapped onto Silicon UI's semantic tokens
- * (components/silicon-ui/foundation.css, imported first): a neutral near-white page, near-black ink and ink buttons, one
+ * (@teamofsilicons/silicon-ui/styles.css, imported first): a neutral near-white page, near-black ink and ink buttons, one
  * blue for links, focus and what is new, soft neutral greys, and Allo for everything. The values are Accounts' own, so
  * the two sites read as one.
  *

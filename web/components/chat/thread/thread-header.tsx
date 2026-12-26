@@ -10,8 +10,8 @@
  */
 import Link from "next/link";
 import { ArrowLeft, CheckCheck, Copy, Ellipsis, Info, Link2, Pin, Terminal } from "lucide-react";
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
-import { Tooltip } from "@/components/silicon-ui/tooltip/tooltip";
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from "@teamofsilicons/silicon-ui/dropdown-menu";
+import { Tooltip } from "@teamofsilicons/silicon-ui/tooltip";
 import { conversationHref, inboxHref, isGroupAddress, kindWord, shellQuote, type ConversationKind } from "@/lib/chat/address";
 import { lastSeen } from "@/lib/chat/format";
 import type { AccountRef, ConversationSummary, Presence } from "@/lib/chat/types";

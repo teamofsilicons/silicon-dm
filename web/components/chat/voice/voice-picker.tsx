@@ -15,10 +15,10 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, Pause, Play } from "lucide-react";
-import { BottomSheet } from "@/components/silicon-ui/bottom-sheet/bottom-sheet";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/silicon-ui/popover/popover";
-import { RadioCards } from "@/components/silicon-ui/radio-cards/radio-cards";
+import { BottomSheet } from "@teamofsilicons/silicon-ui/bottom-sheet";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@teamofsilicons/silicon-ui/popover";
+import { RadioCards } from "@teamofsilicons/silicon-ui/radio-cards";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import type { AccountRef, AccountVoice, VoiceOption } from "@/lib/chat/types";
 import { notifyError } from "@/lib/notify";

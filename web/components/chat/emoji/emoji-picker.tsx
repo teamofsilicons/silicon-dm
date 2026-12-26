@@ -14,10 +14,10 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardE
 import Link from "next/link";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Apple, Clock, Flag, Hand, Heart, Lightbulb, PawPrint, Plane, Smile, Sticker, Trophy } from "lucide-react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuRoot, DropdownMenuTrigger } from "@/components/silicon-ui/dropdown-menu/dropdown-menu";
-import { Popover, PopoverContent } from "@/components/silicon-ui/popover/popover";
-import { SearchField } from "@/components/silicon-ui/search-field/search-field";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuRoot, DropdownMenuTrigger } from "@teamofsilicons/silicon-ui/dropdown-menu";
+import { Popover, PopoverContent } from "@teamofsilicons/silicon-ui/popover";
+import { SearchField } from "@teamofsilicons/silicon-ui/search-field";
 import { loadEmoji, recentEmoji, rememberEmoji, searchEmoji, setSkinTone, skinTone, withSkin, type EmojiGroup, type EmojiPick } from "@/lib/chat/emoji";
 import { useCustomEmoji, useEmojiOffered } from "@/lib/chat/hooks";
 import type { CustomEmoji } from "@/lib/chat/types";

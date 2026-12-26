@@ -3,7 +3,7 @@
 Last updated: 2026-12-26
 
 The chat app Carbons use: conversations at `/c`, a conversation at `/c/<address>`, the settings at `/settings`.
-Next.js 16, React 19 and Silicon UI. `components/chat/README.md` is the map of the chat (routes, frame, data, keyboard,
+Next.js 16, React 19 and Silicon UI (the npm package `@teamofsilicons/silicon-ui`). `components/chat/README.md` is the map of the chat (routes, frame, data, keyboard,
 each area, testing); `DESIGN.md` is the look.
 
 The website's own server signs Carbons in and renders the pages; where the DM service answers beneath this
@@ -64,6 +64,20 @@ Read on the server at request time (a missing or malformed value stops the serve
 
 Production uses https and Secure cookies. Uploads in production also need Briefcase to accept DM's proofs for its
 upload scopes.
+
+## Silicon UI
+
+Buttons, fields, menus, dialogs and the rest come from `@teamofsilicons/silicon-ui/<component>`, its tokens from
+`@teamofsilicons/silicon-ui/styles.css`; `styles/tokens.css` is loaded after it and sets this site's own colours, font,
+sizes and spacing. The version in `package.json` is exact: to update, change it there, read Silicon UI's changelog and
+look at the pages in light and dark, wide and on a phone. The site must have one copy of `motion`, or its `MotionConfig`
+(reduced motion) does not reach Silicon UI's components: `pnpm-workspace.yaml` gives Silicon UI 0.10.0 this site's version,
+until 0.10.1. `tests/silicon-ui.test.ts` checks both.
+
+- **One component is a copy**: the command palette (`components/foundation/shell/command-palette/`). DM ranks what a query
+  finds, which the package's palette cannot take yet; the file says what is added and when it can go.
+- **The public pages load no motion library**, so their links are Silicon UI's `ButtonLink` (plain HTML), and the two
+  buttons they need (copy, Try again) have small styles of their own.
 
 ## Verification
 

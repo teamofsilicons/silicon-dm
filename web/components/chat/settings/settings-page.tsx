@@ -10,7 +10,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ArrowLeft, Bell, Bug, CircleUserRound, Headphones, Keyboard, Send, Smile, Volume2 } from "lucide-react";
-import { NavItem, NavList } from "@/components/silicon-ui/nav-list/nav-list";
+import { NavItem, NavList } from "@teamofsilicons/silicon-ui/nav-list";
 import { inboxHref } from "@/lib/chat/address";
 import { useTitle } from "@/lib/chat/title";
 import { ListeningSettings, VoiceSettings } from "../voice/settings-parts";

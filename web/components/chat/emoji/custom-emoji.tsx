@@ -9,8 +9,8 @@
  */
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/silicon-ui/popover/popover";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@teamofsilicons/silicon-ui/popover";
 import { addCustomEmoji } from "@/lib/chat/api";
 import { splitCustomEmoji } from "@/lib/chat/emoji";
 import { useCustomEmoji, useEmojiOffered } from "@/lib/chat/hooks";

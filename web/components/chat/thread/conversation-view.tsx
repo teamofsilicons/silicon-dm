@@ -14,7 +14,7 @@ import { MessagesSquare, WifiOff } from "lucide-react";
 import { Problem } from "@/components/foundation/feedback/problem";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { ButtonLink } from "@/components/foundation/button-link";
-import { Button } from "@/components/silicon-ui/button/button";
+import { Button } from "@teamofsilicons/silicon-ui/button";
 import { accountName, conversationHref, conversationKind, conversationTitle, directParticipants, inboxHref, isGroupAddress, messageUrl, otherParticipants, sameAccount, type ConversationKind } from "@/lib/chat/address";
 import { deleteMessage, react, setMessagePinned, unreact } from "@/lib/chat/api";
 import { reactedBy, withReaction } from "@/lib/chat/emoji";

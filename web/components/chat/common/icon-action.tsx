@@ -7,7 +7,7 @@
  * by keyboard as well.
  */
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Tooltip } from "@/components/silicon-ui/tooltip/tooltip";
+import { Tooltip } from "@teamofsilicons/silicon-ui/tooltip";
 import { useShortcutKeys } from "@/lib/shortcuts/react";
 import { ShortcutHint } from "../keyboard/keys";
 import styles from "./common.module.css";
