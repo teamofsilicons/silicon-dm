@@ -107,10 +107,10 @@ with a key read at start from a file outside the repository; it is never written
 may use one stack at once: create your own data (a group with a unique name, a message with a unique marker) and
 assert only on it.
 
-Without the stack: copy `.env.example` to `.env` (keep it private) and fill in `ACCOUNTS_URL`, `DM_APP_SECRET`,
+Without the stack: copy `.env.example` to `.env` (keep it private) and fill in `SILICON_ACCOUNTS_BACKEND_URL`, `DM_APP_SECRET`,
 `DM_ACCOUNTS_WEBHOOK_SECRET`, `DM_DATA_KEY` (`openssl rand -base64 32`) and a Giphy key; `docker compose up -d
 postgres`; `cargo run --bin dm-migrate`, then `cargo run --bin dm-api` (on 127.0.0.1:4121); sign the CLI in with
-`cargo run -p silicon-dm-cli -- login --api-url http://127.0.0.1:4121 --accounts-url <your Silicon Accounts>`.
+`cargo run -p silicon-dm-cli -- login --dm-backend-url http://127.0.0.1:4121 --accounts-backend-url <your Silicon Accounts>`.
 `scripts/dev-accounts.sh` and `scripts/e2e-accounts.sh` run DM and its end-to-end scenarios against a Silicon
 Accounts stack on this machine (`tests/e2e/README.md`).
 

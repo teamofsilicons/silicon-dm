@@ -33,7 +33,7 @@ fn help_accounts_and_signed_out_status_answer_in_a_clean_environment() {
     assert_eq!(accounts["app_id"], "dm");
     assert_eq!(
         accounts["accounts_url"],
-        "https://accounts.teamofsilicons.com"
+        "https://backend.accounts.teamofsilicons.com"
     );
     let (code, status) = clean(&["login", "status", "--json"]);
     assert_eq!(code, Some(0));

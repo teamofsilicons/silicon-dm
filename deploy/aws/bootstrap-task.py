@@ -188,8 +188,8 @@ def operator_environment(master, host, database, app):
     environment = migration_environment(master, host, database)
     environment['DM_LOG_FILTER'] = 'error'  # dm-migrate logs to stdout; keep it to the report
     environment['DM_APP_SECRET'] = (app.get('DM_APP_SECRET') or '').strip()
-    if not environment['DM_APP_SECRET'] or not os.environ.get('ACCOUNTS_URL', '').strip():
-        raise RuntimeError('ACCOUNTS_URL (task environment) and DM_APP_SECRET (application secret) are '
+    if not environment['DM_APP_SECRET'] or not os.environ.get('SILICON_ACCOUNTS_BACKEND_URL', '').strip():
+        raise RuntimeError('SILICON_ACCOUNTS_BACKEND_URL (task environment) and DM_APP_SECRET (application secret) are '
                            'needed to check uuids with Silicon Accounts')
     return environment
 

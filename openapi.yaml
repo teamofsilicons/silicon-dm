@@ -29,7 +29,7 @@ info:
     allow-list (`/api/v1/allow-list`, kept for older clients) no longer limits anything.
   license: {name: Proprietary, identifier: LicenseRef-Proprietary}
 servers:
-  - url: https://api.dm.teamofsilicons.com
+  - url: https://backend.dm.teamofsilicons.com
 security:
   - bearerAuth: []
 tags:
@@ -3074,7 +3074,7 @@ components:
         The same access token, as DM's website hands it to its own pages so they can call the service themselves
         (httpOnly, `SameSite=Strict`, `/api/v1` only). It stands in for `Authorization: Bearer` on every route that
         takes one, only when there is no `Authorization` header and the request's `Origin` is the website's
-        (`DM_WEB_URL`); a `GET` or `HEAD` without an `Origin` is taken too. Other clients send the bearer token.
+        (`SILICON_DM_URL`); a `GET` or `HEAD` without an `Origin` is taken too. Other clients send the bearer token.
     proofAuth:
       type: apiKey
       in: header

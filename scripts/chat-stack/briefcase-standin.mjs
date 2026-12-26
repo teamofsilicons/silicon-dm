@@ -53,7 +53,7 @@ const portIndex = process.argv.indexOf('--port');
 const PORT = Number(portIndex >= 0 ? process.argv[portIndex + 1] : process.env.BRIEFCASE_STANDIN_PORT || 4541);
 const DIR = process.env.BRIEFCASE_STANDIN_DIR || join(ROOT, '.dev', 'briefcase');
 const LOG = process.env.BRIEFCASE_STANDIN_LOG || join(ROOT, '.dev', 'logs', 'briefcase.log');
-const ACCOUNTS_API_URL = (process.env.ACCOUNTS_API_URL || '').replace(/\/+$/, '');
+const ACCOUNTS_BACKEND_URL = (process.env.SILICON_ACCOUNTS_BACKEND_URL || '').replace(/\/+$/, '');
 const APP_ID = process.env.BRIEFCASE_APP_ID || 'briefcase';
 const APP_SECRET = process.env.BRIEFCASE_APP_SECRET || '';
 const SITE = (process.env.BRIEFCASE_PUBLIC_SITE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, '');
@@ -64,14 +64,14 @@ const RESERVATION_TTL_MS = 24 * 3600_000;
 const SCOPES = ['briefcase.folders.create', 'briefcase.entries.list', 'briefcase.files.read', 'briefcase.entries.trash', 'briefcase.uploads.reserve',
   'briefcase.uploads.commit', 'briefcase.uploads.status', 'briefcase.uploads.cancel', 'briefcase.invitations.create', 'briefcase.link_access.update'];
 
-for (const [name, value] of [['ACCOUNTS_API_URL', ACCOUNTS_API_URL], ['BRIEFCASE_APP_SECRET', APP_SECRET]]) {
+for (const [name, value] of [['SILICON_ACCOUNTS_BACKEND_URL', ACCOUNTS_BACKEND_URL], ['BRIEFCASE_APP_SECRET', APP_SECRET]]) {
   if (!value) {
     process.stderr.write(`briefcase stand-in: ${name} is not set (scripts/chat-stack/up.sh sets it from the stack)\n`);
     process.exit(2);
   }
 }
-if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(ACCOUNTS_API_URL).hostname)) {
-  process.stderr.write(`briefcase stand-in: ACCOUNTS_API_URL ${ACCOUNTS_API_URL} is not on this machine; the stand-in only verifies proofs with a local stack\n`);
+if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(ACCOUNTS_BACKEND_URL).hostname)) {
+  process.stderr.write(`briefcase stand-in: SILICON_ACCOUNTS_BACKEND_URL ${ACCOUNTS_BACKEND_URL} is not on this machine; the stand-in only verifies proofs with a local stack\n`);
   process.exit(2);
 }
 
@@ -215,7 +215,7 @@ async function authorizeProof(req, scope) {
   }
   let verification;
   try {
-    const answer = await fetch(`${ACCOUNTS_API_URL}/v1/proofs/verify`, {
+    const answer = await fetch(`${ACCOUNTS_BACKEND_URL}/v1/proofs/verify`, {
       method: 'POST',
       headers: { authorization: `Basic ${Buffer.from(`${APP_ID}:${APP_SECRET}`).toString('base64')}`, 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ proof_token: token }),
@@ -788,7 +788,7 @@ function publicRead(req, res, ownerSegment, pathSegments, url) {
 // ------------------------------------------------------------------------------------------------ the server
 
 async function controls(req, res, url) {
-  if (url.pathname === '/_health') return sendJson(res, 200, { ok: true, service: 'briefcase-stand-in', port: PORT, accounts_api_url: ACCOUNTS_API_URL, data_dir: DIR });
+  if (url.pathname === '/_health') return sendJson(res, 200, { ok: true, service: 'briefcase-stand-in', port: PORT, accounts_api_url: ACCOUNTS_BACKEND_URL, data_dir: DIR });
   if (url.pathname === '/_state') {
     const uploads = Object.values(state.uploads).map(({ capability_hash: _hash, request_hash: _request, storage_token: _token, ...rest }) => (arriving.has(rest.upload_id) ? { ...rest, received: arriving.get(rest.upload_id) } : rest));
     return sendJson(res, 200, { accounts: Object.values(state.accounts), entries: Object.values(state.entries).map((entry) => ({ ...entryView(entry), owner: entry.owner, link: linkAccess(entry) })), uploads });
@@ -929,7 +929,7 @@ server.on('checkContinue', (req, res) => {
 });
 server.requestTimeout = 0;
 server.listen(PORT, '127.0.0.1', () => {
-  process.stdout.write(`briefcase stand-in listening on http://127.0.0.1:${PORT} (data ${DIR}, proofs verified at ${ACCOUNTS_API_URL})\n`);
+  process.stdout.write(`briefcase stand-in listening on http://127.0.0.1:${PORT} (data ${DIR}, proofs verified at ${ACCOUNTS_BACKEND_URL})\n`);
 });
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {

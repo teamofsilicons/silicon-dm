@@ -494,7 +494,7 @@ test("a fresh production server of this build gives a request's body a day and k
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const server = spawn("./node_modules/.bin/next", ["start", "--port", String(port)], {
-    env: { ...process.env, PORT: String(port), PUBLIC_URL: base, NEXT_DIST_DIR: process.env.E2E_DIST_DIR || ".next-e2e", NEXT_TELEMETRY_DISABLED: "1", NODE_OPTIONS: `--import=${observer}`, ...(process.env.E2E_SESSION_SECRET ? { SESSION_SECRET: process.env.E2E_SESSION_SECRET } : {}) },
+    env: { ...process.env, PORT: String(port), SILICON_DM_URL: base, NEXT_DIST_DIR: process.env.E2E_DIST_DIR || ".next-e2e", NEXT_TELEMETRY_DISABLED: "1", NODE_OPTIONS: `--import=${observer}`, ...(process.env.E2E_SESSION_SECRET ? { SESSION_SECRET: process.env.E2E_SESSION_SECRET } : {}) },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";

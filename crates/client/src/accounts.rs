@@ -18,10 +18,10 @@ use silicon_accounts_client::{AccountsClient, Secret, TokenResponse};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use url::Url;
 
-use crate::ActorType;
+use crate::{ActorType, endpoints};
 
-/// The production Silicon Accounts.
-pub const DEFAULT_ACCOUNTS_URL: &str = "https://accounts.teamofsilicons.com";
+/// The production Silicon Accounts service.
+pub const DEFAULT_ACCOUNTS_URL: &str = endpoints::ACCOUNTS_BACKEND_URL;
 /// The longest a device sign-in waits: its codes expire after 10 minutes.
 pub const DEVICE_MAX_WAIT: Duration = Duration::from_secs(600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -195,16 +195,16 @@ fn now() -> u64 {
         .as_secs()
 }
 
-/// Normalizes a Silicon Accounts URL: https, or http for this machine; no query, fragment
+/// Normalizes the address of a Silicon Accounts service: https, or http for this machine; no query, fragment
 /// or credentials; no trailing slash.
 pub fn normalize_accounts_url(raw: &str) -> Result<String, SignInError> {
     let trimmed = raw.trim();
     let invalid = |why: String| {
         SignInError::new(
             "invalid_accounts_url",
-            format!("The Silicon Accounts URL `{trimmed}` {why}."),
+            format!("The Silicon Accounts address `{trimmed}` {why}."),
             format!(
-                "Set ACCOUNTS_URL (or --accounts-url) to a URL such as {DEFAULT_ACCOUNTS_URL}, or http://localhost:<port> for a local stack."
+                "Set SILICON_ACCOUNTS_BACKEND_URL (or --accounts-backend-url) to an address such as {DEFAULT_ACCOUNTS_URL}, or http://localhost:<port> for a local stack."
             ),
         )
     };
@@ -286,9 +286,21 @@ impl PublicClient {
             app_id,
         })
     }
-    /// The normalized Silicon Accounts URL (no trailing slash).
+    /// The normalized address of the Silicon Accounts service (no trailing slash).
     pub fn accounts_url(&self) -> &str {
         &self.base
+    }
+    /// The name this Silicon Accounts signs its tokens with (`iss`): known for the production
+    /// one, otherwise read from its `/.well-known/openid-configuration`.
+    pub async fn issuer(&self) -> Result<String, SignInError> {
+        if self.base == endpoints::ACCOUNTS_BACKEND_URL {
+            return Ok(endpoints::ACCOUNTS_ISSUER.to_owned());
+        }
+        self.accounts
+            .oidc_discovery()
+            .await
+            .map(|discovery| discovery.issuer.trim_end_matches('/').to_owned())
+            .map_err(|error| accounts_error(&error, "ask Silicon Accounts for its name"))
     }
     pub fn app_id(&self) -> &str {
         &self.app_id
@@ -414,7 +426,7 @@ impl PublicClient {
                 SignInError::new(
                     "invalid_token_response",
                     "Silicon Accounts answered the token exchange with a body dm cannot read.",
-                    "Check ACCOUNTS_URL points at Silicon Accounts, then mint a new token.",
+                    "Check SILICON_ACCOUNTS_BACKEND_URL points at Silicon Accounts, then mint a new token.",
                 )
             })?;
             return sign_in_session(tokens);
@@ -515,7 +527,7 @@ fn transport(error: &reqwest::Error, action: &str) -> SignInError {
     SignInError::new(
         "accounts_unreachable",
         format!("dm could not {action}: {why}."),
-        "Check the network and ACCOUNTS_URL, then try again.",
+        "Check the network and SILICON_ACCOUNTS_BACKEND_URL, then try again.",
     )
     .retryable()
 }
@@ -549,7 +561,7 @@ fn accounts_error(error: &silicon_accounts_client::Error, action: &str) -> SignI
         other => SignInError::new(
             "accounts_error",
             format!("dm could not {action}: {other}"),
-            "Check ACCOUNTS_URL points at Silicon Accounts, then try again.",
+            "Check SILICON_ACCOUNTS_BACKEND_URL points at Silicon Accounts, then try again.",
         ),
     }
 }
@@ -565,7 +577,7 @@ fn sign_in_session(tokens: TokenResponse) -> Result<Session, SignInError> {
         return Err(SignInError::new(
             "invalid_token_response",
             "Silicon Accounts signed the account in but did not say which account it is.",
-            "Check ACCOUNTS_URL points at Silicon Accounts, then sign in again.",
+            "Check SILICON_ACCOUNTS_BACKEND_URL points at Silicon Accounts, then sign in again.",
         ));
     }
     Ok(session)
@@ -758,10 +770,10 @@ mod tests {
     #[test]
     fn accounts_urls_are_https_or_this_machine() {
         assert_eq!(
-            normalize_accounts_url("https://accounts.teamofsilicons.com/")
+            normalize_accounts_url("https://backend.accounts.teamofsilicons.com/")
                 .ok()
                 .as_deref(),
-            Some("https://accounts.teamofsilicons.com")
+            Some("https://backend.accounts.teamofsilicons.com")
         );
         assert_eq!(
             normalize_accounts_url(" http://localhost:9590 ")
@@ -770,11 +782,11 @@ mod tests {
             Some("http://localhost:9590")
         );
         for bad in [
-            "http://accounts.teamofsilicons.com",
+            "http://backend.accounts.teamofsilicons.com",
             "ftp://localhost",
-            "https://a:b@accounts.teamofsilicons.com",
-            "https://accounts.teamofsilicons.com/?x",
-            "accounts.teamofsilicons.com",
+            "https://a:b@backend.accounts.teamofsilicons.com",
+            "https://backend.accounts.teamofsilicons.com/?x",
+            "backend.accounts.teamofsilicons.com",
         ] {
             assert_eq!(
                 normalize_accounts_url(bad).map_err(|e| e.code().to_owned()),

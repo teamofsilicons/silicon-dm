@@ -41,7 +41,7 @@ impl AppState {
         }
     }
 
-    /// Whether DM hands updates to Ting (only when `DM_TING_URL` is set).
+    /// Whether DM hands updates to Ting (`SILICON_TING_BACKEND_URL`).
     #[must_use]
     pub fn ting_enabled(&self) -> bool {
         self.settings.ting.base_url.is_some()

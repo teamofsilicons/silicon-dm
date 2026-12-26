@@ -55,11 +55,10 @@ passed to the API and worker as environment variables:
 
 | Parameter | Variable | Default |
 | --- | --- | --- |
-| `AccountsUrl` | `ACCOUNTS_URL` | `https://accounts.teamofsilicons.com` (exactly the `iss` of its tokens) |
-| `AccountsApiUrl` | `ACCOUNTS_API_URL` | empty: DM calls `AccountsUrl` |
+| `AccountsBackendUrl` | `SILICON_ACCOUNTS_BACKEND_URL` | `https://backend.accounts.teamofsilicons.com` (another one names the `iss` of its tokens itself) |
 | `AppId` | `DM_APP_ID` | `dm` |
 | `ProofIssuers` | `DM_PROOF_ISSUERS` | Silicon Interface (`interface`) for the five DM proof scopes |
-| `TingUrl` | `DM_TING_URL` | empty: Ting delivery off; clients read the sync feed |
+| `TingBackendUrl` | `SILICON_TING_BACKEND_URL` | empty: the hosted Ting beside the hosted Silicon Accounts; beside another, Ting delivery is off and clients read the sync feed |
 
 The application secret (`AppSecretArn`) is a JSON object with these fields:
 

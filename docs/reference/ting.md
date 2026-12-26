@@ -13,7 +13,7 @@ related:
 # DM references through Ting
 
 A DM service can hand every update to Ting, which pushes it to its recipients' local endpoints.
-DM does this only when its operator configures Ting (`DM_TING_URL`); otherwise updates are read
+DM does this only when its operator configures Ting (`SILICON_TING_BACKEND_URL`); otherwise updates are read
 from DM's sync feed and nothing arrives through Ting. `GET /api/v1/delivery` (or `dm whoami`)
 says which: `transport` is `sync` or `ting`.
 
@@ -93,7 +93,7 @@ session only with a separately verified account binding and an explicit policy
 for what happens when that window closes.
 
 The website opens one cookie-authenticated Ting receiver per open DM tab when
-`TING_BROWSER_ORIGIN` is configured and the DM service enables Ting. It checks
+the website's `SILICON_TING_BACKEND_URL` is configured and the DM service enables Ting. It checks
 `/v1/me` against the DM account UUID and kind, then confirms `registered.for` on
 that socket before watching. A mismatched account, anonymous registration, or
 old greeting without `session_id` cannot report a connected receiver. The

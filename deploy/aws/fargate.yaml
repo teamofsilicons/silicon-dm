@@ -23,16 +23,11 @@ Parameters:
   PublicHostName:
     Type: String
     Default: backend.dm.teamofsilicons.com
-  AccountsUrl:
+  AccountsBackendUrl:
     Type: String
-    Default: https://accounts.teamofsilicons.com
+    Default: https://backend.accounts.teamofsilicons.com
     AllowedPattern: ^https://[^/\s]+$
-    Description: Silicon Accounts public origin, exactly the iss of its tokens (no trailing slash).
-  AccountsApiUrl:
-    Type: String
-    Default: ""
-    AllowedPattern: ^(https://[^\s]+)?$
-    Description: Optional server-to-server Silicon Accounts origin; empty uses AccountsUrl.
+    Description: The Silicon Accounts service (no trailing slash). DM reads the rest, such as the iss of its tokens, from it.
   AppId:
     Type: String
     Default: dm
@@ -43,11 +38,11 @@ Parameters:
     Default: dm.conversations.read=interface,dm.messages.read=interface,dm.messages.write=interface,dm.receipts.write=interface,dm.drafts.write=interface
     AllowedPattern: ^[a-z0-9._=,-]*$
     Description: Apps whose User verification proofs DM accepts, per scope (scope=app,...); empty accepts none.
-  TingUrl:
+  TingBackendUrl:
     Type: String
     Default: ""
     AllowedPattern: ^(https://[^/\s]+)?$
-    Description: Ting origin; empty keeps Ting delivery off and clients read DM's sync feed.
+    Description: The Ting service; empty uses the hosted Ting beside the hosted Silicon Accounts, and none beside another.
   BootstrapImageUri:
     Type: String
     Description: ARM64 image containing the reviewed one-off bootstrap script and DM migrator.
@@ -616,12 +611,9 @@ Resources:
             Ref: RuntimeSecret
         # The cutover commands (draft-identity-mapping, link-identities) check uuids
         # with Silicon Accounts as DM's app.
-        - Name: ACCOUNTS_URL
+        - Name: SILICON_ACCOUNTS_BACKEND_URL
           Value:
-            Ref: AccountsUrl
-        - Name: ACCOUNTS_API_URL
-          Value:
-            Ref: AccountsApiUrl
+            Ref: AccountsBackendUrl
         - Name: DM_APP_ID
           Value:
             Ref: AppId
@@ -682,24 +674,21 @@ Resources:
           Value: production
         - Name: DM_BIND_ADDR
           Value: 0.0.0.0:8080
-        - Name: DM_PUBLIC_BASE_URL
+        - Name: SILICON_DM_BACKEND_URL
           Value:
-            Fn::Sub: https://${PublicHostName}/api/v1
-        - Name: ACCOUNTS_URL
+            Fn::Sub: https://${PublicHostName}
+        - Name: SILICON_ACCOUNTS_BACKEND_URL
           Value:
-            Ref: AccountsUrl
-        - Name: ACCOUNTS_API_URL
-          Value:
-            Ref: AccountsApiUrl
+            Ref: AccountsBackendUrl
         - Name: DM_APP_ID
           Value:
             Ref: AppId
         - Name: DM_PROOF_ISSUERS
           Value:
             Ref: ProofIssuers
-        - Name: DM_TING_URL
+        - Name: SILICON_TING_BACKEND_URL
           Value:
-            Ref: TingUrl
+            Ref: TingBackendUrl
         - Name: DM_DATABASE_MAX_CONNECTIONS
           Value: '16'
         - Name: DM_DATABASE_MIN_CONNECTIONS
@@ -826,24 +815,21 @@ Resources:
           Value: production
         - Name: DM_BIND_ADDR
           Value: 0.0.0.0:8080
-        - Name: DM_PUBLIC_BASE_URL
+        - Name: SILICON_DM_BACKEND_URL
           Value:
-            Fn::Sub: https://${PublicHostName}/api/v1
-        - Name: ACCOUNTS_URL
+            Fn::Sub: https://${PublicHostName}
+        - Name: SILICON_ACCOUNTS_BACKEND_URL
           Value:
-            Ref: AccountsUrl
-        - Name: ACCOUNTS_API_URL
-          Value:
-            Ref: AccountsApiUrl
+            Ref: AccountsBackendUrl
         - Name: DM_APP_ID
           Value:
             Ref: AppId
         - Name: DM_PROOF_ISSUERS
           Value:
             Ref: ProofIssuers
-        - Name: DM_TING_URL
+        - Name: SILICON_TING_BACKEND_URL
           Value:
-            Ref: TingUrl
+            Ref: TingBackendUrl
         - Name: DM_DATABASE_MAX_CONNECTIONS
           Value: '4'
         - Name: DM_DATABASE_MIN_CONNECTIONS

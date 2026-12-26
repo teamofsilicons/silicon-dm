@@ -1,7 +1,7 @@
 //! The `dm` command tree. Every command says what it is for, how it combines with the
 //! others and what its flags do; examples use account ids (`c:ada`, `si:scout`).
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use silicon_dm_client::runtime::store::{DEFAULT_ACCOUNTS_URL, DEFAULT_API_URL};
+use silicon_dm_client::endpoints::DM_DOCS_URL;
 use std::path::PathBuf;
 
 const TOP_HELP: &str = "\
@@ -38,7 +38,7 @@ OUTPUT AND ERRORS
   response.error, and dm exits 1.
 
 Silicon Apps installs and updates dm: silicon-apps install dm.
-Docs: https://docs.dm.teamofsilicons.com  Every command has --help.";
+Docs: {docs}  Every command has --help.";
 
 const LOGIN_HELP: &str = "\
 HOW TO SIGN IN
@@ -155,7 +155,7 @@ NEXT: dm messages send c:ada --speak '...'; dm docs voice";
     version,
     about = "DM: messages between Carbons and Silicons, signed in with Silicon Accounts",
     arg_required_else_help = true,
-    after_help = TOP_HELP
+    after_help = TOP_HELP.replace("{docs}", DM_DOCS_URL)
 )]
 pub struct Cli {
     /// Local profile (one signed-in account each); default: the one chosen with dm profiles use, else default.
@@ -197,9 +197,9 @@ pub enum Command {
         after_help = "Other machines and other profiles stay signed in. Requests already queued stay queued and are sent after the same account signs in again.\nEXAMPLES\n  dm logout\n  dm --profile ops logout\nNEXT: dm login"
     )]
     Logout,
-    /// DM's Silicon Accounts settings: app id, Silicon Accounts URL, DM API URL (offline).
+    /// DM's Silicon Accounts settings: app id, the addresses of Silicon Accounts and DM (offline).
     #[command(
-        after_help = "Needs no sign-in, no network and no state; always exits 0. Honours ACCOUNTS_URL and DM_API_URL. sign_in names the commands: a Silicon signs in to Silicon Accounts first (silicon_accounts_first), then hands dm a short-lived token (silicon).\nEXAMPLES\n  dm accounts --json\n  ACCOUNTS_URL=http://localhost:9840 dm accounts --json\nNEXT: dm login"
+        after_help = "Needs no sign-in, no network and no state; always exits 0. Honours SILICON_ACCOUNTS_BACKEND_URL, SILICON_DM_BACKEND_URL and the addresses saved with dm config set. sign_in names the commands: a Silicon signs in to Silicon Accounts first (silicon_accounts_first), then hands dm a short-lived token (silicon).\nEXAMPLES\n  dm accounts --json\n  SILICON_ACCOUNTS_BACKEND_URL=http://localhost:9840 dm accounts --json\nNEXT: dm login"
     )]
     Accounts,
     /// The same object as dm accounts (kept for Silicon runtimes that still ask for it).
@@ -327,7 +327,7 @@ pub enum Command {
         #[command(subcommand)]
         command: Profiles,
     },
-    /// Where DM keeps its state.
+    /// Where DM keeps its state, and the addresses a profile signs in at.
     Config {
         #[command(subcommand)]
         command: ConfigCommand,
@@ -408,18 +408,14 @@ pub struct LoginArgs {
     /// Read the short-lived token from a file; '-' reads standard input (as --slt-stdin).
     #[arg(long, value_name = "FILE", conflicts_with = "slt")]
     pub token_file: Option<PathBuf>,
-    /// The DM service to sign in to.
-    #[arg(
-        long,
-        env = "DM_API_URL",
-        default_value = DEFAULT_API_URL,
-        value_name = "URL",
-        alias = "base-url"
-    )]
-    pub api_url: String,
-    /// The Silicon Accounts that signs DM in.
-    #[arg(long, env = "ACCOUNTS_URL", default_value = DEFAULT_ACCOUNTS_URL, value_name = "URL")]
-    pub accounts_url: String,
+    /// The DM service to sign in to; default: the address saved with dm config set, else the
+    /// production one.
+    #[arg(long, env = "SILICON_DM_BACKEND_URL", value_name = "URL")]
+    pub dm_backend_url: Option<String>,
+    /// The Silicon Accounts that signs DM in; default: the address saved with dm config set,
+    /// else the production one.
+    #[arg(long, env = "SILICON_ACCOUNTS_BACKEND_URL", value_name = "URL")]
+    pub accounts_backend_url: Option<String>,
     /// Open the approval page in a browser (device flow); otherwise nothing is opened.
     #[arg(long)]
     pub open: bool,
@@ -1370,6 +1366,15 @@ pub enum Profiles {
     },
 }
 
+/// An address a profile keeps.
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum AddressSetting {
+    /// The DM service.
+    DmBackendUrl,
+    /// The Silicon Accounts service that signs DM in.
+    AccountsBackendUrl,
+}
+
 #[derive(Subcommand)]
 pub enum ConfigCommand {
     /// Keep DM's state under LOCATION/.silicon-dm (LOCATION must be a directory).
@@ -1379,6 +1384,25 @@ pub enum ConfigCommand {
     Home {
         /// An existing directory; DM keeps its state in LOCATION/.silicon-dm.
         location: PathBuf,
+    },
+    /// Save the address of the DM service or of Silicon Accounts for this profile.
+    #[command(
+        after_help = "An option of dm login and an environment variable (SILICON_DM_BACKEND_URL, SILICON_ACCOUNTS_BACKEND_URL) come before a saved address. A sign-in is only ever used at the address it was made at, so changing one signs the profile out.\nEXAMPLES\n  dm config set accounts-backend-url https://backend.accounts.example.com\n  dm --profile local config set dm-backend-url http://localhost:4121\nNEXT: dm login"
+    )]
+    Set {
+        /// Which address.
+        #[arg(value_enum)]
+        setting: AddressSetting,
+        /// The address alone, without a path: https, or http for this machine.
+        #[arg(value_name = "URL")]
+        url: String,
+    },
+    /// Go back to the production address of one setting.
+    #[command(after_help = "EXAMPLES\n  dm config unset accounts-backend-url\nNEXT: dm login")]
+    Unset {
+        /// Which address.
+        #[arg(value_enum)]
+        setting: AddressSetting,
     },
     /// Retired: DM records no telemetry. Accepted and does nothing.
     #[command(hide = true)]

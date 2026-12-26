@@ -1,5 +1,7 @@
 //! Typed, validated runtime configuration.
 
+pub mod endpoints;
+
 use std::{
     env,
     net::SocketAddr,
@@ -32,9 +34,10 @@ pub struct Settings {
     pub accounts: AccountsSettings,
     /// Key material for the sync-cursor MAC and at-rest encryption of stored proofs.
     pub data_key: DataKey,
-    /// Ting delivery; disabled unless `DM_TING_URL` is set.
+    /// Ting delivery; on with the hosted Silicon Accounts, or where
+    /// `SILICON_TING_BACKEND_URL` says.
     pub ting: TingSettings,
-    /// Silicon Contacts API origin.
+    /// The Silicon Contacts service (`SILICON_CONTACTS_BACKEND_URL`).
     pub contacts_url: Url,
     /// Giphy settings.
     pub providers: ProviderSettings,
@@ -46,7 +49,7 @@ pub struct Settings {
     pub reporting: Option<ReportingSettings>,
     /// Bug reports one account may send in an hour (`DM_REPORTS_PER_HOUR`, default 10).
     pub reports_per_hour: u32,
-    /// Website origin used in chat invitation emails (`DM_WEB_URL`).
+    /// Website origin used in chat invitation emails (`SILICON_DM_URL`).
     pub web_url: Url,
     /// Voices, speech rendering and transcription through Deepgram.
     pub speech: SpeechSettings,
@@ -328,10 +331,11 @@ pub struct DatabaseSettings {
 /// Silicon Accounts and send its access tokens (`aud` = the app id) as bearer tokens.
 #[derive(Clone, Debug)]
 pub struct AccountsSettings {
-    /// Public origin of Silicon Accounts (`ACCOUNTS_URL`), exactly the `iss` of its tokens.
-    pub issuer: String,
-    /// Origin DM calls server to server (`ACCOUNTS_API_URL`, default `ACCOUNTS_URL`).
+    /// The Silicon Accounts service DM calls and trusts (`SILICON_ACCOUNTS_BACKEND_URL`).
     pub api_url: Url,
+    /// Exactly the `iss` of its tokens, where it is known without asking. `None`: its own
+    /// `/.well-known/openid-configuration` names it, read when DM starts.
+    pub issuer: Option<String>,
     /// This app's id (`DM_APP_ID`, default `dm`).
     pub app_id: String,
     /// This app's secret (`DM_APP_SECRET`); never leaves the server.
@@ -465,7 +469,7 @@ impl DataKey {
 /// Ting's app id in Silicon Accounts unless `DM_TING_APP_ID` names another.
 pub const DEFAULT_TING_APP_ID: &str = "ting";
 
-/// Ting delivery transport. Off unless `DM_TING_URL` is set.
+/// Ting delivery transport.
 #[derive(Clone, Debug)]
 pub struct TingSettings {
     /// Ting API origin, without a path prefix or credentials. `None` disables delivery
@@ -520,8 +524,9 @@ pub struct WorkerSettings {
 }
 
 /// Environment variables DM no longer reads: those of the IAM/Honeycomb era, and the
-/// telemetry settings (DM records no telemetry since 0.16).
-pub const OBSOLETE_VARIABLES: [&str; 15] = [
+/// telemetry settings (DM records no telemetry since 0.16), and the addresses that
+/// [`endpoints`] now reads under one name in every app.
+pub const OBSOLETE_VARIABLES: [&str; 21] = [
     "DM_IAM_BASE_URL",
     "DM_IAM_APP_ID",
     "DM_IAM_APP_SECRET",
@@ -537,6 +542,12 @@ pub const OBSOLETE_VARIABLES: [&str; 15] = [
     "DM_TELEMETRY_ENABLED",
     "DM_TELEMETRY_HOME",
     "DM_SPACE_STATION_TABLE_KEY",
+    "ACCOUNTS_URL",
+    "ACCOUNTS_API_URL",
+    "DM_PUBLIC_BASE_URL",
+    "DM_WEB_URL",
+    "DM_CONTACTS_URL",
+    "DM_TING_URL",
 ];
 
 /// Configuration load or validation error with secrets redacted.
@@ -565,24 +576,25 @@ impl Settings {
         let environment = parse_or("DM_ENVIRONMENT", "development")?;
         let server = ServerSettings {
             bind_addr: parse_or("DM_BIND_ADDR", "127.0.0.1:8080")?,
-            public_base_url: parse_required("DM_PUBLIC_BASE_URL")?,
+            public_base_url: endpoints::api_base(&endpoints::address(
+                endpoints::DM_BACKEND_URL_VARIABLE,
+                endpoints::DM_BACKEND_URL,
+                environment,
+            )?),
             request_timeout: duration_seconds("DM_REQUEST_TIMEOUT_SECONDS", 15)?,
             max_body_bytes: parse_or("DM_MAX_HTTP_BODY_BYTES", "134217728")?,
             shutdown_timeout: duration_seconds("DM_SHUTDOWN_TIMEOUT_SECONDS", 30)?,
         };
         let database = database_settings()?;
-        let issuer = required("ACCOUNTS_URL")?.trim_end_matches('/').to_owned();
-        let issuer_url: Url = issuer
-            .parse()
-            .map_err(|error| invalid("ACCOUNTS_URL", format!("is not a URL ({error})")))?;
+        let accounts_url = endpoints::address(
+            endpoints::ACCOUNTS_BACKEND_URL_VARIABLE,
+            endpoints::ACCOUNTS_BACKEND_URL,
+            environment,
+        )?;
+        let ting_url = endpoints::ting(&accounts_url, environment)?;
         let accounts = AccountsSettings {
-            api_url: match optional("ACCOUNTS_API_URL") {
-                Some(value) => value.parse().map_err(|error| {
-                    invalid("ACCOUNTS_API_URL", format!("is not a URL ({error})"))
-                })?,
-                None => issuer_url,
-            },
-            issuer,
+            issuer: endpoints::known_issuer(&accounts_url),
+            api_url: accounts_url,
             app_id: optional("DM_APP_ID").unwrap_or_else(|| "dm".to_owned()),
             app_secret: SecretString::from(required("DM_APP_SECRET")?),
             webhook_secret: SecretString::from(required("DM_ACCOUNTS_WEBHOOK_SECRET")?),
@@ -618,13 +630,7 @@ impl Settings {
             accounts,
             data_key,
             ting: TingSettings {
-                base_url: optional("DM_TING_URL")
-                    .map(|value| {
-                        value.parse().map_err(|error| {
-                            invalid("DM_TING_URL", format!("is not a URL ({error})"))
-                        })
-                    })
-                    .transpose()?,
+                base_url: ting_url,
                 app_id: optional("DM_TING_APP_ID")
                     .unwrap_or_else(|| DEFAULT_TING_APP_ID.to_owned()),
                 request_timeout: duration_seconds("DM_TING_REQUEST_TIMEOUT_SECONDS", 15)?,
@@ -643,9 +649,17 @@ impl Settings {
                     })
                 })
                 .transpose()?,
-            contacts_url: parse_or("DM_CONTACTS_URL", "https://contacts.teamofsilicons.com")?,
+            contacts_url: endpoints::address(
+                endpoints::CONTACTS_BACKEND_URL_VARIABLE,
+                endpoints::CONTACTS_BACKEND_URL,
+                environment,
+            )?,
             reports_per_hour: parse_or("DM_REPORTS_PER_HOUR", "10")?,
-            web_url: parse_or("DM_WEB_URL", "https://dm.teamofsilicons.com")?,
+            web_url: endpoints::address(
+                endpoints::DM_URL_VARIABLE,
+                endpoints::DM_URL,
+                environment,
+            )?,
             speech: SpeechSettings::from_env()?,
             log_filter: parse_or("DM_LOG_FILTER", "info,silicon_dm=debug")?,
         };
@@ -665,8 +679,6 @@ impl Settings {
     }
 
     fn validate(&self) -> Result<(), SettingsError> {
-        validate_web_url(&self.web_url, self.environment)?;
-        validate_url("DM_CONTACTS_URL", &self.contacts_url, self.environment)?;
         if let Some(reporting) = &self.reporting {
             validate_url(
                 "DM_POSTMARK_EMAIL_URL",
@@ -674,18 +686,6 @@ impl Settings {
                 self.environment,
             )?;
         }
-        validate_url(
-            "DM_PUBLIC_BASE_URL",
-            &self.server.public_base_url,
-            self.environment,
-        )?;
-        let issuer: Url = self
-            .accounts
-            .issuer
-            .parse()
-            .map_err(|error| invalid("ACCOUNTS_URL", format!("is not a URL ({error})")))?;
-        validate_url("ACCOUNTS_URL", &issuer, self.environment)?;
-        validate_url("ACCOUNTS_API_URL", &self.accounts.api_url, self.environment)?;
         validate_app_id("DM_APP_ID", &self.accounts.app_id)?;
         if !self
             .accounts
@@ -762,8 +762,7 @@ impl Settings {
         self.speech.validate(self.environment)
     }
 
-    /// `DM_TING_APP_ID` names another app than DM, and `DM_TING_URL` (when set) is an
-    /// origin this environment may use.
+    /// `DM_TING_APP_ID` names another app than DM.
     fn validate_ting(&self) -> Result<(), SettingsError> {
         validate_app_id("DM_TING_APP_ID", &self.ting.app_id)?;
         if self.ting.app_id == self.accounts.app_id {
@@ -771,15 +770,6 @@ impl Settings {
                 "DM_TING_APP_ID",
                 "must be Ting's app id, not DM's own (Silicon Accounts never issues an app a proof for itself)",
             ));
-        }
-        if let Some(ting) = &self.ting.base_url {
-            validate_url("DM_TING_URL", ting, self.environment)?;
-            if ting.path() != "/" {
-                return Err(invalid(
-                    "DM_TING_URL",
-                    "must be an origin without a path, query or fragment",
-                ));
-            }
         }
         Ok(())
     }
@@ -840,16 +830,6 @@ fn optional(name: &'static str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-fn parse_required<T>(name: &'static str) -> Result<T, SettingsError>
-where
-    T: FromStr,
-    T::Err: std::fmt::Display,
-{
-    required(name)?
-        .parse()
-        .map_err(|error| invalid(name, error))
-}
-
 fn parse_or<T>(name: &'static str, default: &str) -> Result<T, SettingsError>
 where
     T: FromStr,
@@ -876,17 +856,6 @@ fn duration_milliseconds(name: &'static str, default: u64) -> Result<Duration, S
         return Err(invalid(name, "must be positive"));
     }
     Ok(Duration::from_millis(milliseconds))
-}
-
-fn validate_web_url(url: &Url, environment: RuntimeEnvironment) -> Result<(), SettingsError> {
-    validate_url("DM_WEB_URL", url, environment)?;
-    if url.path() != "/" || url.query().is_some() || url.fragment().is_some() {
-        return Err(invalid(
-            "DM_WEB_URL",
-            "must be a website origin, without a path, query or fragment",
-        ));
-    }
-    Ok(())
 }
 
 fn validate_url(
@@ -1036,9 +1005,9 @@ mod tests {
     fn base_environment() -> Vec<(&'static str, &'static str)> {
         vec![
             ("DM_ENVIRONMENT", "test"),
-            ("DM_PUBLIC_BASE_URL", "http://localhost:4121/api/v1"),
+            ("SILICON_DM_BACKEND_URL", "http://localhost:4121"),
             ("DM_DATABASE_URL", "postgres://user:secret@localhost/dm"),
-            ("ACCOUNTS_URL", "http://localhost:9590"),
+            ("SILICON_ACCOUNTS_BACKEND_URL", "http://localhost:9590"),
             ("DM_APP_SECRET", "sa_app_test"),
             ("DM_ACCOUNTS_WEBHOOK_SECRET", "whsec_test"),
             (
@@ -1062,9 +1031,16 @@ mod tests {
                 "complete" => {
                     let settings = loaded.unwrap_or_else(|error| panic!("{error}"));
                     assert_eq!(settings.accounts.app_id, "dm");
-                    assert_eq!(settings.accounts.issuer, "http://localhost:9590");
+                    assert_eq!(settings.accounts.issuer, None, "its own discovery names it");
+                    assert_eq!(
+                        settings.server.public_base_url.as_str(),
+                        "http://localhost:4121/api/v1/"
+                    );
                     assert_eq!(settings.accounts.api_url.as_str(), "http://localhost:9590/");
-                    assert!(settings.ting.base_url.is_none(), "Ting is off by default");
+                    assert!(
+                        settings.ting.base_url.is_none(),
+                        "Ting is off beside an Accounts of your own"
+                    );
                     assert_eq!(settings.ting.app_id, "ting");
                     assert!(
                         settings.accounts.proof_issuers.is_empty(),
@@ -1162,11 +1138,32 @@ mod tests {
                         Err(SettingsError::Missing("DM_APP_SECRET"))
                     ));
                 }
-                "missing_accounts_url" => {
-                    assert!(matches!(
-                        loaded,
-                        Err(SettingsError::Missing("ACCOUNTS_URL"))
-                    ));
+                "default_addresses" => {
+                    let settings = loaded.unwrap_or_else(|error| panic!("{error}"));
+                    let ting = settings.ting.base_url.map(|url| url.to_string());
+                    assert_eq!(
+                        [
+                            settings.server.public_base_url.as_str(),
+                            settings.web_url.as_str(),
+                            settings.accounts.api_url.as_str(),
+                            settings.accounts.issuer.as_deref().unwrap_or_default(),
+                            settings.contacts_url.as_str(),
+                            ting.as_deref().unwrap_or_default(),
+                        ],
+                        [
+                            "https://backend.dm.teamofsilicons.com/api/v1/",
+                            "https://dm.teamofsilicons.com/",
+                            "https://backend.accounts.teamofsilicons.com/",
+                            "https://accounts.teamofsilicons.com",
+                            "https://backend.contacts.teamofsilicons.com/",
+                            "https://backend.ting.teamofsilicons.com/",
+                        ]
+                    );
+                    assert_eq!(
+                        Settings::obsolete_variables_present(),
+                        vec!["ACCOUNTS_URL", "DM_PUBLIC_BASE_URL"],
+                        "the old names are named at start and not read"
+                    );
                 }
                 "public_http_accounts" => {
                     let error = loaded
@@ -1175,7 +1172,7 @@ mod tests {
                         .unwrap_or_default();
                     assert!(
                         error.starts_with(
-                            "invalid environment variable ACCOUNTS_URL: must use HTTPS"
+                            "invalid environment variable SILICON_ACCOUNTS_BACKEND_URL: must use HTTPS"
                         ),
                         "{error}"
                     );
@@ -1222,7 +1219,8 @@ mod tests {
                 }
                 "with_options" => {
                     let settings = loaded.unwrap_or_else(|error| panic!("{error}"));
-                    assert_eq!(settings.accounts.api_url.as_str(), "http://127.0.0.1:9589/");
+                    assert_eq!(settings.contacts_url.as_str(), "http://127.0.0.1:4123/");
+                    assert_eq!(settings.web_url.as_str(), "http://127.0.0.1:4120/");
                     assert!(
                         settings
                             .accounts
@@ -1268,11 +1266,20 @@ mod tests {
         run_child(TEST_NAME, "complete", &base);
         run_child(TEST_NAME, "missing_giphy", &without("DM_GIPHY_API_KEY"));
         run_child(TEST_NAME, "missing_secret", &without("DM_APP_SECRET"));
-        run_child(TEST_NAME, "missing_accounts_url", &without("ACCOUNTS_URL"));
+        let mut hosted = base.clone();
+        hosted.retain(|(name, _)| !name.starts_with("SILICON_"));
+        hosted.extend([
+            ("ACCOUNTS_URL", "https://accounts.example.test"),
+            ("DM_PUBLIC_BASE_URL", "https://api.dm.example.test/api/v1"),
+        ]);
+        run_child(TEST_NAME, "default_addresses", &hosted);
         run_child(
             TEST_NAME,
             "public_http_accounts",
-            &with("ACCOUNTS_URL", "http://accounts.example.test"),
+            &with(
+                "SILICON_ACCOUNTS_BACKEND_URL",
+                "http://accounts.example.test",
+            ),
         );
         run_child(
             TEST_NAME,
@@ -1320,12 +1327,13 @@ mod tests {
         );
         let mut options = base.clone();
         options.extend([
-            ("ACCOUNTS_API_URL", "http://127.0.0.1:9589"),
+            ("SILICON_CONTACTS_BACKEND_URL", "http://127.0.0.1:4123"),
+            ("SILICON_DM_URL", "http://127.0.0.1:4120"),
             (
                 "DM_PROOF_ISSUERS",
                 "dm.messages.read=interface, dm.conversations.read=interface",
             ),
-            ("DM_TING_URL", "http://127.0.0.1:4122"),
+            ("SILICON_TING_BACKEND_URL", "http://127.0.0.1:4122"),
             ("DM_TING_APP_ID", "ting-staging"),
             ("DM_IAM_APP_SECRET", "left over"),
             ("DM_SPACE_STATION_TABLE_KEY", "left over"),
@@ -1356,15 +1364,30 @@ mod tests {
     #[test]
     fn service_base_urls_require_http_without_query_parameters() {
         assert!(Url::parse("ftp://localhost/service").is_ok_and(|url| {
-            validate_url("ACCOUNTS_URL", &url, RuntimeEnvironment::Development).is_err()
+            validate_url(
+                "SILICON_ACCOUNTS_BACKEND_URL",
+                &url,
+                RuntimeEnvironment::Development,
+            )
+            .is_err()
         }));
         assert!(
             Url::parse("http://localhost/service?token=secret").is_ok_and(|url| {
-                validate_url("ACCOUNTS_URL", &url, RuntimeEnvironment::Development).is_err()
+                validate_url(
+                    "SILICON_ACCOUNTS_BACKEND_URL",
+                    &url,
+                    RuntimeEnvironment::Development,
+                )
+                .is_err()
             })
         );
         assert!(Url::parse("http://localhost/service").is_ok_and(|url| {
-            validate_url("ACCOUNTS_URL", &url, RuntimeEnvironment::Development).is_ok()
+            validate_url(
+                "SILICON_ACCOUNTS_BACKEND_URL",
+                &url,
+                RuntimeEnvironment::Development,
+            )
+            .is_ok()
         }));
     }
 
@@ -1387,7 +1410,7 @@ mod tests {
         }
         assert!(
             validate_url(
-                "ACCOUNTS_URL",
+                "SILICON_ACCOUNTS_BACKEND_URL",
                 &Url::parse("http://localhost:9590")?,
                 RuntimeEnvironment::Production
             )

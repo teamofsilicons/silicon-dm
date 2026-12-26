@@ -18,7 +18,7 @@ USAGE:
 link-identities:
     The mapping file has the header `iam_principal_id,accounts_uuid`; the first column is the
     IAM public id DM stored (c:saket, si:cos) or an IAM principal UUID. Every uuid is checked
-    with Silicon Accounts (ACCOUNTS_URL, ACCOUNTS_API_URL, DM_APP_ID, DM_APP_SECRET) unless
+    with Silicon Accounts (SILICON_ACCOUNTS_BACKEND_URL, DM_APP_ID, DM_APP_SECRET) unless
     --offline. Each run is recorded in dm.identity_links / dm.identity_link_runs; running it
     again with a corrected mapping re-points links (before cutover). --dry-run reports and
     rolls back. Prints the JSON report on stdout.

@@ -55,7 +55,7 @@ impl TingDeliveryWorker {
     pub async fn run(&self, cancellation: CancellationToken) -> AppResult<()> {
         if self.publisher.is_none() {
             tracing::info!(
-                "Ting delivery is disabled (DM_TING_URL is not set): handoffs are kept and marked discarded; clients sync with GET /api/v1/sync"
+                "Ting delivery is disabled (SILICON_TING_BACKEND_URL is not set): handoffs are kept and marked discarded; clients sync with GET /api/v1/sync"
             );
         }
         // Keep the listener running during a long pass. A wakeup is a hint to scan the

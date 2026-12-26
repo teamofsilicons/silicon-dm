@@ -289,8 +289,8 @@ def mint(*args):
 
 def cli_env(home, extra=None):
     return {"PATH": "/usr/bin:/bin", "HOME": str(home), "SILICON_HOME": str(home),
-            "SILICON_DM_RELAY_HOME": str(home / "relay"), "DM_API_URL": CONFIG["api"],
-            "ACCOUNTS_URL": CONFIG["accounts_url"], **(extra or {})}
+            "SILICON_DM_RELAY_HOME": str(home / "relay"), "SILICON_DM_BACKEND_URL": CONFIG["api"],
+            "SILICON_ACCOUNTS_BACKEND_URL": CONFIG["accounts_api"], **(extra or {})}
 
 
 def dm(home, *args, stdin=None, timeout=120, binary=None, env=None):
@@ -976,7 +976,7 @@ def scenario_6(ids):
 
     info = dev("restart", "--ting")
     ting_app = CONFIG["dev"]["ting_app"]
-    RUN.check(f"dm-api restarted with DM_TING_URL at the local Ting stand-in (Ting's app id here: {ting_app})",
+    RUN.check(f"dm-api restarted with SILICON_TING_BACKEND_URL at the local Ting stand-in (Ting's app id here: {ting_app})",
               info.get("ting") is True and bool((info.get("ting_stub") or {}).get("pid")), info)
     stub("POST", "/control/reset")
     for account in (c1, s2):
@@ -1083,8 +1083,8 @@ def scenario_7(ids):
     if packer:
         apps_home = RUN.dir / "apps-home"
         apps_home.mkdir(exist_ok=True)
-        clean = {k: v for k, v in os.environ.items() if k not in ("APPS_TOKEN", "APPS_URL", "ACCOUNTS_URL",
-                                                                   "SILICON_HOME")}
+        clean = {k: v for k, v in os.environ.items() if k not in ("APPS_TOKEN", "APPS_URL",
+                                                                   "SILICON_ACCOUNTS_BACKEND_URL", "SILICON_HOME")}
         clean["SILICON_APPS_NO_DAEMON"] = "1"
         done = subprocess.run([packer, "validate", str(archive), "--home", str(apps_home), "--server",
                                "http://127.0.0.1:9", "--json"], capture_output=True, text=True, env=clean, timeout=300)
@@ -1101,7 +1101,7 @@ def scenario_7(ids):
     discovery = last_json(out) or {}
     RUN.check('dm accounts --json: exit 0, "app_id":"dm", production Silicon Accounts, this version',
               code == 0 and discovery.get("app_id") == "dm"
-              and discovery.get("accounts_url") == "https://accounts.teamofsilicons.com"
+              and discovery.get("accounts_url") == "https://backend.accounts.teamofsilicons.com"
               and discovery.get("version") == version and '"app_id":"dm"' in out.replace(" ", ""), out[-300:])
     code, out, err = dm(empty, "login", "status", "--json", binary=binary, env=clean)
     RUN.check('dm login status --json: exit 0, exactly {"authenticated":false}',

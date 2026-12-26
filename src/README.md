@@ -49,7 +49,7 @@ DM_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/postgres cargo test --lo
 
 ## Settings and addresses
 
-`config.rs` reads and checks every setting when a program starts, and says exactly what is wrong. [.env.example](../.env.example) has each one with a comment, and [the configuration page](../docs/reference/configuration.md) explains them. The addresses of other services are settings too: `ACCOUNTS_URL`, `ACCOUNTS_API_URL`, `DM_CONTACTS_URL`, `DM_TING_URL`, `DM_GIPHY_API_BASE_URL` and `DM_DEEPGRAM_URL`. `DM_WEB_URL` is the website: only its pages may call the service with the sign-in cookie. Any other page needs a token of its own.
+`config.rs` reads and checks every setting when a program starts, and says exactly what is wrong. `config/endpoints.rs` has every teamofsilicons.com address and its default. [.env.example](../.env.example) has each one with a comment, and [the configuration page](../docs/reference/configuration.md) explains them. The addresses of other services are settings too: `SILICON_ACCOUNTS_BACKEND_URL`, `SILICON_CONTACTS_BACKEND_URL`, `SILICON_TING_BACKEND_URL`, `DM_GIPHY_API_BASE_URL` and `DM_DEEPGRAM_URL`. `SILICON_DM_URL` is the website: only its pages may call the service with the sign-in cookie. Any other page needs a token of its own.
 
 Keep `DM_DATA_KEY` stable and backed up. It seals saved proofs and signs the places clients keep in the sync feed.
 
@@ -59,7 +59,7 @@ In PostgreSQL, in the schemas `dm` and `dm_private`. The tables come from [`migr
 
 ## Things that surprise people
 
-- A sent message is never overwritten. An edit adds a revision.
+- A sent message is never overwritten. An edit adds a revision. A file link to Briefcase's former address is kept as it was sent and given out with the new address.
 - Every change needs an `Idempotency-Key`. The same key with the same body gives the first answer again.
 - Accounts are stored by their permanent uuid. The `c:` and `si:` ids can change and are looked up when an answer is made.
 - Without a Deepgram key the service runs, and speech routes answer 503 `speech_not_configured`.

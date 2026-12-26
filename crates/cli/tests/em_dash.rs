@@ -110,7 +110,7 @@ async fn cli_normalizes_silicon_text_before_queueing_and_checks_final_length() -
         let store = Store::new(directory.path())?;
         let conversation = "sender:org::reader";
         let profile: Profile = serde_json::from_value(json!({
-            "format":2, "name":"default", "base_url":server.uri(), "accounts_url":"http://127.0.0.1:9",
+            "format":3, "name":"default", "base_url":server.uri(), "accounts_url":"http://127.0.0.1:9",
             "app_id":"dm", "device_id":"test", "expires_at":4102444800u64, "enabled":true,
             "account":{"uuid":"S3n","kind":sender,"id":if sender=="carbon" {"c:sender"}else{"si:sender"}},
             "tokens":{"access_token":"test-access", "refresh_token":"sar_test-refresh", "expires_in":1800}

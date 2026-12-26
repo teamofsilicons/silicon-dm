@@ -1,4 +1,4 @@
-//! Enrols accounts with Ting (only when `DM_TING_URL` is set).
+//! Enrols accounts with Ting (only when DM has a Ting to send to).
 //!
 //! Ting accepts a recipient only with a proof of the recipient's own agreement: a User
 //! verification proof DM obtains with the account's current DM access token (receiving

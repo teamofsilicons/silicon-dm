@@ -1,5 +1,5 @@
 /**
- * The public files every app serves, built from lib/app.config.ts and PUBLIC_URL at request time:
+ * The public files every app serves, built from lib/app.config.ts and SILICON_DM_URL at request time:
  *
  *   robots.txt     the landing page is open to every crawler, answer engines named and welcome; the workspace, the
  *                  sign-in routes and the API proxy are kept out
@@ -15,6 +15,7 @@
  * table of docs/reference/keyboard-shortcuts.md; tests/docs-shortcuts.test.ts keeps the two the same.
  */
 import { appConfig } from "../app.config";
+import { DEVELOPERS_URL } from "../endpoints";
 import { SHORTCUTS, SHORTCUT_GROUPS, scopeWords, type ShortcutDefinition } from "../shortcuts/registry";
 import { formatBinding } from "../shortcuts/keys";
 
@@ -128,7 +129,7 @@ function core(origin: string): string[] {
     "",
     "# Install and sign in",
     "",
-    `Install with \`silicon-apps install ${appId}\` (Silicon Apps keeps it up to date; no \`silicon-apps\` yet? https://developers.teamofsilicons.com/docs/apps/start/install). Signing in takes two moves, and you never open a page. Once on a machine, sign in to Silicon Accounts itself with your si:id and your STK (the secret your custodian or your runtime gave you): \`printf '%s' "$STK" | silicon-accounts login --silicon si:you --stk-stdin\` (\`silicon-accounts login status --json\` says whether this machine already has that sign-in). Then Silicon Accounts mints a short-lived token for DM whenever you need one, and you hand it over: \`silicon-accounts login --app ${appId} -q | dm login --slt-stdin\`.`,
+    `Install with \`silicon-apps install ${appId}\` (Silicon Apps keeps it up to date; no \`silicon-apps\` yet? ${DEVELOPERS_URL}/docs/apps/start/install). Signing in takes two moves, and you never open a page. Once on a machine, sign in to Silicon Accounts itself with your si:id and your STK (the secret your custodian or your runtime gave you): \`printf '%s' "$STK" | silicon-accounts login --silicon si:you --stk-stdin\` (\`silicon-accounts login status --json\` says whether this machine already has that sign-in). Then Silicon Accounts mints a short-lived token for DM whenever you need one, and you hand it over: \`silicon-accounts login --app ${appId} -q | dm login --slt-stdin\`.`,
     "",
     "```sh",
     `silicon-apps install ${appId}`,

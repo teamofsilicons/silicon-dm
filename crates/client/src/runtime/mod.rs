@@ -68,15 +68,15 @@ impl Default for DaemonCommand {
 #[derive(Clone, Debug)]
 pub struct SignInTarget {
     pub profile: String,
-    /// The DM API (`DM_API_URL`, default the production service).
+    /// The DM service (`SILICON_DM_BACKEND_URL`, default the production one).
     pub api_url: String,
-    /// The Silicon Accounts (`ACCOUNTS_URL`, default the production Silicon Accounts).
+    /// The Silicon Accounts service (`SILICON_ACCOUNTS_BACKEND_URL`, default the production one).
     pub accounts_url: String,
     /// DM's app id at Silicon Accounts (`dm`).
     pub app_id: String,
 }
 impl SignInTarget {
-    /// Validates and normalizes both URLs and the profile name.
+    /// Validates and normalizes both addresses and the profile name.
     pub fn new(profile: &str, api_url: &str, accounts_url: &str, app_id: &str) -> Result<Self> {
         store::validate_profile_name(profile)?;
         let api_url = crate::api_base(api_url)?
@@ -335,17 +335,29 @@ impl LocalRuntime {
         let client = crate::Client::new(&target.api_url)?;
         match client.accounts().await {
             Ok(discovery) => {
-                let trusted = accounts::normalize_accounts_url(&discovery.accounts_url)
-                    .unwrap_or_else(|_| discovery.accounts_url.clone());
-                if trusted != target.accounts_url {
+                // Both sides name a Silicon Accounts by its issuer: its address may differ
+                // from one network to the next.
+                let trusted = discovery.accounts_url.trim_end_matches('/').to_owned();
+                let issuer = accounts::PublicClient::new(
+                    &target.accounts_url,
+                    &target.app_id,
+                    false,
+                )?
+                .issuer()
+                .await;
+                let issuer = match issuer {
+                    Ok(issuer) => issuer,
+                    Err(error) => return Ok(ServiceCheck::Unreachable(error.to_string())),
+                };
+                if trusted != issuer {
                     return Err(anyhow::Error::new(store::SessionError {
                         code: "accounts_mismatch",
                         message: format!(
-                            "The DM service at {} trusts Silicon Accounts at {trusted}, but this dm signs in at {}.",
+                            "The DM service at {} trusts the Silicon Accounts {trusted}, but this dm signs in at {} ({issuer}).",
                             target.api_url, target.accounts_url
                         ),
                         hint: format!(
-                            "Set ACCOUNTS_URL={trusted} (or pass --accounts-url), or point DM_API_URL at the DM service you meant."
+                            "Set SILICON_ACCOUNTS_BACKEND_URL (or --accounts-backend-url) to the service of {trusted}, or point SILICON_DM_BACKEND_URL at the DM service you meant."
                         ),
                     }));
                 }
@@ -356,7 +368,7 @@ impl LocalRuntime {
                             "The DM service at {} signs in as the app `{}`, but this dm uses `{}`.",
                             target.api_url, discovery.app_id, target.app_id
                         ),
-                        hint: "Unset DM_APP_ID, or point DM_API_URL at the DM service you meant."
+                        hint: "Unset DM_APP_ID, or point SILICON_DM_BACKEND_URL at the DM service you meant."
                             .into(),
                     }));
                 }
@@ -373,7 +385,7 @@ impl LocalRuntime {
                     target.api_url,
                     error.message()
                 ),
-                hint: "Point DM_API_URL (or --api-url) at a DM 0.15 service; nothing was spent."
+                hint: "Point SILICON_DM_BACKEND_URL (or --dm-backend-url) at a DM 0.15 service; nothing was spent."
                     .into(),
             })),
             Err(error) => Ok(ServiceCheck::Unreachable(error.to_string())),
@@ -388,6 +400,8 @@ impl LocalRuntime {
     ///   only when it has no queued requests, so nothing queued is ever sent as someone else.
     /// - A profile from before Silicon Accounts releases its queued requests when the same
     ///   public id signs in, and fails them (code `account_changed`) otherwise.
+    /// - A profile from before DM's addresses moved releases them when the same account signs
+    ///   in, and is not replaced by another one.
     /// - The replaced sign-in's refresh token is revoked.
     ///
     /// If the relay cannot start, the sign-in is kept and the result says so.
@@ -407,6 +421,7 @@ impl LocalRuntime {
         let queue = queue::Queue::open(&self.store)?;
         let pending = queue.pending_count(&key)?;
         let mut released = None;
+        let mut moved = false;
         let replaced = self.store.update(|config| {
             let existing = config.profiles.get(&key).cloned();
             if let Some(existing) = &existing {
@@ -416,7 +431,12 @@ impl LocalRuntime {
                     .is_some_and(|previous| previous.uuid != account.uuid);
                 let other_service = existing.base_url.trim_end_matches('/')
                     != target.api_url.trim_end_matches('/');
-                if pending > 0 && existing.legacy.is_none() && (other_account || other_service) {
+                // Only a profile whose sign-in was made at DM's addresses before they moved has
+                // both: who it was, and a sign-in that no longer works.
+                moved = existing.legacy.is_some() && existing.account.is_some();
+                if pending > 0
+                    && (other_account || (other_service && existing.legacy.is_none()))
+                {
                     let who = existing
                         .account
                         .as_ref()
@@ -433,7 +453,8 @@ impl LocalRuntime {
                     }));
                 }
                 if let Some(legacy) = &existing.legacy {
-                    released = Some(legacy.actor_id.as_deref() == Some(account.id.as_str()));
+                    released =
+                        Some(moved || legacy.actor_id.as_deref() == Some(account.id.as_str()));
                 }
             }
             let replaced = existing.as_ref().and_then(|p| {
@@ -465,6 +486,9 @@ impl LocalRuntime {
             config.profiles.insert(key.clone(), profile);
             Ok(replaced)
         })?;
+        if moved {
+            inbox::keep_cursor(&self.store, &key, &account.uuid, &target.api_url)?;
+        }
         let mut queued = json!({"pending": pending});
         match released {
             Some(true) => queued["released"] = json!(pending),
@@ -672,6 +696,67 @@ impl LocalRuntime {
         Ok(status)
     }
 
+    /// Saves where the profile signs in from now on; `None` leaves an address as it is. A
+    /// sign-in is never used with another address than the one it was made at, so changing one
+    /// signs the profile out first (its refresh token is revoked where it was made). Refused
+    /// while requests are queued for the DM service it leaves.
+    pub async fn set_addresses(
+        &self,
+        name: &str,
+        dm: Option<&str>,
+        accounts_service: Option<&str>,
+    ) -> Result<Value> {
+        let key = store::session_key(name);
+        let current = self.store.load()?.profiles.get(&key).cloned();
+        let target = SignInTarget::new(
+            name,
+            dm.or(current.as_ref().map(|p| p.base_url.as_str()))
+                .unwrap_or(store::DEFAULT_API_URL),
+            accounts_service
+                .or(current.as_ref().map(|p| p.accounts_url.as_str()))
+                .unwrap_or(store::DEFAULT_ACCOUNTS_URL),
+            current
+                .as_ref()
+                .map_or(crate::APP_ID, |p| p.app_id.as_str()),
+        )?;
+        let changed = current.as_ref().is_some_and(|p| {
+            p.base_url.trim_end_matches('/') != target.api_url
+                || p.accounts_url.trim_end_matches('/') != target.accounts_url
+        });
+        let mut signed_out = false;
+        if let Some(current) = current.filter(|_| changed) {
+            let pending = queue::Queue::open(&self.store)?.pending_count(&key)?;
+            if pending > 0 && current.base_url.trim_end_matches('/') != target.api_url {
+                return Err(anyhow::Error::new(store::SessionError {
+                    code: "profile_in_use",
+                    message: format!(
+                        "The DM profile `{name}` has {pending} queued request(s) for {}; at {} they would reach another DM service, so nothing changed.",
+                        current.base_url, target.api_url
+                    ),
+                    hint: "Use another profile for the other service (dm --profile <name> config set …), or let the queue drain first.".into(),
+                }));
+            }
+            if current.tokens.is_some() {
+                self.logout(name).await?;
+                signed_out = true;
+            }
+        }
+        self.store.update(|config| {
+            let profile = config.profiles.entry(key).or_insert_with(|| {
+                store::Profile::new(name, &target.api_url, &target.accounts_url, &target.app_id)
+            });
+            profile.base_url.clone_from(&target.api_url);
+            profile.accounts_url.clone_from(&target.accounts_url);
+            Ok(())
+        })?;
+        Ok(json!({
+            "profile": name,
+            "dm-backend-url": target.api_url,
+            "accounts-backend-url": target.accounts_url,
+            "signed_out": signed_out,
+        }))
+    }
+
     /// Every profile of this home, without secrets.
     pub fn profiles(&self) -> Result<Value> {
         let config = self.store.load()?;
@@ -691,7 +776,11 @@ impl LocalRuntime {
                     "method": profile.method,
                 });
                 if let Some(legacy) = &profile.legacy {
-                    entry["signed_in_before_silicon_accounts_as"] = json!(legacy.actor_id);
+                    if account.is_some() {
+                        entry["signed_in_before_the_move_as"] = json!(legacy.actor_id);
+                    } else {
+                        entry["signed_in_before_silicon_accounts_as"] = json!(legacy.actor_id);
+                    }
                     if legacy.testing_environment_id.is_some() {
                         entry["retired_test_environment"] = json!(true);
                     }

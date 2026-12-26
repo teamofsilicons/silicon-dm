@@ -23,16 +23,11 @@ Parameters:
   PublicHostName:
     Type: String
     Default: backend.dm.teamofsilicons.com
-  AccountsUrl:
+  AccountsBackendUrl:
     Type: String
-    Default: https://accounts.teamofsilicons.com
+    Default: https://backend.accounts.teamofsilicons.com
     AllowedPattern: ^https://[^/\s]+$
-    Description: Silicon Accounts public origin, exactly the iss of its tokens (no trailing slash).
-  AccountsApiUrl:
-    Type: String
-    Default: ""
-    AllowedPattern: ^(https://[^\s]+)?$
-    Description: Optional server-to-server Silicon Accounts origin; empty uses AccountsUrl.
+    Description: The Silicon Accounts service (no trailing slash). DM reads the rest, such as the iss of its tokens, from it.
   AppId:
     Type: String
     Default: dm
@@ -43,11 +38,11 @@ Parameters:
     Default: dm.conversations.read=interface,dm.messages.read=interface,dm.messages.write=interface,dm.receipts.write=interface,dm.drafts.write=interface
     AllowedPattern: ^[a-z0-9._=,-]*$
     Description: Apps whose User verification proofs DM accepts, per scope (scope=app,...); empty accepts none.
-  TingUrl:
+  TingBackendUrl:
     Type: String
     Default: ""
     AllowedPattern: ^(https://[^/\s]+)?$
-    Description: Ting origin; empty keeps Ting delivery off and clients read DM's sync feed.
+    Description: The Ting service; empty uses the hosted Ting beside the hosted Silicon Accounts, and none beside another.
   AmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
@@ -510,11 +505,10 @@ Resources:
             export DB_HOST='${Database.Endpoint.Address}'
             export BACKEND_IMAGE='${BackendImageUri}'
             export PUBLIC_HOST='${PublicHostName}'
-            export ACCOUNTS_URL='${AccountsUrl}'
-            export ACCOUNTS_API_URL='${AccountsApiUrl}'
+            export ACCOUNTS_BACKEND_URL='${AccountsBackendUrl}'
             export APP_ID='${AppId}'
             export PROOF_ISSUERS='${ProofIssuers}'
-            export TING_URL='${TingUrl}'
+            export TING_BACKEND_URL='${TingBackendUrl}'
             STACK_ID='${AWS::StackId}'
             SIGNAL_ID=$(hostname)
             cleanup() {
@@ -701,7 +695,7 @@ Resources:
             values = {
                 'DM_ENVIRONMENT': 'production',
                 'DM_BIND_ADDR': '0.0.0.0:8080',
-                'DM_PUBLIC_BASE_URL': 'https://' + os.environ['PUBLIC_HOST'] + '/api/v1',
+                'SILICON_DM_BACKEND_URL': 'https://' + os.environ['PUBLIC_HOST'],
                 'DM_DATABASE_URL': database_url('dm_runtime', app['DM_RUNTIME_DATABASE_PASSWORD'], os.environ['DB_HOST'], 'silicon_dm'),
                 'DM_DATABASE_MAX_CONNECTIONS': 16,
                 'DM_DATABASE_MIN_CONNECTIONS': 1,
@@ -710,14 +704,13 @@ Resources:
                 'DM_REQUEST_TIMEOUT_SECONDS': 120,
                 'DM_SHUTDOWN_TIMEOUT_SECONDS': 130,
                 'DM_MAX_HTTP_BODY_BYTES': 134217728,
-                'ACCOUNTS_URL': os.environ['ACCOUNTS_URL'],
-                'ACCOUNTS_API_URL': os.environ['ACCOUNTS_API_URL'],
+                'SILICON_ACCOUNTS_BACKEND_URL': os.environ['ACCOUNTS_BACKEND_URL'],
                 'DM_APP_ID': os.environ['APP_ID'],
                 'DM_APP_SECRET': app['DM_APP_SECRET'].strip(),
                 'DM_ACCOUNTS_WEBHOOK_SECRET': app['DM_ACCOUNTS_WEBHOOK_SECRET'].strip(),
                 'DM_DATA_KEY': app['DM_DATA_KEY'].strip(),
                 'DM_PROOF_ISSUERS': os.environ['PROOF_ISSUERS'],
-                'DM_TING_URL': os.environ['TING_URL'],
+                'SILICON_TING_BACKEND_URL': os.environ['TING_BACKEND_URL'],
                 'DM_GIPHY_API_KEY': app['DM_GIPHY_API_KEY'].strip(),
                 'DM_POSTMARK_SERVER_TOKEN': app.get('DM_POSTMARK_SERVER_TOKEN', '').strip(),
                 'DM_LOG_FILTER': 'info,silicon_dm=info',

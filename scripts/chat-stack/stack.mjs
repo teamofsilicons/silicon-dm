@@ -256,8 +256,8 @@ function composeStack({ apps, ting, secretsKept, state, pool, tingOn }) {
   const identities = pool?.identities ?? [];
   const perIdentity = Object.fromEntries(identities.map((identity) => [identity.name, {
     id: identity.id, kind: identity.kind,
-    env: { SILICON_HOME: identity.home, SILICON_DM_RELAY_HOME: PATHS.relay, DM_API_URL: URLS.dmApi, ACCOUNTS_URL: URLS.accountsSite },
-    exports: `export SILICON_HOME='${identity.home}' SILICON_DM_RELAY_HOME='${PATHS.relay}' DM_API_URL=${URLS.dmApi} ACCOUNTS_URL=${URLS.accountsSite} PATH="${PATHS.bin}:$PATH"`,
+    env: { SILICON_HOME: identity.home, SILICON_DM_RELAY_HOME: PATHS.relay, SILICON_DM_BACKEND_URL: URLS.dmApi, SILICON_ACCOUNTS_BACKEND_URL: URLS.accountsApi },
+    exports: `export SILICON_HOME='${identity.home}' SILICON_DM_RELAY_HOME='${PATHS.relay}' SILICON_DM_BACKEND_URL=${URLS.dmApi} SILICON_ACCOUNTS_BACKEND_URL=${URLS.accountsApi} PATH="${PATHS.bin}:$PATH"`,
   }]));
   const helper = `node ${join(HERE, 'identities.mjs')}`;
   return {
@@ -506,29 +506,29 @@ async function ensureStandIn(name, state, env) {
 
 // ------------------------------------------------------------------------------------------------ the website
 
-const MANAGED_WEB_KEYS = ['APP_ID', 'APP_SECRET', 'ACCOUNTS_URL', 'ACCOUNTS_API_URL', 'APP_API_URL', 'SESSION_SECRET', 'PUBLIC_URL', 'EXTRA_IMG_ORIGINS', 'BRIEFCASE_API_URL', 'BRIEFCASE_STORAGE_ORIGINS', 'MOCK_MESSAGING_URL'];
+const MANAGED_WEB_KEYS = ['APP_ID', 'APP_SECRET', 'SILICON_ACCOUNTS_BACKEND_URL', 'SILICON_DM_BACKEND_URL', 'SESSION_SECRET', 'SILICON_DM_URL', 'EXTRA_IMG_ORIGINS', 'SILICON_BRIEFCASE_BACKEND_URL', 'BRIEFCASE_STORAGE_ORIGINS', 'MOCK_MESSAGING_URL'];
 // Written by earlier versions of the stack and removed on the next up: the website has no upload cap of its own now
-// (Briefcase's 5 TiB applies), so a line left here would cap every local website at 200 MiB.
-const RETIRED_WEB_KEYS = ['UPLOADS_MAX_BYTES'];
+// (Briefcase's 5 TiB applies), so a line left here would cap every local website at 200 MiB. The addresses have the
+// names above now.
+const RETIRED_WEB_KEYS = ['UPLOADS_MAX_BYTES', 'ACCOUNTS_URL', 'ACCOUNTS_API_URL', 'APP_API_URL', 'PUBLIC_URL', 'BRIEFCASE_API_URL'];
 
 function writeWebEnv(apps, secretsKept) {
   const values = {
     APP_ID: 'dm',
     APP_SECRET: apps.dm.secret,
-    ACCOUNTS_URL: URLS.accountsSite,
-    ACCOUNTS_API_URL: URLS.accountsApi,
-    APP_API_URL: URLS.dmApi,
+    SILICON_ACCOUNTS_BACKEND_URL: URLS.accountsApi,
+    SILICON_DM_BACKEND_URL: URLS.dmApi,
     SESSION_SECRET: secretsKept.website_session_secret,
-    PUBLIC_URL: URLS.webDev,
+    SILICON_DM_URL: URLS.webDev,
     EXTRA_IMG_ORIGINS: URLS.mockIris,
-    BRIEFCASE_API_URL: URLS.briefcase,
+    SILICON_BRIEFCASE_BACKEND_URL: URLS.briefcase,
     BRIEFCASE_STORAGE_ORIGINS: URLS.briefcase.replace('127.0.0.1', 'localhost'),
     MOCK_MESSAGING_URL: URLS.mockMessaging,
   };
   const header = [
     '# Written by scripts/chat-stack/up.sh for the local chat stack (never commit it; .env* is git-ignored).',
     `# The dev website (pnpm dev, ${URLS.webDev}) and the Playwright production build (${URLS.webE2e}, which sets its own`,
-    '# PUBLIC_URL) share these values, so one sealed session cookie works on both. Lines up.sh does not manage stay as they are.',
+    '# SILICON_DM_URL) share these values, so one sealed session cookie works on both. Lines up.sh does not manage stay as they are.',
   ];
   const kept = [];
   if (existsSync(PATHS.webEnv)) {
@@ -568,7 +568,7 @@ function relayStatus() {
   const pool = readJson(PATHS.identities, null);
   const first = pool?.identities?.[0];
   if (!first || !existsSync(join(PATHS.bin, 'dm'))) return { running: false };
-  const env = { PATH: `${PATHS.bin}:/usr/bin:/bin`, HOME: first.home, SILICON_HOME: first.home, SILICON_DM_RELAY_HOME: PATHS.relay, DM_API_URL: URLS.dmApi, ACCOUNTS_URL: URLS.accountsSite };
+  const env = { PATH: `${PATHS.bin}:/usr/bin:/bin`, HOME: first.home, SILICON_HOME: first.home, SILICON_DM_RELAY_HOME: PATHS.relay, SILICON_DM_BACKEND_URL: URLS.dmApi, SILICON_ACCOUNTS_BACKEND_URL: URLS.accountsApi };
   const done = run(join(PATHS.bin, 'dm'), ['--json', 'daemon', 'status'], { env, timeout: 20_000 });
   try {
     // `dm daemon status --json`: {"running":bool,"pid":…,"host":{"port":…,"homes":…,"directory":…},…}
@@ -585,7 +585,7 @@ function startRelay() {
   if (!first) return { running: false };
   ensureDir(first.home);
   ensureDir(PATHS.relay);
-  const env = { PATH: `${PATHS.bin}:/usr/bin:/bin`, HOME: first.home, SILICON_HOME: first.home, SILICON_DM_RELAY_HOME: PATHS.relay, DM_API_URL: URLS.dmApi, ACCOUNTS_URL: URLS.accountsSite };
+  const env = { PATH: `${PATHS.bin}:/usr/bin:/bin`, HOME: first.home, SILICON_HOME: first.home, SILICON_DM_RELAY_HOME: PATHS.relay, SILICON_DM_BACKEND_URL: URLS.dmApi, SILICON_ACCOUNTS_BACKEND_URL: URLS.accountsApi };
   const done = run(join(PATHS.bin, 'dm'), ['--json', 'daemon', 'start', '--port', String(PORTS.relay)], { env, timeout: 60_000 });
   if (done.code !== 0) say(`the stack's dm relay did not start: ${tail(done.stderr || done.stdout, 4)}`);
   return relayStatus();
@@ -595,7 +595,7 @@ function stopRelay() {
   const pool = readJson(PATHS.identities, null);
   const first = pool?.identities?.[0];
   if (!first || !existsSync(join(PATHS.bin, 'dm'))) return false;
-  const env = { PATH: `${PATHS.bin}:/usr/bin:/bin`, HOME: first.home, SILICON_HOME: first.home, SILICON_DM_RELAY_HOME: PATHS.relay, DM_API_URL: URLS.dmApi, ACCOUNTS_URL: URLS.accountsSite };
+  const env = { PATH: `${PATHS.bin}:/usr/bin:/bin`, HOME: first.home, SILICON_HOME: first.home, SILICON_DM_RELAY_HOME: PATHS.relay, SILICON_DM_BACKEND_URL: URLS.dmApi, SILICON_ACCOUNTS_BACKEND_URL: URLS.accountsApi };
   return run(join(PATHS.bin, 'dm'), ['--json', 'daemon', 'stop'], { env, timeout: 60_000 }).code === 0;
 }
 
@@ -638,7 +638,7 @@ async function up() {
 
   report.deepgram = await ensureStandIn('deepgram', state, { DEEPGRAM_STANDIN_LOG: STAND_INS.deepgram.log });
   report.briefcase = await ensureStandIn('briefcase', state, {
-    ACCOUNTS_API_URL: URLS.accountsApi, BRIEFCASE_APP_SECRET: apps.briefcase.secret, BRIEFCASE_STANDIN_DIR: PATHS.briefcase, BRIEFCASE_STANDIN_LOG: STAND_INS.briefcase.log,
+    SILICON_ACCOUNTS_BACKEND_URL: URLS.accountsApi, BRIEFCASE_APP_SECRET: apps.briefcase.secret, BRIEFCASE_STANDIN_DIR: PATHS.briefcase, BRIEFCASE_STANDIN_LOG: STAND_INS.briefcase.log,
     BRIEFCASE_PUBLIC_SITE_URL: URLS.briefcase,
   });
   report.giphy = await ensureStandIn('giphy', state, { GIPHY_STANDIN_LOG: STAND_INS.giphy.log });

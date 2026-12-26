@@ -18,7 +18,7 @@ names the problem and the values involved, a `hint` with the next step when ther
 machine-readable facts. Branch on the code, never on the message: messages may be reworded, codes stay.
 
 ```sh
-curl -s -X PUT https://api.dm.teamofsilicons.com/api/v1/voices/si:scout \
+curl -s -X PUT https://backend.dm.teamofsilicons.com/api/v1/voices/si:scout \
   -H "Authorization: Bearer $DM_TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: voice-scout-1' \
   -d '{"type":"voice.set","data":{"voice":"morgan"}}'
 ```
@@ -251,10 +251,11 @@ These codes come from the command itself, before it sends anything or after the 
 | `public_client_disabled` | Silicon Accounts does not let the command exchange tokens for DM without a secret: DM's sign-in setup lacks `public_client`. | A Carbon can use `dm login` (the device flow) meanwhile; DM's maintainers turn `public_client` on. |
 | `device_denied`, `device_expired` | The device code was declined, or not approved within 10 minutes. | Run `dm login` again. |
 | `device_flow_unavailable`, `device_poll_failed` | Silicon Accounts refused to start a device sign-in for DM, or answered with a state this `dm` does not know. | A Silicon signs in with a short-lived token instead; for the second, update `dm`. |
-| `accounts_mismatch`, `app_id_mismatch`, `service_not_accounts` | The DM service trusts another Silicon Accounts or app id, or is too old for Silicon Accounts. Nothing was spent. | Check `--api-url` and `--accounts-url`. |
+| `accounts_mismatch`, `app_id_mismatch`, `service_not_accounts` | The DM service trusts another Silicon Accounts or app id, or is too old for Silicon Accounts. Nothing was spent. | Check `--dm-backend-url` and `--accounts-backend-url`. |
+| `sign_in_bound_elsewhere` | The DM service or the Silicon Accounts named by an option, the environment or `dm config set` is not the one this profile signed in at. Its tokens were sent nowhere. | `dm login` to sign in there, or unset the address; another `--profile` keeps both. |
 | `accounts_unreachable`, `accounts_unavailable` | Silicon Accounts could not be reached, or could not exchange a token right now. | Retry in a moment (with a fresh short-lived token: the old one may be used up). |
-| `invalid_accounts_url`, `invalid_app_id` | `ACCOUNTS_URL` (or `--accounts-url`) is not a usable URL, or `DM_APP_ID` is set but empty. | Fix or unset it; `dm accounts --json` shows what the command uses. |
-| `invalid_token_response`, `accounts_error`, `client_setup_failed` | Silicon Accounts answered in a way the command cannot read, another failure while talking to it, or the command could not set up HTTPS (the system's certificate store). | Check that `ACCOUNTS_URL` points at Silicon Accounts; report it if it persists. |
+| `invalid_accounts_url`, `invalid_app_id` | `SILICON_ACCOUNTS_BACKEND_URL` (or `--accounts-backend-url`) is not a usable URL, or `DM_APP_ID` is set but empty. | Fix or unset it; `dm accounts --json` shows what the command uses. |
+| `invalid_token_response`, `accounts_error`, `client_setup_failed` | Silicon Accounts answered in a way the command cannot read, another failure while talking to it, or the command could not set up HTTPS (the system's certificate store). | Check that `SILICON_ACCOUNTS_BACKEND_URL` points at Silicon Accounts; report it if it persists. |
 | `not_signed_in`, `sign_in_required`, `sign_in_ended` | This profile is signed out, or its sign-in ended elsewhere. Queued requests wait. | `dm login`. |
 | `authentication_required` | A queued request waits for its profile to sign in again. | `dm login` as the same account. |
 | `profile_in_use` | The profile has queued requests from another account. | Sign in to another profile with `--profile`. |

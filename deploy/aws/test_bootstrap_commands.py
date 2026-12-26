@@ -25,7 +25,7 @@ APP = {"DM_APP_SECRET": "sa_app_fixture", "DM_ACCOUNTS_WEBHOOK_SECRET": "whsec_f
        "DM_DATA_KEY": base64.b64encode(bytes(range(32))).decode(), "DM_GIPHY_API_KEY": "giphy",
        "DM_RUNTIME_DATABASE_PASSWORD": "runtime-pass"}
 ENVIRONMENT = {"APP_SECRET_ARN": "arn:app", "DB_SECRET_ARN": "arn:master", "RUNTIME_SECRET_ARN": "arn:runtime",
-               "DB_HOST": "db.fixture", "ACCOUNTS_URL": "https://accounts.example", "DM_APP_ID": "dm"}
+               "DB_HOST": "db.fixture", "SILICON_ACCOUNTS_BACKEND_URL": "https://accounts.example", "DM_APP_ID": "dm"}
 DRAFT = """iam_principal_id,accounts_uuid
 c:shubham,b97
 {
@@ -116,7 +116,7 @@ class Commands(unittest.TestCase):
         _, calls, output = self.run_main(["draft-identity-mapping"], outputs={"dm-migrate draft-identity-mapping": DRAFT})
         (arguments, env, _), = calls
         self.assertEqual(arguments, ["dm-migrate", "draft-identity-mapping", "--out", "/dev/stdout"])
-        self.assertEqual((env["DM_APP_SECRET"], env["ACCOUNTS_URL"], env["DM_LOG_FILTER"]),
+        self.assertEqual((env["DM_APP_SECRET"], env["SILICON_ACCOUNTS_BACKEND_URL"], env["DM_LOG_FILTER"]),
                          ("sa_app_fixture", "https://accounts.example", "error"))
         self.assertIn("----- BEGIN mapping.csv -----\niam_principal_id,accounts_uuid\nc:shubham,b97\n"
                       "----- END mapping.csv -----", output)
@@ -137,7 +137,7 @@ class Commands(unittest.TestCase):
             (["link-identities"], {}, "DM_IDENTITY_MAPPING is empty"),
             (["link-identities"], {"DM_IDENTITY_MAPPING": "c:a,zQo\n"}, "must start with the header"),
             (["link-identities", "--offline"], {"DM_IDENTITY_MAPPING": MAPPING}, "only --dry-run and --force-relink"),
-            (["link-identities"], {"DM_IDENTITY_MAPPING": MAPPING, "ACCOUNTS_URL": ""}, "ACCOUNTS_URL"),
+            (["link-identities"], {"DM_IDENTITY_MAPPING": MAPPING, "SILICON_ACCOUNTS_BACKEND_URL": ""}, "SILICON_ACCOUNTS_BACKEND_URL"),
             (["vacuum"], {}, "Unknown command: vacuum"),
             (["migrate", "--now"], {}, "Unknown command: migrate --now"),
         ]

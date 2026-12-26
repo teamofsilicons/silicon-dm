@@ -21,8 +21,9 @@ at start and refuses to start, naming the variable and the reason, when one is m
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `DM_API_URL` / `dm login --api-url` | `https://api.dm.teamofsilicons.com` | The DM service a profile signs in to (remembered by the profile) |
-| `ACCOUNTS_URL` / `dm login --accounts-url` | `https://accounts.teamofsilicons.com` | The Silicon Accounts that signs DM in (remembered by the profile) |
+| `dm login --dm-backend-url`, else `SILICON_DM_BACKEND_URL`, else `dm config set dm-backend-url` | `https://backend.dm.teamofsilicons.com` | The DM service a profile signs in to (remembered by the profile) |
+| `dm login --accounts-backend-url`, else `SILICON_ACCOUNTS_BACKEND_URL`, else `dm config set accounts-backend-url` | `https://backend.accounts.teamofsilicons.com` | The Silicon Accounts that signs DM in (remembered by the profile) |
+| `SILICON_DM_URL` | `https://dm.teamofsilicons.com` | DM's website, for the links the command prints |
 | `DM_APP_ID` | `dm` | DM's app id at Silicon Accounts; only for a development app |
 | `SILICON_DM_HOME` | unset | An explicit, absolute state directory (takes precedence) |
 | `dm config home LOCATION` | unset | Keep state under `LOCATION/.silicon-dm` |
@@ -57,12 +58,11 @@ Sign-in is Silicon Accounts only:
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `ACCOUNTS_URL` | yes | Silicon Accounts origin; exactly the `iss` of its tokens |
-| `ACCOUNTS_API_URL` | no | Where DM calls Silicon Accounts server to server (default `ACCOUNTS_URL`) |
+| `SILICON_ACCOUNTS_BACKEND_URL` | no | The Silicon Accounts service (default `https://backend.accounts.teamofsilicons.com`). For one of your own this is the only address to set: DM reads the rest, such as the `iss` of its tokens, from its `/.well-known/openid-configuration` when it starts |
 | `DM_APP_ID` | no | DM's app id in Silicon Accounts (default `dm`) |
 | `DM_APP_SECRET` | yes | DM's app secret |
 | `DM_ACCOUNTS_WEBHOOK_SECRET` | yes | The app webhook signing secret (`whsec_…`); webhooks arrive at `/webhook/` |
-| `DM_CONTACTS_URL` | no | Silicon Contacts service origin. Defaults to https://contacts.teamofsilicons.com. |
+| `SILICON_CONTACTS_BACKEND_URL` | no | The Silicon Contacts service (default `https://backend.contacts.teamofsilicons.com`) |
 | `DM_ACCOUNTS_REQUEST_TIMEOUT_SECONDS` | no | Timeout of each call to Silicon Accounts (default 5) |
 | `DM_DATA_KEY` | yes | 32 random bytes, base64 (`openssl rand -base64 32`): keys sync cursors and the encryption of stored proofs. Keep it stable and backed up |
 | `DM_PROOF_ISSUERS` | no | Apps whose User verification proofs DM accepts, per scope (`dm.messages.write=interface,…`); empty accepts none |
@@ -76,7 +76,7 @@ requires no account details (email and timezone are optional).
 | --- | --- | --- |
 | `DM_ENVIRONMENT` | `development` | `development`, `test` or `production`. Production requires HTTPS upstreams and a verified database connection |
 | `DM_BIND_ADDR` | `127.0.0.1:8080` | Where `dm-api` listens |
-| `DM_PUBLIC_BASE_URL` | required | The public API base, such as `https://api.dm.teamofsilicons.com/api/v1` |
+| `SILICON_DM_BACKEND_URL` | `https://backend.dm.teamofsilicons.com` | This service's own public address; its API is under `/api/v1` |
 | `DM_REQUEST_TIMEOUT_SECONDS` | `15` | Ordinary requests (the sync long-poll, speech and transcription have their own, longer limits) |
 | `DM_SHUTDOWN_TIMEOUT_SECONDS` | `30` | Graceful shutdown deadline |
 | `DM_MAX_HTTP_BODY_BYTES` | `134217728` (128 MiB) | Largest request body (1 byte to 3 GiB) |
@@ -130,7 +130,7 @@ were sent in either way.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DM_TING_URL` | unset | Ting delivery; unset means clients sync with `GET /api/v1/sync` |
+| `SILICON_TING_BACKEND_URL` | `https://backend.ting.teamofsilicons.com` beside the hosted Silicon Accounts, none beside another | Ting delivery; without it clients sync with `GET /api/v1/sync` |
 | `DM_TING_APP_ID` | `ting` | Ting's app id in Silicon Accounts: the receiving app of the proofs DM sends Ting |
 | `DM_TING_REQUEST_TIMEOUT_SECONDS` | `15` | Calls to Ting |
 | `DM_DELIVERY_BATCH_SIZE` | `100` | Ting handoffs claimed at once |
@@ -150,9 +150,9 @@ Attachments are external links; no upload credentials are required by the servic
 
 ### Chat invitation email
 
-Set `DM_WEB_URL` to the website origin, default `https://dm.teamofsilicons.com`. Invitation links use this trusted
+Set `SILICON_DM_URL` to the website origin, default `https://dm.teamofsilicons.com`. Invitation links use this trusted
 origin, never a request header, and it is the one origin whose pages may sign in with the website's cookie
-([the website's `API_BROWSER_ORIGIN`](#the-website)). Production requires HTTPS; a local test website may use loopback HTTP.
+([the website's `PAGES_CALL_SERVICE`](#the-website)). Production requires HTTPS; a local test website may use loopback HTTP.
 Chat invitations share the Postmark settings below and send from `dm@teamofsilicons.com`. Production email
 invitations require a configured transport; without it the request returns `503 dependency_unavailable`.
 Outside production, invitation emails are **always simulated**, even if a Postmark token is present.
@@ -189,14 +189,14 @@ The website's server (Next.js) reads these at request time; none of them reaches
 | --- | --- |
 | `APP_ID` | `dm` |
 | `APP_SECRET` | DM's app secret at Silicon Accounts (the server-side sign-in) |
-| `ACCOUNTS_URL`, `ACCOUNTS_API_URL` | Silicon Accounts, as for the service |
-| `APP_API_URL` | The DM service the website's server calls: for its own pages, and through its same-origin proxy |
-| `API_BROWSER_ORIGIN` | The DM service's origin as browsers reach it, on the website's own host or beneath it (`https://api.dm.teamofsilicons.com` for `https://dm.teamofsilicons.com`). With it, pages call the service themselves, which is faster; the service's `DM_WEB_URL` must be `PUBLIC_URL`. Unset (the default), every call passes through the website |
+| `SILICON_ACCOUNTS_BACKEND_URL` | Silicon Accounts, as for the service; its sign-in page follows from it. A sign-in is only ever used with the Silicon Accounts that issued it |
+| `SILICON_DM_BACKEND_URL` | The DM service (default `https://backend.dm.teamofsilicons.com`): the website's server calls it for its own pages and through its same-origin proxy, and pages call it themselves when it is beneath the website |
+| `PAGES_CALL_SERVICE` | `direct`: pages call the DM service themselves, which is faster; its address must be on the website's own host or beneath it, and the service's `SILICON_DM_URL` must be this website's. `proxied`: every call passes through the website. Unset, pages call it directly when its host is beneath the website's (`backend.dm.teamofsilicons.com` beneath `dm.teamofsilicons.com`), and through the website otherwise |
 | `SESSION_SECRET` | At least 32 random bytes; seals the session cookie (changing it signs every browser out) |
-| `PUBLIC_URL` | The website's own origin; `{PUBLIC_URL}/auth/callback` is registered at Silicon Accounts |
+| `SILICON_DM_URL` | The website's own origin (default `https://dm.teamofsilicons.com`); `{SILICON_DM_URL}/auth/callback` is registered at Silicon Accounts |
 | `EXTRA_IMG_ORIGINS`, `EXTRA_ORIGINS` | More trusted profile-photo origins; another explicitly trusted website origin |
-| `BRIEFCASE_API_URL` | Silicon Briefcase's API origin, where the website saves a Carbon's files and voice notes (in `apps/dm/` of the Carbon's own Briefcase). Unset: uploads are off and the website says so; links and GIFs still work |
-| `BRIEFCASE_STORAGE_ORIGINS` | Where Silicon Briefcase keeps its files, as `https://` origins separated by commas. With it, browsers load the files in messages from Briefcase itself (photos as small previews), and send a file of 4 MiB or more straight to that storage; the website's security policy lets its pages reach exactly these origins and `BRIEFCASE_API_URL`. Unset (the default), every byte passes through the website |
+| `SILICON_BRIEFCASE_BACKEND_URL` | The Silicon Briefcase service, where the website saves a Carbon's files and voice notes (in `apps/dm/` of the Carbon's own Briefcase). Default `https://backend.briefcase.teamofsilicons.com` beside the hosted Silicon Accounts. Beside another, unset: uploads are off and the website says so; links and GIFs still work |
+| `BRIEFCASE_STORAGE_ORIGINS` | Where Silicon Briefcase keeps its files, as `https://` origins separated by commas. With it, browsers load the files in messages from Briefcase itself (photos as small previews), and send a file of 4 MiB or more straight to that storage; the website's security policy lets its pages reach exactly these origins and `SILICON_BRIEFCASE_BACKEND_URL`. Unset (the default), every byte passes through the website |
 | `UPLOADS_MAX_BYTES` | Optional: a limit of the website's own on one file, in bytes, for an operator who wants one. Unset (the default), the website takes files of any size up to Silicon Briefcase's 5 TiB |
 | `REFRESH_STATE_TABLE`, `REFRESH_STATE_REGION`, `REFRESH_STATE_ROLE_ARN` | The DynamoDB table that keeps the sign-ins, its region, and on Vercel the role that may read and write DM's rows. Required on Vercel |
 | `REFRESH_STATE_PATH` | Instead of the table, for a website on one host: a private file that keeps the sign-ins |
@@ -222,8 +222,8 @@ a line that starts `dm: Uploads are off:`. What each one means:
 
 | Carbons read | The server logs | Fix |
 | --- | --- | --- |
-| "Uploads are not set up on this DM website yet." | `BRIEFCASE_API_URL is not set` | Set `BRIEFCASE_API_URL` to Briefcase's API origin, such as `https://api.briefcase.teamofsilicons.com` (after Briefcase accepts DM's proofs) |
-| "Uploads are not working on this DM website: its setup needs fixing." | `BRIEFCASE_API_URL is not a URL`, `… must start with https://`, `… must be an origin (and a path) without credentials, a query or a #fragment` | Give the origin alone; plain `http` works only for a stand-in on this machine |
+| "Uploads are not set up on this DM website yet." | `SILICON_BRIEFCASE_BACKEND_URL is not set` | Set `SILICON_BRIEFCASE_BACKEND_URL` to your Briefcase's address, such as `https://backend.briefcase.example.com` (after Briefcase accepts DM's proofs) |
+| "Uploads are not working on this DM website: its setup needs fixing." | `SILICON_BRIEFCASE_BACKEND_URL is not a URL`, `… must start with https://`, `… must be an origin (and a path) without credentials, a query or a #fragment` | Give the origin alone; plain `http` works only for a stand-in on this machine |
 | the same | `BRIEFCASE_STORAGE_ORIGINS must be https:// origins separated by commas, with no path` | Give origins alone, such as `https://files.example.com`, or unset it to pass files through the website |
 | the same | `UPLOADS_MAX_BYTES is not a whole number of bytes` | A whole number of bytes, such as `1073741824` (1 GiB), or unset for no limit of the website's own |
 
@@ -239,12 +239,12 @@ stays pending there until it expires, within a day.
 
 ### Ting receiver origin on the website
 
-`TING_BROWSER_ORIGIN` is optional. Set it to the exact Ting origin that issues
-its browser cookie, for example `https://ting.teamofsilicons.com`. It accepts
+`SILICON_TING_BACKEND_URL` is optional. Set it to the Ting service, which issues
+its browser cookie, for example `https://backend.ting.teamofsilicons.com`. It accepts
 HTTPS, or HTTP on loopback for local testing, with no path, credentials, query,
 fragment or wildcard. Leaving it unset keeps DM's HTTP recovery reader.
 
-Also allow the website's exact `PUBLIC_URL` in Ting's browser-origin settings.
+Also allow the website's exact `SILICON_DM_URL` in Ting's browser-origin settings.
 The site adds only that Ting origin and its corresponding `wss:` origin to CSP;
 DM API calls and mutations stay on the website's own origin. Both sites must
 support Ting's SameSite cookie policy; a CORS allowlist alone cannot enable a

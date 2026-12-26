@@ -147,6 +147,9 @@ pub trait IdentityProvider: Send + Sync {
         requirement: AuthRequirement,
     ) -> AppResult<AuthContext>;
 
+    /// The Silicon Accounts whose tokens DM accepts: exactly their `iss`.
+    fn issuer(&self) -> &str;
+
     /// Whether the sign-in behind `token` (an access token of `uuid`) is still live at
     /// Silicon Accounts. Asked when the token's `iat` (whole seconds) falls in the same
     /// second as the account's sign-out `cutoff`, so `iat` cannot tell which came first.

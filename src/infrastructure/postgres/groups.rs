@@ -17,6 +17,7 @@ use super::{
 };
 use crate::{
     AppError, AppResult,
+    config::endpoints::current_link,
     domain::{
         ActorId, ActorRef, ActorType, Allowed, Conversation, ConversationChange, GroupDetails,
         GroupPermissions, GroupSettings, IdempotencyKey, OrganizationId,
@@ -251,7 +252,7 @@ impl PostgresStore {
                     settings: GroupSettings {
                         name,
                         description,
-                        picture_url,
+                        picture_url: picture_url.map(|url| current_link(&url).into_owned()),
                         permissions: Some(permissions),
                     },
                     version,
@@ -368,7 +369,7 @@ impl PostgresStore {
             .fetch_one(&mut *tx)
             .await?;
             let picture_changes = settings.picture_url.as_ref().is_some_and(|url| {
-                picture_url.as_deref()
+                picture_url.as_deref().map(current_link).as_deref()
                     != if url.is_empty() {
                         None
                     } else {

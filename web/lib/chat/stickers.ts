@@ -8,11 +8,12 @@
  * - Recent stickers are this browser's (lib/chat/storage.ts), newest first.
  * - The picker's search looks at pack names and at the names and keywords of the emoji each sticker stands for.
  */
+import { DM_URL } from "@/lib/endpoints";
 import { displayUrl } from "@/lib/upload/display";
 import { readJson, writeJson } from "./storage";
 import type { MessageSticker, Sticker, StickerPack } from "./types";
 
-const OWN_ART = "https://dm.teamofsilicons.com/sticker-art/";
+const OWN_ART = `${DM_URL}/sticker-art/`;
 
 /** The address the browser loads a sticker's picture from. */
 export function stickerSrc(url: string): string {

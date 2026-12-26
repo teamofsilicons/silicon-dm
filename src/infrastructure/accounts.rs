@@ -28,7 +28,9 @@ use crate::{
             MemberProfile, PresentedCredential, VerifiedEvent,
         },
     },
-    config::{AccountsSettings, ProofIssuers, is_loopback},
+    config::{
+        AccountsSettings, ProofIssuers, endpoints::ACCOUNTS_BACKEND_URL_VARIABLE, is_loopback,
+    },
     domain::{ActorId, ActorRef, ActorType},
 };
 
@@ -88,12 +90,35 @@ struct Inner {
 }
 
 impl AccountsAdapter {
-    /// Builds the adapter from validated settings.
+    /// Builds the adapter from validated settings, asking Silicon Accounts for its issuer
+    /// (`/.well-known/openid-configuration`) unless that is known.
     ///
     /// # Errors
-    /// Rejects an Accounts URL the client cannot use.
-    pub fn new(settings: &AccountsSettings) -> AppResult<Self> {
-        let client = AccountsClient::builder()
+    /// Rejects an address the client cannot use, or an Accounts that does not name its issuer.
+    pub async fn connect(settings: &AccountsSettings) -> AppResult<Self> {
+        let client = Self::client(settings)?;
+        let issuer = if let Some(issuer) = &settings.issuer {
+            issuer.clone()
+        } else {
+            let discovery = client.oidc_discovery().await.map_err(|error| {
+                AppError::validation(format!(
+                    "Silicon Accounts at {} could not be asked for its issuer ({ACCOUNTS_BACKEND_URL_VARIABLE}): {error}",
+                    settings.api_url
+                ))
+            })?;
+            if discovery.issuer.trim().is_empty() {
+                return Err(AppError::validation(format!(
+                    "Silicon Accounts at {} names no issuer in /.well-known/openid-configuration ({ACCOUNTS_BACKEND_URL_VARIABLE})",
+                    settings.api_url
+                )));
+            }
+            discovery.issuer
+        };
+        Ok(Self::with(client, issuer, settings))
+    }
+
+    fn client(settings: &AccountsSettings) -> AppResult<AccountsClient> {
+        AccountsClient::builder()
             .base_url(settings.api_url.as_str().trim_end_matches('/'))
             .allow_insecure_http(is_loopback(&settings.api_url))
             .timeout(settings.request_timeout)
@@ -101,14 +126,19 @@ impl AccountsAdapter {
             .user_agent(format!("silicon-dm/{}", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|error| {
-                AppError::validation(format!("ACCOUNTS_API_URL cannot be used: {error}"))
-            })?;
-        Ok(Self {
+                AppError::validation(format!(
+                    "{ACCOUNTS_BACKEND_URL_VARIABLE} cannot be used: {error}"
+                ))
+            })
+    }
+
+    fn with(client: AccountsClient, issuer: String, settings: &AccountsSettings) -> Self {
+        Self {
             inner: Arc::new(Inner {
                 client,
                 app_id: settings.app_id.clone(),
                 app_secret: settings.app_secret.clone(),
-                issuer: settings.issuer.clone(),
+                issuer,
                 webhook_secret: settings.webhook_secret.clone(),
                 proof_issuers: settings.proof_issuers.clone(),
                 jwks: RwLock::new(None),
@@ -120,7 +150,7 @@ impl AccountsAdapter {
                     refreshed: Instant::now(),
                 }),
             }),
-        })
+        }
     }
 
     /// Preloads the JWKS (tests, or a deployment that ships the key set).
@@ -567,6 +597,10 @@ impl IdentityProvider for AccountsAdapter {
             PresentedCredential::Bearer(token) => self.authenticate_bearer(token).await,
             PresentedCredential::Proof(proof) => self.authenticate_proof(proof, requirement).await,
         }
+    }
+
+    fn issuer(&self) -> &str {
+        &self.inner.issuer
     }
 
     async fn sign_in_live(

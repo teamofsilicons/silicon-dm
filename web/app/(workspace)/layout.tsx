@@ -32,7 +32,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   ]);
   return (
     <Providers session={{ signedIn: true, account: session.account, expiresAt: session.expiresAt }}>
-      <ChatApp files={directFiles()} service={apiBrowserOrigin} tingOrigin={tingBrowserOrigin} account={session.account} accountsUrl={accountsOrigin()} initialMe={me.data?.data ?? null} initialConversations={conversations.data?.data ?? null} initialInvitations={invitations.data?.data ?? null}>
+      <ChatApp files={directFiles()} service={apiBrowserOrigin} tingOrigin={tingBrowserOrigin} account={session.account} accountsUrl={await accountsOrigin()} initialMe={me.data?.data ?? null} initialConversations={conversations.data?.data ?? null} initialInvitations={invitations.data?.data ?? null}>
         {children}
       </ChatApp>
     </Providers>

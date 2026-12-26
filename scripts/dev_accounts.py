@@ -16,7 +16,7 @@
   4. points DM's webhook at Silicon Accounts to http://127.0.0.1:<base+1>/webhook/ with DM's own app credentials
      (PUT /v1/apps/dm/webhook), remembering the setup it replaced so `down` can put it back;
   5. starts dm-api on 127.0.0.1:<base+1>; with --ting also a Ting stand-in on 127.0.0.1:<base+2>
-     (scripts/dev_ting_stub.py) and dm-api with DM_TING_URL pointing at it; with --restart a running dm-api is
+     (scripts/dev_ting_stub.py) and dm-api with SILICON_TING_BACKEND_URL pointing at it; with --restart a running dm-api is
      stopped before the migrations, so a rebuilt binary and its migrations start together;
   6. proves a test delivery (POST /v1/apps/dm/webhook/test) reaches dm-api and verifies; a stale signing secret
      is rotated (POST .../webhook/rotate-secret) and dm-api restarted with the new one.
@@ -28,8 +28,8 @@ and stored proofs stay valid across restarts.
 Configuration (environment):
   DM_TEST_STACK           JSON stack file: accounts_public_url, accounts_api_url, apps.dm.app_secret,
                           apps.dm.webhook_secret_seeded, apps.interface.app_secret (the testkit's stack file shape)
-  ACCOUNTS_URL            Silicon Accounts public URL, the token issuer (default: stack file, else http://localhost:9590)
-  ACCOUNTS_API_URL        where DM calls Silicon Accounts (default: stack file, else ACCOUNTS_URL)
+  SILICON_ACCOUNTS_BACKEND_URL  the Silicon Accounts service (default: stack file, else http://127.0.0.1:9589); its
+                          site and the `iss` of its tokens come from its /.well-known/openid-configuration
   DM_APP_SECRET           DM's app secret at that stack (default: stack file)
   DM_DEV_BASE             port block base (default 4120: web 4120, API 4121, Ting stand-in 4122)
   DM_DEV_POSTGRES_URL     server URL of a superuser (default postgres://postgres@127.0.0.1:5460)
@@ -138,10 +138,9 @@ def load_config():
             raise Failure(f"DM_TEST_STACK={stack_file} is not a readable JSON stack file: {error}") from None
     apps = stack.get("apps") or {}
     app = apps.get(APP_ID) or {}
-    accounts_url = loopback_url("ACCOUNTS_URL", env("ACCOUNTS_URL") or stack.get("accounts_public_url")
-                                or "http://localhost:9590")
-    accounts_api_url = loopback_url("ACCOUNTS_API_URL", env("ACCOUNTS_API_URL") or stack.get("accounts_api_url")
-                                    or accounts_url)
+    accounts_url = stack.get("accounts_public_url") or "http://localhost:9590"
+    accounts_api_url = loopback_url("SILICON_ACCOUNTS_BACKEND_URL", env("SILICON_ACCOUNTS_BACKEND_URL")
+                                    or stack.get("accounts_api_url") or "http://127.0.0.1:9589")
     app_secret = env("DM_APP_SECRET") or app.get("app_secret")
     if not app_secret:
         raise Failure("DM's app secret at the local stack is unknown: set DM_TEST_STACK to the stack file "
@@ -257,14 +256,13 @@ def service_env(config, database_url=None, ting=False):
         "HOME": str(files["state"]),
         "DM_ENVIRONMENT": "development",
         "DM_BIND_ADDR": f"127.0.0.1:{config['api_port']}",
-        "DM_PUBLIC_BASE_URL": f"{config['api_url']}/api/v1",
+        "SILICON_DM_BACKEND_URL": config["api_url"],
         "DM_DATABASE_URL": database_url or (
             f"postgres://{config['runtime_role']}@{urlparse(config['server_url']).hostname}:"
             f"{urlparse(config['server_url']).port or 5432}/{config['database']}"),
         "DM_LOG_FILTER": "info,silicon_dm=debug",
         "DM_SHUTDOWN_TIMEOUT_SECONDS": "5",
-        "ACCOUNTS_URL": config["accounts_url"],
-        "ACCOUNTS_API_URL": config["accounts_api_url"],
+        "SILICON_ACCOUNTS_BACKEND_URL": config["accounts_api_url"],
         "DM_APP_ID": APP_ID,
         "DM_APP_SECRET": config["app_secret"],
         "DM_ACCOUNTS_WEBHOOK_SECRET": webhook_secret(config) or "whsec_not-configured-yet",
@@ -274,7 +272,7 @@ def service_env(config, database_url=None, ting=False):
         "DM_GIPHY_API_KEY": "development-without-giphy",
     }
     if ting:
-        env["DM_TING_URL"] = f"http://127.0.0.1:{config['ting_port']}"
+        env["SILICON_TING_BACKEND_URL"] = f"http://127.0.0.1:{config['ting_port']}"
         env["DM_TING_APP_ID"] = config["ting_app"]
     # Named variables from this script's own environment (DM_DEV_PASS_ENV): secrets such as a provider key reach
     # dm-api this way without being written anywhere.
@@ -554,8 +552,8 @@ def summary(config, **extra):
 
 
 def env_command(config, _args):
-    print(f"export DM_API_URL={config['api_url']}")
-    print(f"export ACCOUNTS_URL={config['accounts_url']}")
+    print(f"export SILICON_DM_BACKEND_URL={config['api_url']}")
+    print(f"export SILICON_ACCOUNTS_BACKEND_URL={config['accounts_api_url']}")
 
 
 def main():

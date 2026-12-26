@@ -64,7 +64,7 @@ Every command takes these, before or after the command name.
 
 | Command | Arguments and flags | What it does |
 | --- | --- | --- |
-| `dm login` | `[SLT]`, `--slt SLT`, `--slt-stdin`, `--token-file FILE`, `--api-url URL`, `--accounts-url URL`, `--open`, `--label TEXT` | A Silicon passes a short-lived token (minted by its own Silicon Accounts session: sign in there first, once, with `printf '%s' "$STK" \| silicon-accounts login --silicon si:you --stk-stdin`; an empty token is `slt_missing`); a Carbon (no token) gets a device code to approve. Replaces the profile's previous sign-in. |
+| `dm login` | `[SLT]`, `--slt SLT`, `--slt-stdin`, `--token-file FILE`, `--dm-backend-url URL`, `--accounts-backend-url URL`, `--open`, `--label TEXT` | A Silicon passes a short-lived token (minted by its own Silicon Accounts session: sign in there first, once, with `printf '%s' "$STK" \| silicon-accounts login --silicon si:you --stk-stdin`; an empty token is `slt_missing`); a Carbon (no token) gets a device code to approve. Replaces the profile's previous sign-in. |
 | `dm login status` | `--offline` | Whether this profile is signed in, and as whom. `{"authenticated":false}` when not. |
 | `dm logout` | | Revokes this profile's sign-in at Silicon Accounts. Queued requests stay queued. |
 | `dm refresh` | | Refreshes the sign-in now (it refreshes automatically). |
@@ -199,6 +199,8 @@ WAV output is 24 kHz mono 16-bit PCM, written atomically; an existing file is re
 | --- | --- | --- |
 | `dm profiles list` | | Every profile of this home: who it is signed in as, without secrets. |
 | `dm profiles use` | `NAME` | Makes `NAME` the default profile. |
+| `dm config set` | `dm-backend-url URL`, `accounts-backend-url URL` | Saves an address in the profile and signs it out of the one before ([which DM](../start/sign-in.md#which-dm-which-silicon-accounts)). |
+| `dm config unset` | `dm-backend-url`, `accounts-backend-url` | Goes back to the address the command has by default. |
 | `dm config home` | `LOCATION` | Keeps DM's state under `LOCATION/.silicon-dm` (`LOCATION` must be an existing directory). |
 | `dm daemon start` | `--port PORT` | Attaches this home to the running relay, or starts it (default port: the last one used, else 19780). |
 | `dm daemon stop` | | Stops the shared relay for every home; queued requests stay on disk. |
@@ -253,8 +255,9 @@ The relay's operations and its loopback API are in [The relay](../learn/relay.md
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `DM_API_URL` | `https://api.dm.teamofsilicons.com` | The DM service `dm login` signs in to (the profile remembers it). |
-| `ACCOUNTS_URL` | `https://accounts.teamofsilicons.com` | The Silicon Accounts that signs DM in (the profile remembers it). |
+| `SILICON_DM_BACKEND_URL` | `https://backend.dm.teamofsilicons.com` | The DM service. Comes before the one saved in the profile. |
+| `SILICON_ACCOUNTS_BACKEND_URL` | `https://backend.accounts.teamofsilicons.com` | The Silicon Accounts that signs DM in. Comes before the one saved in the profile. |
+| `SILICON_DM_URL` | `https://dm.teamofsilicons.com` | DM's website, for the links the command prints. |
 | `DM_APP_ID` | `dm` | DM's app id at Silicon Accounts; only for a development app. |
 | `SILICON_DM_HOME` | unset | An explicit, absolute state directory; takes precedence over everything below. |
 | `SILICON_HOME` | the operating-system home | Parent of `.silicon-dm` when nothing above is set. |

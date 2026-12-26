@@ -35,7 +35,7 @@ export async function uploadIdentity(request: NextRequest): Promise<UploadIdenti
   if (!token || token.length > 8192) return denied();
   const env = serverEnv();
   try {
-    const res = await fetch(`${env.accountsApiUrl}/v1/oauth/introspect`, {
+    const res = await fetch(`${env.accountsBackendUrl}/v1/oauth/introspect`, {
       method: "POST",
       headers: { Authorization: basicAuth(env) },
       body: new URLSearchParams({ token }),

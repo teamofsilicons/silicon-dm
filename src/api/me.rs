@@ -76,7 +76,7 @@ pub(super) async fn accounts(State(state): State<AppState>) -> Json<Value> {
     let settings = &state.settings;
     Json(json!({
         "app_id": settings.accounts.app_id,
-        "accounts_url": settings.accounts.issuer,
+        "accounts_url": state.identity.issuer(),
         "api_base_url": settings.server.public_base_url,
         "contract_version": super::contracts::HTTP_CONTRACT_VERSION,
         "sign_in": {

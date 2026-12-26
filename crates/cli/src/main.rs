@@ -235,7 +235,8 @@ fn offline(cli: &Cli) -> Option<i32> {
     let compact = cli.json;
     match &cli.command {
         Command::Accounts | Command::Iam => {
-            output::print_json(&auth::accounts_json(), compact);
+            let saved = profile_offline(cli);
+            output::print_json(&auth::accounts_json(saved.as_ref()), compact);
             Some(0)
         }
         Command::Docs { options } => Some(match docs::render(options) {
@@ -264,6 +265,17 @@ fn offline(cli: &Cli) -> Option<i32> {
                     return Some(1);
                 }
             };
+            if let Some(error) = profile_offline(cli)
+                .filter(runtime::store::Profile::signed_in)
+                .and_then(|profile| auth::check_addresses(&profile).err())
+                && let Some(reason) = error.downcast_ref::<runtime::store::SessionError>()
+            {
+                output::print_json(
+                    &json!({"authenticated": false, "reason": reason.code, "message": reason.message, "hint": reason.hint}),
+                    compact,
+                );
+                return Some(i32::from(!compact));
+            }
             let (status, signed_in) = runtime::offline_status(&name);
             if *offline || !signed_in {
                 let authenticated = status["authenticated"] == true;
@@ -294,7 +306,7 @@ fn offline(cli: &Cli) -> Option<i32> {
                 &anyhow::Error::new(runtime::store::SessionError {
                     code: "command_retired",
                     message: "Test environments were retired with the move to Silicon Accounts.".into(),
-                    hint: "Test against a local Silicon Accounts stack and a local DM service (DM_API_URL, ACCOUNTS_URL), or a non-production DM deployment.".into(),
+                    hint: "Test against a local Silicon Accounts stack and a local DM service (SILICON_DM_BACKEND_URL, SILICON_ACCOUNTS_BACKEND_URL), or a non-production DM deployment.".into(),
                 }),
                 compact,
             );
@@ -335,6 +347,33 @@ fn profile_name_offline(cli: &Cli) -> Result<String> {
     Ok(name)
 }
 
+/// The profile a command uses as it is stored, read without creating any state.
+fn profile_offline(cli: &Cli) -> Option<runtime::store::Profile> {
+    let key = runtime::store::session_key(&profile_name_offline(cli).ok()?);
+    let directory = runtime::store::peek_directory()?;
+    let mut config = runtime::store::peek(&directory).ok().flatten()?;
+    config.profiles.remove(&key)
+}
+
+/// Commands that send the profile's sign-in, or requests queued under it, to the DM service.
+/// The others sign in or out, read or change local state, or run the relay, which sends each
+/// request at the address its profile signed in at.
+fn uses_sign_in(command: &Command) -> bool {
+    !matches!(
+        command,
+        Command::Login(_)
+            | Command::Logout
+            | Command::Accounts
+            | Command::Iam
+            | Command::Docs { .. }
+            | Command::Contracts
+            | Command::Config { .. }
+            | Command::Profiles { .. }
+            | Command::Daemon { .. }
+            | Command::Relay { .. }
+    )
+}
+
 /// A home that still selects a retired test environment must not reach the live service.
 fn refuse_retired_environment() -> Result<()> {
     for variable in ["SILICON_DM_TEST", "DM_TEST_APP_SECRET"] {
@@ -345,7 +384,7 @@ fn refuse_retired_environment() -> Result<()> {
                     "{variable} selects a DM test environment, and test environments were retired with the move to Silicon Accounts; nothing was sent."
                 ),
                 hint: format!(
-                    "Unset {variable}. Test against a local stack with DM_API_URL and ACCOUNTS_URL instead."
+                    "Unset {variable}. Test against a local stack with SILICON_DM_BACKEND_URL and SILICON_ACCOUNTS_BACKEND_URL instead."
                 ),
             }));
         }
@@ -421,6 +460,19 @@ pub(crate) fn addressable(settings: models::GroupSettings) -> Result<models::Gro
     }))
 }
 
+async fn set_address(
+    local: &LocalRuntime,
+    profile: &str,
+    setting: AddressSetting,
+    url: &str,
+) -> Result<Value> {
+    let (dm, accounts) = match setting {
+        AddressSetting::DmBackendUrl => (Some(url), None),
+        AddressSetting::AccountsBackendUrl => (None, Some(url)),
+    };
+    local.set_addresses(profile, dm, accounts).await
+}
+
 async fn run(cli: Cli) -> Result<Outcome> {
     let config = store::load()?;
     let name = cli
@@ -433,6 +485,14 @@ async fn run(cli: Cli) -> Result<Outcome> {
         .idempotency_key
         .clone()
         .unwrap_or_else(|| Uuid::new_v4().to_string());
+    if uses_sign_in(&cli.command)
+        && let Some(profile) = config
+            .profiles
+            .get(&runtime::store::session_key(&name))
+            .filter(|profile| profile.signed_in())
+    {
+        auth::check_addresses(profile)?;
+    }
     let local = LocalRuntime::from_environment()?;
     match cli.command {
         Command::Login(args) => {
@@ -455,6 +515,18 @@ async fn run(cli: Cli) -> Result<Outcome> {
             ConfigCommand::Home { location } => {
                 let directory = runtime::store::set_home_directory(&location)?;
                 Ok(Outcome::ok(json!({"home_directory": directory})))
+            }
+            ConfigCommand::Set { setting, url } => set_address(&local, &name, setting, &url)
+                .await
+                .map(Outcome::ok),
+            ConfigCommand::Unset { setting } => {
+                let url = match setting {
+                    AddressSetting::DmBackendUrl => runtime::store::DEFAULT_API_URL,
+                    AddressSetting::AccountsBackendUrl => runtime::store::DEFAULT_ACCOUNTS_URL,
+                };
+                set_address(&local, &name, setting, url)
+                    .await
+                    .map(Outcome::ok)
             }
         },
         Command::Profiles { command } => match command {
@@ -520,11 +592,7 @@ async fn run(cli: Cli) -> Result<Outcome> {
             )),
         },
         Command::Contracts => {
-            let base = runtime::store::profile(&config, &name)
-                .map(|profile| profile.base_url.clone())
-                .unwrap_or_else(|_| {
-                    std::env::var("DM_API_URL").unwrap_or_else(|_| DEFAULT_API_URL.into())
-                });
+            let base = speech::api_url(&config, &name);
             Ok(Outcome::ok(Client::new(&base)?.contracts().await?))
         }
         Command::Report { message, pr } => {
@@ -636,7 +704,9 @@ async fn run(cli: Cli) -> Result<Outcome> {
             Ok(Outcome::printed())
         }
         Command::Docs { options } => docs::render(&options).map(Outcome::ok),
-        Command::Accounts | Command::Iam => Ok(Outcome::ok(auth::accounts_json())),
+        Command::Accounts | Command::Iam => Ok(Outcome::ok(auth::accounts_json(
+            config.profiles.get(&runtime::store::session_key(&name)),
+        ))),
         Command::Delivery { .. }
         | Command::Webhook { .. }
         | Command::Unhook { .. }

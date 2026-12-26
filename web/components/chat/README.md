@@ -58,7 +58,7 @@ under 768. The frame never scrolls (`overflow: clip`); the list, the thread and 
 ## Data (lib/chat)
 
 Server state is TanStack Query, keyed by `lib/chat/keys.ts` (every key starts with `"dm"` and carries the view).
-No script holds a token: `lib/chat/api.ts` calls the service itself where `API_BROWSER_ORIGIN` is set (an httpOnly cookie
+No script holds a token: `lib/chat/api.ts` calls the service itself where it answers beneath this site's host (an httpOnly cookie
 signs the call in), otherwise through the same-origin proxy (`/api` + the service path, so `/api/v1/me` is fetched at
 `/api/api/v1/me`), which also takes a call whose cookie has ended.
 
@@ -402,7 +402,7 @@ over a control's own edge), `public`, `session`, `refresh`.
 
 - **One run per port.** `pnpm test:e2e` builds into `.next-e2e` and serves on 4530. Parallel runs take a port of their
   own from 4700–4749 and a build directory of their own: `E2E_PORT=4712 E2E_DIST_DIR=.next-e2e-<name> pnpm exec
-  playwright test --project=e2e`; against a running dev server (`PORT=4702 NEXT_DIST_DIR=.next-<name> PUBLIC_URL=…
+  playwright test --project=e2e`; against a running dev server (`PORT=4702 NEXT_DIST_DIR=.next-<name> SILICON_DM_URL=…
   pnpm dev`), `E2E_PORT=4702`. Output goes to `test-results/run-<port>/` and sign-ins to `test-results/.auth-<port>/`,
   so runs never overwrite each other. Run Listen mode's tests on a production build: Fast Refresh in a dev server
   resets its module state.
@@ -419,7 +419,7 @@ over a control's own edge), `public`, `session`, `refresh`.
 `lib/chat/ting-session.ts` owns the tab's cookie-authenticated Ting 0.4 connection,
 its ephemeral ID, identity checks and reconnection. `ChatRuntime` closes it on
 account change or unmount. `ting-status.ts` supplies Settings → Notifications.
-Only the configured `TING_BROWSER_ORIGIN` is permitted by CSP. Direct events
+Only the configured `SILICON_TING_BACKEND_URL` is permitted by CSP. Direct events
 wake `sync.ts` through `wakeFromTing`; that reader retains its cursor, ordered
 hydration and long poll for conversation events and recovery. A Ting event
 never directly changes message content or writes a read receipt.

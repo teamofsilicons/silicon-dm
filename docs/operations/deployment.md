@@ -24,7 +24,7 @@ responsible for production, or by someone they asked; nothing here runs from CI 
 
 | Part | Service (command) | Port on the host | Public name |
 | --- | --- | --- | --- |
-| The DM service | `dm@api` (`dm-api`) | 8081 | `https://api.dm.teamofsilicons.com` |
+| The DM service | `dm@api` (`dm-api`) | 8081 | `https://backend.dm.teamofsilicons.com` |
 | Its worker | `dm@worker` (`dm-worker`) | none | |
 | The website | The Vercel project `silicon-dm-web`, region `iad1` | none | `https://dm.teamofsilicons.com` |
 
@@ -35,7 +35,7 @@ responsible for production, or by someone they asked; nothing here runs from CI 
 - **Releases** are folders in `/opt/silicon-dm/releases/`, named by their commit. `current` points at the one that runs
   and `previous` at the one before it.
 - **Memory.** At most 768 MB each for the service and the worker (a spoken message's render holds its audio in memory).
-- **The load balancer** (`silicon-dm-production`) ends TLS for `api.dm.teamofsilicons.com`, speaks HTTP/2 to
+- **The load balancer** (`silicon-dm-production`) ends TLS for `backend.dm.teamofsilicons.com`, speaks HTTP/2 to
   browsers, sets no body limit, and closes a connection on which nothing moved for 180 seconds, either way.
 - **The database** is RDS PostgreSQL `silicon_dm_accounts`. The migrator role `dm_accounts_migrator` owns its objects;
   the service and the worker run as `dm_accounts_runtime`.
@@ -124,8 +124,9 @@ target group and load balancer rules), so pointing the name at the load balancer
 
 - **The name** `dm.teamofsilicons.com` is an ALIAS record to the project's own `vercel-dns` name (an ALIAS, because CAA
   records share the name). Vercel renews its certificate.
-- **A request's body** ends at 4.5 MB on Vercel. That is why `API_BROWSER_ORIGIN` and `BRIEFCASE_STORAGE_ORIGINS` are
-  required there: with them, long messages go to the DM service and files of 4 MiB or more to Briefcase.
+- **A request's body** ends at 4.5 MB on Vercel. That is why pages call the DM service themselves (its address is
+  beneath the website's, so they do unless `PAGES_CALL_SERVICE` is `proxied`) and why `BRIEFCASE_STORAGE_ORIGINS` is
+  required there: long messages go to the DM service, and files of 4 MiB or more to Briefcase.
 - **Vercel's own protection** makes an address that sends a burst of requests prove it is a browser (403 with
   `x-vercel-mitigated: challenge`), which a program cannot. Test the live website with a few requests at a time.
 
@@ -135,18 +136,14 @@ Its settings (`vercel env ls production` names them):
 | --- | --- |
 | `APP_ID` | `dm` |
 | `APP_SECRET`, `SESSION_SECRET` | From the secret (changing `SESSION_SECRET` signs every browser out) |
-| `ACCOUNTS_URL` | `https://accounts.teamofsilicons.com` |
-| `APP_API_URL` | `https://api.dm.teamofsilicons.com` |
-| `API_BROWSER_ORIGIN` | `https://api.dm.teamofsilicons.com`: pages call the DM service themselves |
-| `PUBLIC_URL` | `https://dm.teamofsilicons.com` |
 | `REFRESH_STATE_TABLE`, `REFRESH_STATE_REGION` | `silicon-browser-sessions-production`, `us-east-2`: where the sign-ins are kept |
 | `REFRESH_STATE_ROLE_ARN` | The AWS role `silicon-dm-browser-sessions`, which only this project's production may use and which reaches only DM's rows |
-| `BRIEFCASE_API_URL` | `https://api.briefcase.teamofsilicons.com`: uploads are on |
 | `BRIEFCASE_STORAGE_ORIGINS` | `https://d2o00dsgh91dpx.cloudfront.net,https://silicon-briefcase-production-234951665042-us-east-1.s3-accelerate.amazonaws.com,https://silicon-briefcase-production-234951665042-us-east-1.s3.us-east-1.amazonaws.com`: Briefcase's file host and its storage's two upload addresses, which browsers use directly |
 | `NEXT_TELEMETRY_DISABLED` | `1` |
-| `TING_BROWSER_ORIGIN` | `https://ting.teamofsilicons.com`; enable after registering `dm.syncChanged` and checking the [Ting rollout](../reference/ting.md#upgrading-the-producer) |
+| `SILICON_TING_BACKEND_URL` | `https://backend.ting.teamofsilicons.com`; enable after registering `dm.syncChanged` and checking the [Ting rollout](../reference/ting.md#upgrading-the-producer) |
 
-There is no `UPLOADS_MAX_BYTES`, so the website has no limit of its own and Briefcase's apply.
+No address needs setting: the website knows the hosted ones ([configuration](../reference/configuration.md#the-website)),
+and uploads are on. There is no `UPLOADS_MAX_BYTES`, so the website has no limit of its own and Briefcase's apply.
 
 ### Stopping a website of your own
 
@@ -164,7 +161,7 @@ wait, when that matters.
 
 ## The DM service's settings
 
-DM's app at Silicon Accounts (`dm`) needs its webhook at `https://api.dm.teamofsilicons.com/webhook/` (every update,
+DM's app at Silicon Accounts (`dm`) needs its webhook at `https://backend.dm.teamofsilicons.com/webhook/` (every update,
 including custodian changes) and, for the command, `device_flow` and `public_client` turned on.
 
 | Setting | Migration process | API and worker |
@@ -172,15 +169,14 @@ including custodian changes) and, for the command, `device_flow` and `public_cli
 | `DM_ENVIRONMENT` | `production` | `production` |
 | `DM_DATABASE_URL` | The migrator role (`dm_accounts_migrator`) | Same database, the runtime role (`dm_accounts_runtime`) |
 | `DM_BIND_ADDR` | not needed | `0.0.0.0:8081` in production (the load balancer reaches the host's port) |
-| `DM_PUBLIC_BASE_URL` | not needed | `https://api.dm.teamofsilicons.com/api/v1/` |
-| `ACCOUNTS_URL` | not needed (`dm-migrate link-identities` uses it) | `https://accounts.teamofsilicons.com` |
-| `ACCOUNTS_API_URL` | optional | Optional server-to-server origin |
+| `SILICON_DM_BACKEND_URL` | not needed | Default `https://backend.dm.teamofsilicons.com` |
+| `SILICON_ACCOUNTS_BACKEND_URL` | not needed (`dm-migrate link-identities` uses it) | Default `https://backend.accounts.teamofsilicons.com` |
 | `DM_APP_ID` | not needed | `dm` |
 | `DM_APP_SECRET` | not needed | DM's app secret |
 | `DM_ACCOUNTS_WEBHOOK_SECRET` | not needed | The app webhook secret (`whsec_…`) |
 | `DM_DATA_KEY` | not needed | 32 random bytes, base64; stable and backed up |
 | `DM_PROOF_ISSUERS` | not needed | Apps allowed per proof scope |
-| `DM_TING_URL` | not needed | Ting's address when Ting delivers to Silicons ([`enable_ting.py`](../../deploy/parallel/enable_ting.py) set it in production); unset, clients sync with `GET /api/v1/sync` |
+| `SILICON_TING_BACKEND_URL` | not needed | Default `https://backend.ting.teamofsilicons.com`: Ting delivers to Silicons. Beside another Silicon Accounts there is no default, and clients sync with `GET /api/v1/sync` |
 | `DM_GIPHY_API_KEY` | not needed | Giphy key |
 | `DM_DEEPGRAM_API_KEY` | not needed | Deepgram key for voices, spoken messages, listening and transcription |
 | `DM_REPORTS_PER_HOUR` | not needed | Bug reports one account may send an hour (default 10) |
@@ -240,8 +236,8 @@ default).
 ## The website
 
 The website is a Next.js server, and production runs it on [Vercel](#upgrading-the-website). It signs Carbons in, renders
-the pages, and saves Carbons' files and voice notes in Silicon Briefcase. With `API_BROWSER_ORIGIN`, browsers call the DM service themselves;
-without it, through the website's same-origin proxy (`/api/…`). With `BRIEFCASE_STORAGE_ORIGINS` they load files from
+the pages, and saves Carbons' files and voice notes in Silicon Briefcase. When the DM service's address is beneath the website's, browsers call it themselves;
+otherwise through the website's same-origin proxy (`/api/…`). With `BRIEFCASE_STORAGE_ORIGINS` they load files from
 Silicon Briefcase and, from 4 MiB up, send them to it. Its settings are in
 [configuration](../reference/configuration.md#the-website). The rest of this section is for a website you run as a
 server of your own (built with `NEXT_OUTPUT=standalone`, started with `node server.js`).
@@ -255,7 +251,7 @@ server of your own (built with `NEXT_OUTPUT=standalone`, started with `node serv
 | `GET`, `HEAD /api/uploads/file` | Streams the files of messages (photos, audio, video) from Briefcase: keep `Range`, `If-Range` and `If-None-Match` on the way in and `206`, `Content-Range`, `Accept-Ranges` and `ETag` on the way out, never buffer or cache them (they are `Cache-Control: private`), and keep the website's `Content-Security-Policy: sandbox` and `nosniff` |
 | every page | Keep the website's own headers, in particular `Permissions-Policy: camera=(), microphone=(self), …`: voice notes and dictation need the microphone, and an edge that sends `microphone=()` instead turns them off |
 | `/api/…` (the proxy) | As the service's routes above: the sync long-poll holds 45 s, speech answers within 200 s, transcription uploads up to `DM_TRANSCRIBE_MAX_BYTES` within 10 minutes |
-| `/auth/callback` | Registered at Silicon Accounts as `PUBLIC_URL/auth/callback` before traffic moves |
+| `/auth/callback` | Registered at Silicon Accounts as `SILICON_DM_URL/auth/callback` before traffic moves |
 
 The website runs as one process, in one replica. Its session refresh uses an in-process cache, and a file it is still
 saving into Briefcase after its 202 lives in that process's memory (the page's `GET /api/uploads/saving` must reach
@@ -322,7 +318,8 @@ Briefcase's own limits bound what a Carbon can send. Its operators set them:
 - **Its temporary disk** holds each file while it is checked (production: about 90 GB free on the Briefcase host
   today). It bounds the largest single file until it grows.
 
-Set `BRIEFCASE_API_URL` on the website only once Briefcase lists `dm` (`UPLOADS_MAX_BYTES` only if you want a limit
+The website saves files at the hosted Briefcase unless `SILICON_BRIEFCASE_BACKEND_URL` names another; that Briefcase
+must list `dm` first (set `UPLOADS_MAX_BYTES` only if you want a limit
 below Briefcase's 5 TiB), and `BRIEFCASE_STORAGE_ORIGINS` only once Briefcase takes direct uploads and serves previews.
 Taking `BRIEFCASE_STORAGE_ORIGINS` out again sends every byte through the website, as before it. Then check an upload, a voice note and a photo in a message end to end, and one large file
 (a few gigabytes) to see the timeouts above hold.
@@ -336,7 +333,7 @@ makes them; nothing in this repository makes them by itself.
   `api.env` and `worker.env`. Deepgram then renders and transcribes, billed to that
   key, within the per-account limits in [configuration](../reference/configuration.md#speech).
 - **Uploads into Briefcase.** `dm` in production Briefcase's `BRIEFCASE_PROOF_ISSUERS` for the five upload scopes
-  above, and `BRIEFCASE_API_URL` on the website. DM can then write into every Carbon's
+  above; the website then finds Briefcase by itself. DM can then write into every Carbon's
   Briefcase, only under `apps/dm/` and only with that Carbon's own sign-in, files of any size up to Briefcase's 5 TiB.
 - **How large a file can be in practice.** Briefcase's daily allowance (100 GiB a Briefcase by default), its upload
   deadline and its temporary disk, above.

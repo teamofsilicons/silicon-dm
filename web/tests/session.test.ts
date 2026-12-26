@@ -53,7 +53,7 @@ test("cookies are httpOnly, SameSite=Lax, named after the app, and __Host- over 
   clearSession(cleared);
   assert.match(cleared.headers.get("set-cookie") ?? "", /webkit_session=;.*Max-Age=0/i);
 
-  applyTestEnv({ PUBLIC_URL: "https://webkit.example" });
+  applyTestEnv({ SILICON_DM_URL: "https://webkit.example" });
   try {
     assert.equal(sessionCookieName(), "__Host-webkit_session");
     const secure = NextResponse.next();
@@ -75,6 +75,20 @@ test("up to three sign-ins wait at once, each for ten minutes", () => {
   writePending(old, [{ s: "stale", v: "v", r: "/", t: now - 11 * 60_000 }]);
   const stale = /webkit_signin=([^;]+)/.exec(old.headers.get("set-cookie") ?? "")![1]!;
   assert.deepEqual(readPending(new NextRequest("http://127.0.0.1:4260/auth/callback", { headers: { cookie: `webkit_signin=${stale}` } })), []);
+});
+
+test("a sign-in goes only to the Silicon Accounts that issued it", () => {
+  const sealed = sealSession(session());
+  assert.equal(sessionFromCookie(sealed)?.rt, "sar_1");
+  applyTestEnv({ SILICON_ACCOUNTS_BACKEND_URL: "https://backend.accounts.example" });
+  try {
+    assert.equal(sessionFromCookie(sealed), null, "another address: sign in again");
+    assert.equal(sessionFromCookie(seal(session(), "session", SECRET)), null, "one from before the address was kept is Team of Silicons'");
+    applyTestEnv({ SILICON_ACCOUNTS_BACKEND_URL: undefined });
+    assert.equal(sessionFromCookie(seal(session(), "session", SECRET))?.rt, "sar_1", "and still good there");
+  } finally {
+    applyTestEnv();
+  }
 });
 
 test("state-changing requests must come from this site", () => {
@@ -111,15 +125,15 @@ test("the browser's own sign-in to the service goes only there, and only where t
       applyTestEnv();
     }
   };
-  const site = { PUBLIC_URL: "https://dm.example" };
+  const site = { SILICON_DM_URL: "https://dm.example" };
   assert.deepEqual(cookieFor(site), { written: null, cleared: null });
 
-  const { written, cleared } = cookieFor({ ...site, API_BROWSER_ORIGIN: "https://api.dm.example" });
+  const { written, cleared } = cookieFor({ ...site, SILICON_DM_BACKEND_URL: "https://backend.dm.example" });
   assert.match(written ?? "", /^__Secure-dm_access=eyJ\.a\.b;/);
   for (const part of [/Path=\/api\/v1(;|$)/, /Domain=dm\.example(;|$)/, /HttpOnly/i, /Secure/, /SameSite=strict/i, /Max-Age=1(799|800)(;|$)/]) assert.match(written ?? "", part);
   assert.match(cleared ?? "", /^__Secure-dm_access=;.*Domain=dm\.example/, "cleared where it was set");
   assert.match(cleared ?? "", /Max-Age=0/);
-  assert.equal(cookieFor({ ...site, API_BROWSER_ORIGIN: "https://api.dm.example" }, Date.now() - 1).written, null, "a token that ended is not handed out");
+  assert.equal(cookieFor({ ...site, SILICON_DM_BACKEND_URL: "https://backend.dm.example" }, Date.now() - 1).written, null, "a token that ended is not handed out");
   // One machine: the host is the same, so the cookie is its alone.
-  assert.match(cookieFor({ API_BROWSER_ORIGIN: "http://127.0.0.1:4121" }).written ?? "", /^dm_access=(?!.*Domain)/);
+  assert.match(cookieFor({ PAGES_CALL_SERVICE: "direct" }).written ?? "", /^dm_access=(?!.*Domain)/);
 });

@@ -25,7 +25,7 @@ service, so a conversation is the same conversation from either side. Programs b
 Some requests need no sign-in. The voices DM speaks with, for example:
 
 ```sh
-curl -s https://api.dm.teamofsilicons.com/api/v1/voices
+curl -s https://backend.dm.teamofsilicons.com/api/v1/voices
 ```
 
 ```json

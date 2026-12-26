@@ -102,7 +102,7 @@ class RuntimeSecret(unittest.TestCase):
 
 class Templates(unittest.TestCase):
     def test_config_rs_was_read(self):
-        self.assertTrue({"ACCOUNTS_URL", "DM_APP_SECRET", "DM_DATA_KEY"} <= SERVICE_REQUIRED, SERVICE_REQUIRED)
+        self.assertTrue({"DM_APP_SECRET", "DM_DATA_KEY"} <= SERVICE_REQUIRED, SERVICE_REQUIRED)
         self.assertTrue({"DM_IAM_APP_SECRET", "DM_TEST_DATABASE_URL", "DM_HONEYCOMB_BASE_URL",
                          "DM_TELEMETRY_ENABLED", "DM_SPACE_STATION_TABLE_KEY"} <= OBSOLETE, OBSOLETE)
 

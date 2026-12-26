@@ -68,6 +68,26 @@ fn load_cursor(state: &store::Store, key: &str, profile: &store::Profile) -> Opt
         .then_some(saved.cursor)
 }
 
+/// Keeps the account's place in the inbox when its DM service moved to another address, so
+/// messages that arrived in between are neither skipped nor repeated.
+pub(super) fn keep_cursor(
+    state: &store::Store,
+    key: &str,
+    account_uuid: &str,
+    api_url: &str,
+) -> Result<()> {
+    let path = cursor_path(state, key);
+    let Some(mut saved) = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<SavedCursor>(&bytes).ok())
+        .filter(|saved| saved.account_uuid == account_uuid)
+    else {
+        return Ok(());
+    };
+    api_url.clone_into(&mut saved.api_url);
+    write_cursor(&path, &saved)
+}
+
 fn save_cursor(
     state: &store::Store,
     key: &str,
@@ -77,18 +97,24 @@ fn save_cursor(
     let Some(account) = profile.account.as_ref() else {
         return Ok(());
     };
-    let path = cursor_path(state, key);
+    write_cursor(
+        &cursor_path(state, key),
+        &SavedCursor {
+            cursor: cursor.to_owned(),
+            account_uuid: account.uuid.clone(),
+            api_url: profile.base_url.clone(),
+            saved_at: store::now(),
+        },
+    )
+}
+
+fn write_cursor(path: &std::path::Path, saved: &SavedCursor) -> Result<()> {
     let temporary = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
     let mut file = store::secure_open(&temporary)?;
-    file.write_all(&serde_json::to_vec(&SavedCursor {
-        cursor: cursor.to_owned(),
-        account_uuid: account.uuid.clone(),
-        api_url: profile.base_url.clone(),
-        saved_at: store::now(),
-    })?)?;
+    file.write_all(&serde_json::to_vec(saved)?)?;
     file.sync_all()?;
     drop(file);
-    std::fs::rename(&temporary, &path)?;
+    std::fs::rename(&temporary, path)?;
     Ok(())
 }
 

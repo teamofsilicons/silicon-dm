@@ -1040,7 +1040,7 @@ mod tests {
     /// A signed-in profile (`c:bob`, uuid `B0b`) whose access token is good for an hour.
     pub(super) fn fixture_profile(base: &str) -> Result<store::Profile> {
         Ok(serde_json::from_value(json!({
-            "format":2,"name":"default","base_url":base,"accounts_url":"http://127.0.0.1:9",
+            "format":3,"name":"default","base_url":base,"accounts_url":"http://127.0.0.1:9",
             "app_id":"dm","device_id":"outgoing-device","expires_at":store::now()+3600,"enabled":true,
             "account":{"uuid":"B0b","kind":"carbon","id":"c:bob"},
             "tokens":{"access_token":"fixture","refresh_token":"sar_fixture-refresh","expires_in":3600}

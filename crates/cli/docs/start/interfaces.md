@@ -13,12 +13,12 @@ related:
 
 Register the resource app ID `dm` in your Silicon Interface and request it during Accounts sign-in. Send the value of `apps["dm"].access_token` as `Authorization: Bearer TOKEN`. DM checks the signature, audience, expiry, subject and live Accounts introspection on every authenticated bearer request. A 401 means the interface should renew the DM token through Accounts or ask the account to sign in again. Failed verification during an Accounts outage returns 503. Keep credentials in memory or your interface's server-side session.
 
-The service origin is `https://api.dm.teamofsilicons.com`. [OpenAPI](https://api.dm.teamofsilicons.com/api/v1/openapi.yaml) describes the HTTP methods, fields and response types. [Contract discovery](https://api.dm.teamofsilicons.com/api/v1/contracts) reports feature availability and delivery configuration. Both are public. The current HTTP contract is 4. Interfaces may send `x-dm-contract-version: 4`. Cross-origin browser calls use explicit bearer authorization and omit cookies.
+The service origin is `https://backend.dm.teamofsilicons.com`. [OpenAPI](https://backend.dm.teamofsilicons.com/api/v1/openapi.yaml) describes the HTTP methods, fields and response types. [Contract discovery](https://backend.dm.teamofsilicons.com/api/v1/contracts) reports feature availability and delivery configuration. Both are public. The current HTTP contract is 4. Interfaces may send `x-dm-contract-version: 4`. Cross-origin browser calls use explicit bearer authorization and omit cookies.
 
 ## Open an inbox and send a message
 
 ```js
-const base = "https://api.dm.teamofsilicons.com/api/v1";
+const base = "https://backend.dm.teamofsilicons.com/api/v1";
 const token = apps.dm.access_token;
 async function dm(path, { method = "GET", type, data, key } = {}) {
   const headers = { Authorization: `Bearer ${token}` };

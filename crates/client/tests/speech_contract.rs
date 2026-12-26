@@ -462,7 +462,7 @@ fn summaries_and_discovery_read_with_or_without_the_new_fields() -> Result {
     assert_eq!(serde_json::to_value(&new)?["last_read_message_id"], "01c");
 
     let discovery = json!({"app_id":"dm","accounts_url":"https://accounts.teamofsilicons.com",
-        "api_base_url":"https://api.dm.teamofsilicons.com/api/v1","contract_version":4});
+        "api_base_url":"https://backend.dm.teamofsilicons.com/api/v1","contract_version":4});
     let before: SignInDiscovery = serde_json::from_value(discovery.clone())?;
     assert!(before.speech.is_none());
     let mut with_speech = discovery;

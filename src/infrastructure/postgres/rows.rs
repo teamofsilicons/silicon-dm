@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::{
     AppError, AppResult,
+    config::endpoints::current_link,
     domain::{
         ActorId, ActorRef, ActorType, Attachment, BundleRef, BundleRole, Gif,
         MAX_VOICE_DURATION_MILLISECONDS, Message, MessageCreate, MessageStatus, Speech,
@@ -583,8 +584,9 @@ pub(crate) fn pixels_to_db(value: Option<u32>) -> AppResult<Option<i32>> {
         .map_err(|_| AppError::validation("media width or height exceeds supported range"))
 }
 
+/// A stored link, with the address its file answers on now.
 pub(crate) fn parse_url(value: &str, field: &'static str) -> AppResult<Url> {
-    Url::parse(value).map_err(|error| data_error(field, error))
+    Url::parse(&current_link(value)).map_err(|error| data_error(field, error))
 }
 
 pub(crate) fn data_error(field: &'static str, error: impl std::fmt::Display) -> AppError {

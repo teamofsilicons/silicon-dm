@@ -402,7 +402,7 @@ async fn dm_migrate_runs_the_link_from_a_mapping_file() -> Result<(), BoxError> 
     // Online verification needs Silicon Accounts settings; nothing runs without them.
     let online = command(&["link-identities", "--file", &path])?;
     assert!(!online.status.success());
-    assert!(String::from_utf8_lossy(&online.stderr).contains("ACCOUNTS_URL is required"));
+    assert!(String::from_utf8_lossy(&online.stderr).contains("DM_APP_SECRET is required"));
     let applied = command(&["link-identities", "--file", &path, "--offline"])?;
     assert!(
         applied.status.success(),

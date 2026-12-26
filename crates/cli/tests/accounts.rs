@@ -33,8 +33,8 @@ async fn discovery_answers_offline_in_an_empty_home_and_writes_nothing() {
     assert_eq!(
         accounts.json(),
         json!({
-            "app_id":"dm","client_id":"dm","accounts_url":"https://accounts.teamofsilicons.com",
-            "api_url":"https://api.dm.teamofsilicons.com","version":env!("CARGO_PKG_VERSION"),
+            "app_id":"dm","client_id":"dm","accounts_url":"https://backend.accounts.teamofsilicons.com",
+            "api_url":"https://backend.dm.teamofsilicons.com","version":env!("CARGO_PKG_VERSION"),
             "contract_version":4,"device_flow":true,"public_client":true,
             "sign_in":{"carbon":"dm login","silicon":"silicon-accounts login --app dm -q | dm login --slt-stdin",
                 "silicon_accounts_first":"printf '%s' \"$STK\" | silicon-accounts login --silicon si:you --stk-stdin",
@@ -316,6 +316,118 @@ async fn a_service_trusting_another_silicon_accounts_is_refused_before_anything_
     assert_eq!(run.code, Some(1));
     assert_eq!(run.error()["error"]["code"], "accounts_mismatch");
     assert!(stub.with(|s| s.token_forms.is_empty()));
+}
+
+#[tokio::test]
+async fn a_sign_in_is_never_used_at_another_address_than_the_one_it_was_made_at() {
+    let stub = Stub::start().await;
+    let elsewhere = Stub::start().await;
+    let home = Home::new(&stub);
+    let login = home.run(&["--json", "login", "--slt", "slt_ok"]).await;
+    assert_eq!(login.code, Some(0), "{}", login.stderr);
+    for variable in ["SILICON_ACCOUNTS_BACKEND_URL", "SILICON_DM_BACKEND_URL"] {
+        for (args, field) in [
+            (&["--json", "whoami"][..], None),
+            (&["login", "status", "--json"][..], Some("reason")),
+        ] {
+            let output = home
+                .command(args)
+                .env(variable, &elsewhere.base)
+                .output()
+                .await
+                .expect("dm runs");
+            let run = support::Run::from(output);
+            if let Some(field) = field {
+                assert_eq!(run.code, Some(0), "{variable}");
+                assert_eq!(run.json()["authenticated"], false, "{variable}");
+                assert_eq!(run.json()[field], "sign_in_bound_elsewhere", "{variable}");
+            } else {
+                assert_eq!(run.code, Some(1), "{variable}");
+                let error = run.error();
+                assert_eq!(error["error"]["code"], "sign_in_bound_elsewhere");
+                assert!(
+                    error["error"]["hint"]
+                        .as_str()
+                        .is_some_and(|hint| hint.contains(variable) && hint.contains("dm login"))
+                );
+            }
+        }
+    }
+    assert!(
+        elsewhere
+            .with(|s| s.me_calls == 0 && s.token_forms.is_empty() && s.revoke_forms.is_empty())
+    );
+    // The sign-in itself is untouched.
+    let status = home.run(&["login", "status", "--json"]).await.json();
+    assert_eq!(status["verified"], true, "{status}");
+}
+
+#[tokio::test]
+async fn a_saved_address_comes_after_the_environment_and_changing_it_signs_out() {
+    let stub = Stub::start().await;
+    let home = Home::new(&stub);
+    let run = async |args: &[&str]| {
+        let mut command = home.command(args);
+        command
+            .env_remove("SILICON_DM_BACKEND_URL")
+            .env_remove("SILICON_ACCOUNTS_BACKEND_URL");
+        support::Run::from(command.output().await.expect("dm runs"))
+    };
+    for setting in ["dm-backend-url", "accounts-backend-url"] {
+        let saved = run(&["--json", "config", "set", setting, &stub.base]).await;
+        assert_eq!(saved.code, Some(0), "{}", saved.stderr);
+        assert_eq!(saved.json()[setting], stub.base.as_str());
+        assert_eq!(saved.json()["signed_out"], false);
+    }
+    let accounts = run(&["accounts", "--json"]).await.json();
+    assert_eq!(accounts["accounts_url"], stub.base.as_str());
+    assert_eq!(accounts["api_url"], stub.base.as_str());
+    let named = home
+        .command(&["accounts", "--json"])
+        .env("SILICON_DM_BACKEND_URL", "https://dm.example")
+        .output()
+        .await
+        .expect("dm runs");
+    assert_eq!(
+        support::Run::from(named).json()["api_url"],
+        "https://dm.example"
+    );
+    // Signing in needs no option: the saved addresses are used.
+    let login = run(&["--json", "login", "--slt", "slt_ok"]).await;
+    assert_eq!(login.code, Some(0), "{}", login.stderr);
+    assert_eq!(run(&["--json", "whoami"]).await.code, Some(0));
+    // The same address again changes nothing; another one signs out where the sign-in was made.
+    let same = run(&[
+        "--json",
+        "config",
+        "set",
+        "accounts-backend-url",
+        &stub.base,
+    ])
+    .await;
+    assert_eq!(same.json()["signed_out"], false);
+    let unset = run(&["--json", "config", "unset", "accounts-backend-url"]).await;
+    assert_eq!(unset.code, Some(0), "{}", unset.stderr);
+    assert_eq!(unset.json()["signed_out"], true);
+    assert_eq!(
+        unset.json()["accounts-backend-url"],
+        "https://backend.accounts.teamofsilicons.com"
+    );
+    assert_eq!(stub.with(|s| s.revoke_forms.len()), 1);
+    assert_eq!(
+        run(&["login", "status", "--json"]).await.json(),
+        json!({"authenticated":false})
+    );
+    let bad = run(&[
+        "--json",
+        "config",
+        "set",
+        "accounts-backend-url",
+        "http://accounts.example",
+    ])
+    .await;
+    assert_eq!(bad.code, Some(1));
+    assert_eq!(bad.error()["error"]["code"], "invalid_accounts_url");
 }
 
 fn expire(home: &Home, profile: &str) {

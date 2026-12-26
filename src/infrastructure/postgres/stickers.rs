@@ -13,6 +13,7 @@ use super::{
 };
 use crate::{
     AppError, AppResult,
+    config::endpoints::stored_links,
     domain::{
         ActorRef, IdempotencyKey, Message, MessageSticker, OrganizationId, Sticker, StickerInput,
         StickerPack, StickerPackCreate, StickerPackList, StickerPackPage, StickerPackUpdate,
@@ -439,11 +440,11 @@ impl PostgresStore {
         let mut tx = self.pool().begin().await?;
         own_pack_in(&mut tx, account, pack).await?;
         let (count, last, known): (i64, Option<i32>, bool) = sqlx::query_as(
-            "SELECT count(*), max(position), COALESCE(bool_or(image_url=$2), false)
+            "SELECT count(*), max(position), COALESCE(bool_or(image_url=ANY($2)), false)
              FROM stickers WHERE pack_id=$1",
         )
         .bind(pack)
-        .bind(input.image_url.as_str())
+        .bind(stored_links(input.image_url.as_str()))
         .fetch_one(&mut *tx)
         .await?;
         if !known {

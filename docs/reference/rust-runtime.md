@@ -24,8 +24,8 @@ use silicon_dm_client::runtime::{DaemonCommand, LocalRuntime, ServiceCheck, Sign
 let runtime = LocalRuntime::from_environment()?;           // or LocalRuntime::new(private_dir)
 let target = SignInTarget::new(
     "assistant",                                           // profile
-    "https://api.dm.teamofsilicons.com",               // DM API
-    "https://accounts.teamofsilicons.com",                 // Silicon Accounts
+    "https://backend.dm.teamofsilicons.com",               // the DM service
+    "https://backend.accounts.teamofsilicons.com",         // the Silicon Accounts service
     "dm",                                                  // app id
 )?;
 if let ServiceCheck::Unreachable(why) = LocalRuntime::check_service(&target).await? {

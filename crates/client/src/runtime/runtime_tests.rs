@@ -104,7 +104,7 @@ impl Fixture {
             .live
             .insert(refresh.clone(), 0);
         let profile: store::Profile = serde_json::from_value(json!({
-            "format":2,"name":"default","base_url":"http://127.0.0.1:9","accounts_url":self.base,"app_id":"dm",
+            "format":3,"name":"default","base_url":"http://127.0.0.1:9","accounts_url":self.base,"app_id":"dm",
             "device_id":"device","expires_at":expires_at,"enabled":true,
             "account":{"uuid":"S1l","kind":"silicon","id":"si:scout"},
             "tokens":{"access_token":"access-0","refresh_token":refresh,"expires_in":1800}
@@ -162,7 +162,7 @@ fn a_profile_from_before_silicon_accounts_loads_signed_out_and_keeps_its_old_id(
             && !written.contains("ort_old")
             && !written.contains("organization")
     );
-    assert!(written.contains("\"format\": 2"));
+    assert!(written.contains("\"format\": 3"));
     Ok(())
 }
 
@@ -357,6 +357,100 @@ async fn another_account_never_takes_over_a_profile_with_queued_requests() -> Re
     assert_eq!(revoked[1]["token_type_hint"], "refresh_token");
     assert_eq!(revoked[1]["client_id"], "dm");
     assert_eq!(runtime.logout("default").await?["signed_out"], false);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_sign_in_from_before_the_addresses_moved_keeps_its_queue_and_its_place() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    fixture.sign_in(store::now() + 1800)?;
+    let runtime = LocalRuntime {
+        store: fixture.store()?,
+    };
+    let key = store::session_key("default");
+    let queued = crate::relay::RelayRequest::new(
+        "default",
+        crate::relay::Operation::CreateConversation {
+            participant_ids: vec!["c:ada".into()],
+            idempotency_key: "queued-key".into(),
+        },
+    );
+    queue::Queue::open(runtime.store())?.enqueue(&queued, &serde_json::to_value(&queued)?)?;
+    // The file as the release before wrote it.
+    let path = runtime.store().directory().join("config.json");
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    file["profiles"][&key]["format"] = json!(2);
+    std::fs::write(&path, serde_json::to_vec(&file)?)?;
+    let place = runtime.store().directory().join(format!(
+        "inbox-{}.json",
+        key.bytes().map(|b| format!("{b:02x}")).collect::<String>()
+    ));
+    std::fs::write(
+        &place,
+        json!({"cursor":"here","account_uuid":"S1l","api_url":"http://127.0.0.1:9","saved_at":1})
+            .to_string(),
+    )?;
+
+    let moved = runtime.store().load()?.profiles[&key].clone();
+    assert!(!moved.signed_in() && moved.tokens.is_none());
+    assert_eq!(
+        (
+            moved.base_url.as_str(),
+            moved.accounts_url.as_str(),
+            moved.device_id.as_str()
+        ),
+        (
+            crate::endpoints::DM_BACKEND_URL,
+            crate::endpoints::ACCOUNTS_BACKEND_URL,
+            "device"
+        )
+    );
+    let status = runtime.login_status("default").await?;
+    assert_eq!(status["reason"], "sign_in_required");
+    assert!(
+        status["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("si:scout") && m.contains("moved to a new address"))
+    );
+
+    let target = SignInTarget::new("default", "https://dm.example", &fixture.base, "dm")?;
+    let launch = DaemonCommand {
+        executable: fixture.root.path().join("no-relay"),
+        arguments: vec![],
+    };
+    let refused = runtime
+        .save_sign_in(&target, &session("Oth", "si:other", 7), "slt", &launch)
+        .await
+        .err()
+        .context("refused")?;
+    assert_eq!(
+        refused
+            .downcast_ref::<store::SessionError>()
+            .map(|e| e.code),
+        Some("profile_in_use"),
+        "nothing queued is dropped, or sent as someone else"
+    );
+    let result = runtime
+        .save_sign_in(&target, &session("S1l", "si:renamed", 8), "slt", &launch)
+        .await?;
+    assert_eq!(result["queue"]["released"], 1);
+    let place: Value = serde_json::from_slice(&std::fs::read(&place)?)?;
+    assert_eq!(
+        (place["cursor"].as_str(), place["api_url"].as_str()),
+        (Some("here"), Some("https://dm.example"))
+    );
+    // With something queued, the profile does not leave this DM service.
+    let refused = runtime
+        .set_addresses("default", Some("https://other.example"), None)
+        .await
+        .err()
+        .context("refused")?;
+    assert_eq!(
+        refused
+            .downcast_ref::<store::SessionError>()
+            .map(|e| e.code),
+        Some("profile_in_use")
+    );
     Ok(())
 }
 

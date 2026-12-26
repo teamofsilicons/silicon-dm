@@ -59,7 +59,7 @@ pub fn settings(
         },
         accounts: AccountsSettings {
             api_url: issuer.parse()?,
-            issuer,
+            issuer: Some(issuer),
             app_id: APP_ID.to_owned(),
             app_secret: SecretString::from(APP_SECRET.to_owned()),
             webhook_secret: SecretString::from(WEBHOOK_SECRET.to_owned()),
@@ -143,7 +143,7 @@ impl TestApp {
         .await
     }
 
-    /// The service with Ting configured at `ting` (`DM_TING_URL`).
+    /// The service with Ting configured at `ting` (`SILICON_TING_BACKEND_URL`).
     pub async fn start_with_ting(ting: url::Url) -> Result<Self, BoxError> {
         let issuers = "dm.conversations.read=interface,dm.messages.read=interface,dm.messages.write=interface";
         Self::start_configured(TestDatabase::start().await?, issuers, move |settings| {
@@ -168,7 +168,7 @@ impl TestApp {
         }));
         let state = AppState {
             instance_id: Arc::from("test-instance"),
-            identity: Arc::new(AccountsAdapter::new(&settings.accounts)?),
+            identity: Arc::new(AccountsAdapter::connect(&settings.accounts).await?),
             gifs: Arc::new(GiphyClient::new(&settings.providers)?),
             settings: Arc::new(settings),
             store,

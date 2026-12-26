@@ -38,7 +38,7 @@ let answers: Record<string, [number, unknown]> = {};
 let restore: () => void = () => undefined;
 
 beforeEach(() => {
-  applyTestEnv({ BRIEFCASE_API_URL: API, BRIEFCASE_STORAGE_ORIGINS: "https://bucket.storage.test", UPLOADS_MAX_BYTES: undefined });
+  applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: API, BRIEFCASE_STORAGE_ORIGINS: "https://bucket.storage.test", UPLOADS_MAX_BYTES: undefined });
   routes = [];
   bodies = {};
   proofs = 0;
@@ -62,7 +62,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   restore();
-  applyTestEnv({ BRIEFCASE_API_URL: undefined, BRIEFCASE_STORAGE_ORIGINS: undefined });
+  applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: undefined, BRIEFCASE_STORAGE_ORIGINS: undefined });
 });
 
 const file = { operation: OPERATION, name: "Plans.zip", size: "20971520", sha256: DIGEST };
@@ -112,7 +112,7 @@ test("refused before anything is asked of Accounts or Briefcase", async () => {
     const answer = await ask(method, params, options);
     assert.deepEqual([answer.status, answer.body.error.code], [status, code]);
   }
-  applyTestEnv({ BRIEFCASE_API_URL: API, BRIEFCASE_STORAGE_ORIGINS: undefined });
+  applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: API, BRIEFCASE_STORAGE_ORIGINS: undefined });
   const off = await ask("POST", file);
   assert.deepEqual([off.status, off.body.error.code], [409, "direct_upload_unavailable"]);
   assert.deepEqual(routes.filter(route => route !== "user-verification" && route !== "revoke"), []);

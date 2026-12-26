@@ -275,7 +275,7 @@ async function fakeServices(options: FakeOptions = {}): Promise<Fake> {
   });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  applyTestEnv({ ACCOUNTS_API_URL: url, BRIEFCASE_API_URL: url, UPLOADS_MAX_BYTES: undefined });
+  applyTestEnv({ SILICON_ACCOUNTS_BACKEND_URL: url, SILICON_BRIEFCASE_BACKEND_URL: url, UPLOADS_MAX_BYTES: undefined });
   return {
     url,
     routes,
@@ -298,7 +298,7 @@ afterEach(async () => {
   await fake?.close();
   fake = null;
   Object.assign(SAVING_TIMING, SAVING_DEFAULTS);
-  applyTestEnv({ BRIEFCASE_API_URL: undefined, UPLOADS_MAX_BYTES: undefined });
+  applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: undefined, UPLOADS_MAX_BYTES: undefined });
 });
 
 interface UploadInit {
@@ -491,7 +491,7 @@ test("refused before anything is asked or read: other sites, no sign-in, a sessi
   await expectRefusal(upload({ headers: { "content-length": null, "transfer-encoding": "chunked" } }), 411, "length_required");
   await expectRefusal(upload({ size: 1000, headers: { "content-length": "999" } }), 400, "size_mismatch");
   await expectRefusal(upload({ headers: { "content-encoding": "gzip" } }), 415, "encoded_body");
-  applyTestEnv({ BRIEFCASE_API_URL: undefined });
+  applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: undefined });
   const off = await POST(upload());
   assert.equal(off.status, 503);
   assert.equal((await errorOf(off)).message, "Uploads are not set up on this DM website yet.");
@@ -511,7 +511,7 @@ test("sizes: no limit of the website's own up to Briefcase's 5 TiB; an operator'
   const empty = declaredFile(query(0), headers(0), settings);
   assert.ok(empty instanceof UploadFailure && empty.code === "file_empty");
   fake = await fakeServices();
-  applyTestEnv({ BRIEFCASE_API_URL: fake.url, ACCOUNTS_API_URL: fake.url, UPLOADS_MAX_BYTES: "10" });
+  applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: fake.url, SILICON_ACCOUNTS_BACKEND_URL: fake.url, UPLOADS_MAX_BYTES: "10" });
   const refused = await POST(upload({ size: 300 }));
   assert.equal(refused.status, 413);
   assert.match((await errorOf(refused)).message, /larger than 10 bytes, the most this DM website takes/);
