@@ -10,17 +10,23 @@
 mod support;
 
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
 use async_trait::async_trait;
 use axum::http::{Method, StatusCode};
+use futures::{SinkExt as _, StreamExt as _};
+use secrecy::SecretString;
 use serde_json::{Value, json};
 use silicon_dm::{
+    application::state::AppState,
     infrastructure::{
-        postgres::TingDeliveryClaim,
-        ting::{TingAcceptance, TingFailure, TingPublisher},
+        postgres::{PostgresStore, TingDeliveryClaim},
+        ting::{TingAcceptance, TingFailure, TingPublisher, TingSendAuthority, TingSocket},
     },
     worker::TingDeliveryWorker,
 };
@@ -29,6 +35,13 @@ use support::{
     accounts::TestAccount,
     app::{TestApp, expect_status},
 };
+use tokio::{
+    net::TcpListener,
+    sync::mpsc,
+    time::{Instant, sleep, timeout, timeout_at},
+};
+use tokio_tungstenite::tungstenite::Message;
+use tokio_util::sync::CancellationToken;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
     matchers::{body_partial_json, header, method, path},
@@ -38,6 +51,7 @@ use wiremock::{
 struct Recording {
     sent: Mutex<Vec<(String, Value)>>,
     reject_with: Option<&'static str>,
+    connected: AtomicBool,
 }
 
 impl Recording {
@@ -45,6 +59,7 @@ impl Recording {
         Arc::new(Self {
             sent: Mutex::new(Vec::new()),
             reject_with: None,
+            connected: AtomicBool::new(true),
         })
     }
 
@@ -52,6 +67,7 @@ impl Recording {
         Arc::new(Self {
             sent: Mutex::new(Vec::new()),
             reject_with: Some(code),
+            connected: AtomicBool::new(true),
         })
     }
 
@@ -63,12 +79,16 @@ impl Recording {
 #[async_trait]
 impl TingPublisher for Recording {
     async fn publish(&self, claim: &TingDeliveryClaim) -> Result<TingAcceptance, TingFailure> {
+        if self.reject_with == Some("not_connected") {
+            return Err(TingFailure::NotConnected);
+        }
         let body = serde_json::from_str(&claim.request_body).unwrap_or(Value::Null);
         if let Ok(mut sent) = self.sent.lock() {
             sent.push((claim.target.id.to_string(), body));
         }
         match self.reject_with {
             Some("blocked") => Err(TingFailure::Blocked),
+            Some("uncertain") => Err(TingFailure::Transport),
             Some(code) => Err(TingFailure::Rejected(code.to_owned())),
             None => Ok(TingAcceptance {
                 id: format!("ting-{}", claim.delivery_id),
@@ -76,6 +96,10 @@ impl TingPublisher for Recording {
                 silent: false,
             }),
         }
+    }
+
+    fn is_ready(&self) -> bool {
+        self.connected.load(Ordering::Relaxed)
     }
 }
 
@@ -142,6 +166,229 @@ async fn without_ting_handoffs_are_kept_and_marked_discarded() -> Result<(), Box
         .get("/api/v1/delivery", &app.accounts.token(&bob))
         .await?;
     assert_eq!(delivery.1["transport"], "sync", "{}", delivery.1);
+    app.close().await
+}
+
+/// How many handoffs still wait, and how many of them somebody holds or has tried.
+async fn waiting(app: &TestApp) -> Result<(i64, i64), BoxError> {
+    let rows = "SELECT count(*) FROM ting_handoffs WHERE accepted_at IS NULL";
+    Ok((
+        count(app, rows).await?,
+        count(
+            app,
+            &format!("{rows} AND (lease_id IS NOT NULL OR attempt_count > 0)"),
+        )
+        .await?,
+    ))
+}
+
+async fn say(app: &TestApp, from: &TestAccount, text: &str) -> Result<(), BoxError> {
+    expect_status(
+        &app.post(
+            "/api/v1/messages",
+            &app.accounts.token(from),
+            json!({"recipient_id": "c:bob", "message": text}),
+        )
+        .await?,
+        StatusCode::ACCEPTED,
+    )
+}
+
+/// The app's state as another process has it: its own name, database pool and settings.
+async fn another_process(app: &TestApp, name: &str) -> Result<AppState, BoxError> {
+    let mut settings = (*app.state.settings).clone();
+    // Long, so that only a wake-up can bring a handoff quickly.
+    settings.worker.poll_interval = Duration::from_mins(1);
+    let mut state = app.state.clone();
+    state.instance_id = Arc::from(name);
+    state.store = PostgresStore::connect(&settings.database).await?;
+    state.settings = Arc::new(settings);
+    Ok(state)
+}
+
+/// DM's real socket to a Ting, with a made-up proof.
+struct Through(TingSocket);
+
+#[async_trait]
+impl TingPublisher for Through {
+    async fn publish(&self, claim: &TingDeliveryClaim) -> Result<TingAcceptance, TingFailure> {
+        let proof_token = SecretString::from("sap_made-up".to_owned());
+        self.0
+            .send(&claim.request_body, TingSendAuthority { proof_token })
+            .await
+    }
+
+    fn is_ready(&self) -> bool {
+        self.0.is_connected()
+    }
+}
+
+/// A Ting that greets and accepts everything, telling `sends` the event and key of each.
+async fn ting(
+    listener: TcpListener,
+    sends: mpsc::UnboundedSender<(Value, String)>,
+) -> Result<(), BoxError> {
+    let mut socket = tokio_tungstenite::accept_async(listener.accept().await?.0).await?;
+    let ready = json!({"op": "ready", "session_id": "test", "protocol": "v1"});
+    socket.send(Message::Text(ready.to_string().into())).await?;
+    while let Some(Ok(Message::Text(frame))) = socket.next().await {
+        let frame: Value = serde_json::from_str(&frame)?;
+        let body: Value = serde_json::from_str(frame["body"].as_str().ok_or("no body")?)?;
+        let key = body["key"].as_str().ok_or("no key")?.to_owned();
+        let accepted = json!({"op": "accepted", "request_id": frame["request_id"], "key": key,
+            "id": format!("ting-{key}"), "created_at": "2026-12-26T16:00:00Z",
+            "status": "accepted", "silent": false});
+        socket
+            .send(Message::Text(accepted.to_string().into()))
+            .await?;
+        sends.send((body["data"]["event"].clone(), key))?;
+    }
+    Ok(())
+}
+
+/// Two processes read one queue, and one of them has lost Ting. It must not hold a handoff that
+/// the other can send.
+#[tokio::test]
+async fn a_process_cut_off_from_ting_delays_nothing() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let (ada, _, _) = people(&app).await;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let reachable = format!("http://{}", listener.local_addr()?).parse()?;
+    // A port that nobody listens on.
+    let closed = TcpListener::bind("127.0.0.1:0").await?;
+    let unreachable = format!("http://{}", closed.local_addr()?).parse()?;
+    drop(closed);
+    let (sends, mut arrived) = mpsc::unbounded_channel();
+    let ting = tokio::spawn(ting(listener, sends));
+
+    let stop = CancellationToken::new();
+    let mut settings = app.state.settings.ting.clone();
+    settings.request_timeout = Duration::from_secs(15);
+    let mut running = Vec::new();
+    let mut stores = Vec::new();
+    for (name, address) in [("cut-off", unreachable), ("connected", reachable)] {
+        let socket = TingSocket::start(address, &settings, stop.clone());
+        if name == "connected" {
+            timeout(Duration::from_secs(4), async {
+                while !socket.is_connected() {
+                    sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await?;
+        }
+        let state = another_process(&app, name).await?;
+        stores.push(state.store.clone());
+        let worker = TingDeliveryWorker::new(state, Some(Arc::new(Through(socket))));
+        let stop = stop.clone();
+        running.push(tokio::spawn(
+            async move { Box::pin(worker.run(stop)).await },
+        ));
+    }
+    // Both listen to the queue from here on.
+    sleep(Duration::from_millis(500)).await;
+
+    let mut seen = std::collections::BTreeSet::new();
+    for n in 0..10 {
+        say(&app, &ada, &format!("message {n}")).await?;
+        // One for each side of the conversation; those about its delivery come in between.
+        let late = Instant::now() + Duration::from_secs(1);
+        let mut sides = 0;
+        while sides < 2 {
+            let (event, key) = timeout_at(late, arrived.recv())
+                .await
+                .map_err(|_| format!("a ting of message {n} took more than a second"))?
+                .ok_or("Ting is gone")?;
+            assert!(seen.insert(key), "nothing arrives twice");
+            sides += usize::from(event == "message.created");
+        }
+    }
+    timeout(Duration::from_secs(1), async {
+        while waiting(&app).await?.0 > 0 {
+            sleep(Duration::from_millis(20)).await;
+        }
+        Ok::<_, BoxError>(())
+    })
+    .await??;
+    stop.cancel();
+    for worker in running {
+        worker.await??;
+    }
+    ting.abort();
+    for store in stores {
+        store.pool().close().await;
+    }
+    app.close().await
+}
+
+#[tokio::test]
+async fn a_claim_of_which_nothing_was_sent_goes_back_at_once() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let (ada, _, _) = people(&app).await;
+    say(&app, &ada, "hi").await?;
+    let (pending, _) = waiting(&app).await?;
+    assert!(pending > 1);
+
+    // The connection ends between the claim and the send.
+    let losing = Recording::rejecting("not_connected");
+    let worker = TingDeliveryWorker::new(app.state.clone(), Some(losing.clone()));
+    assert_eq!(worker.process_once().await?, 0);
+    assert_eq!(
+        waiting(&app).await?,
+        (pending, 0),
+        "free again, and no attempt counted"
+    );
+
+    // Known before the claim, nothing is claimed.
+    losing.connected.store(false, Ordering::Relaxed);
+    assert_eq!(worker.process_once().await?, 0);
+    assert_eq!(waiting(&app).await?, (pending, 0));
+
+    let connected = Recording::accepting();
+    let sent = TingDeliveryWorker::new(app.state.clone(), Some(connected))
+        .process_once()
+        .await?;
+    // Those, and what their acceptance adds: the news that the message is delivered.
+    assert!(i64::try_from(sent)? >= pending);
+    assert_eq!(waiting(&app).await?.0, 0, "all of it, without a pause");
+    app.close().await
+}
+
+/// An answer that never came leaves open whether Ting has the notification. The next attempt,
+/// by whichever process, must be the same request, so that Ting recognizes it by its key.
+#[tokio::test]
+async fn an_uncertain_send_is_repeated_with_its_key() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let (ada, _, _) = people(&app).await;
+    say(&app, &ada, "hi").await?;
+    let uncertain = Recording::rejecting("uncertain");
+    TingDeliveryWorker::new(app.state.clone(), Some(uncertain.clone()))
+        .process_once()
+        .await?;
+    let (pending, tried) = waiting(&app).await?;
+    assert_eq!(pending, tried, "each was tried and waits for its next turn");
+    sqlx::query("UPDATE ting_handoffs SET next_attempt_at = clock_timestamp()")
+        .execute(app.state.store.pool())
+        .await?;
+
+    let other = another_process(&app, "other").await?;
+    let store = other.store.clone();
+    let accepting = Recording::accepting();
+    TingDeliveryWorker::new(other, Some(accepting.clone()))
+        .process_once()
+        .await?;
+    assert_eq!(waiting(&app).await?.0, 0);
+    let by_key = |sent: Vec<(String, Value)>| {
+        sent.into_iter()
+            .map(|(_, body)| (body["key"].to_string(), body))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let first = by_key(uncertain.sent());
+    assert_eq!(i64::try_from(first.len())?, pending);
+    let second = by_key(accepting.sent());
+    for (key, body) in &first {
+        assert_eq!(second.get(key), Some(body), "the same request again");
+    }
+    store.pool().close().await;
     app.close().await
 }
 
