@@ -24,11 +24,12 @@ and passed. Its parts:
 
 | Part | What it proves |
 | --- | --- |
+| `api-test.sh` | Every API call answers as the documentation says: as it is meant, without a sign-in, with wrong input, asked twice, past its limits, live. `COPIES=1` runs it with one copy |
 | `two-copies.sh` | What one copy does the other knows; no request fails while copies are replaced under load |
 | `restart.sh` | Nothing is lost when the server and the worker are killed in the middle of their work |
 
 Each part starts PostgreSQL 18 with the two users DM has in the cluster, runs the migrations as the one and DM as the
-other ([stack.sh](stack.sh)). `KEEP=1` leaves everything running. Accounts, Ting, Contacts, Deepgram, Giphy and Postmark
+other ([stack.sh](stack.sh); `api-test.sh` does the same itself). `KEEP=1` leaves everything running. Accounts, Ting, Contacts, Deepgram, Giphy and Postmark
 are stand-ins: [neighbours.mjs](neighbours.mjs), one file that other tests can start too; its first lines say what it
 can do.
 

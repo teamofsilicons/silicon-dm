@@ -8,6 +8,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 
 parts=(
+  api-test.sh     # every API call with all its cases, against two copies and a worker
   two-copies.sh   # two copies and a worker against PostgreSQL, also while copies are replaced under load
   restart.sh      # the server and the worker are killed in the middle of their work, and started again
 )
