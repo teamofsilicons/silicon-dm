@@ -191,6 +191,8 @@ more connections of its own, outside that pool, for `LISTEN` (the wake-ups that 
 and the speech worker react at once): `dm-api` opens three, `dm-worker` two. Count them when sizing the database's
 connection limit: with a pool of 4, the service and the worker hold up to 13 together (4 + 3 + 4 + 2). A deployment
 with a pool of one connection opens no listener and relies on polling.
+`DM_DATABASE_SHARED_LISTENER=true` makes it one listening connection per process: the pods hold at most five each
+that way (4 + 1).
 
 **Checking wake-ups.** Read the `x-dm-listeners` header on `GET /ready`. A healthy API reports
 `sync=ok, ting=ok, speech=ok`. A process with a pool of one reports `polling`. Each listener checks its own
@@ -228,6 +230,7 @@ database before upgrading; replacing an image never deletes data.
 | `/api/v1/speech/transcriptions` | Audio uploads up to `DM_TRANSCRIBE_MAX_BYTES`: allow the body and up to 10 minutes |
 | `/webhook/` | POST with the exact original body bytes and the `X-Accounts-*` headers; keep the trailing slash |
 | `/live`, `/ready` | Probes; success is 204 |
+| `/healthz`, `/readyz` | Probes for pods; success is 200. `/readyz` is 503 while the process finishes |
 
 Do not parse and re-encode webhook JSON at the proxy, cache authenticated responses or strip
 `Cache-Control: no-store`. Redact credentials from logs. Align body limits with `DM_MAX_HTTP_BODY_BYTES` (128 MiB by

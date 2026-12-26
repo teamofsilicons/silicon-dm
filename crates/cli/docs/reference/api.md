@@ -30,7 +30,7 @@ Requests and responses are JSON envelopes, `{"type": "…", "data": {…}}`. A r
 
 ## Every route
 
-Paths are relative to `/api/v1` unless they start with `/webhook/`, `/live` or `/ready`. "Proof" marks the routes an
+Paths are relative to `/api/v1` unless they start with `/webhook/`, `/live`, `/ready`, `/healthz` or `/readyz`. "Proof" marks the routes an
 app may call with a User verification proof ([below](#apps-acting-for-an-account)).
 
 | Method and path | What it does | Sign-in |
@@ -93,6 +93,7 @@ app may call with a User verification proof ([below](#apps-acting-for-an-account
 | `GET /ws`, `/ws/shared` | Retired: 410 `delivery_moved` | none |
 | `POST /webhook/` | Silicon Accounts' app events (signed) | signature |
 | `GET /live`, `/ready` | Probes returning 204. On `/ready`, `x-dm-listeners` reports [notification health](../operations/deployment.md#the-dm-services-settings) separately | none |
+| `GET /healthz`, `/readyz` | Probes for pods: 200 with `{"status": …}`. `/readyz` is 503 while the database does not answer and once the process is finishing; `/healthz` asks nothing | none |
 
 The website adds its own routes for files, outside the DM service: [Website routes](#website-routes).
 

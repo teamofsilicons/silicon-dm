@@ -78,10 +78,15 @@ requires no account details (email and timezone are optional).
 | `DM_BIND_ADDR` | `127.0.0.1:8080` | Where `dm-api` listens |
 | `SILICON_DM_BACKEND_URL` | `https://backend.dm.teamofsilicons.com` | This service's own public address; its API is under `/api/v1` |
 | `DM_REQUEST_TIMEOUT_SECONDS` | `15` | Ordinary requests (the sync long-poll, speech and transcription have their own, longer limits) |
-| `DM_SHUTDOWN_TIMEOUT_SECONDS` | `30` | Graceful shutdown deadline |
+| `DM_SHUTDOWN_TIMEOUT_SECONDS` | `30` | From SIGTERM to the end: requests and work under way finish within it |
+| `DM_SHUTDOWN_DRAIN_SECONDS` | `0` | The first part of that time, in which a finishing `dm-api` says 503 on `/readyz` and still takes requests, so a load balancer can turn away first. Must be shorter than the whole |
+| `DM_WORKER_HEALTH_ADDR` | unset | Where `dm-worker` answers `/healthz` and `/readyz`; unset, it listens nowhere |
+| `DM_RUNTIME_THREADS` | one per processor | Threads that serve requests |
 | `DM_MAX_HTTP_BODY_BYTES` | `134217728` (128 MiB) | Largest request body (1 byte to 3 GiB) |
 | `DM_DATABASE_URL` | required | PostgreSQL; production needs exactly one `sslmode=verify-full` |
 | `DM_DATABASE_MAX_CONNECTIONS`, `DM_DATABASE_MIN_CONNECTIONS` | `16`, `1` | The connection pool for queries. Each process also opens up to three connections of its own for `LISTEN` wake-ups, outside it (`dm-api` three, `dm-worker` two; none with a pool of one) |
+| `DM_DATABASE_SHARED_LISTENER` | `false` | `true`: one `LISTEN` connection for all wake-ups of a process instead of up to three, so a process holds at most `DM_DATABASE_MAX_CONNECTIONS` + 1 |
+| `DM_MIGRATOR_DATABASE_URL` | `DM_DATABASE_URL` | The role that owns the tables, for `dm-migrate` alone; never give it to `dm-api` or `dm-worker` |
 | `DM_DATABASE_ACQUIRE_TIMEOUT_SECONDS` | `5` | Waiting for a pooled connection |
 | `DM_DATABASE_STATEMENT_TIMEOUT_SECONDS` | `10` | One statement's limit in `dm-api` and `dm-worker`; `dm-migrate` runs without it (a backfill must not be cut short) |
 | `DM_LOG_FILTER` | `info,silicon_dm=debug` | Log levels. Whatever the level, DM never logs scripts, audio, transcripts or credentials |
