@@ -334,7 +334,7 @@ pub struct AccountsSettings {
     /// The Silicon Accounts service DM calls and trusts (`SILICON_ACCOUNTS_BACKEND_URL`).
     pub api_url: Url,
     /// Exactly the `iss` of its tokens, where it is known without asking. `None`: its own
-    /// `/.well-known/openid-configuration` names it, read when DM starts.
+    /// `/.well-known/openid-configuration` names it, read when a token is first checked.
     pub issuer: Option<String>,
     /// This app's id (`DM_APP_ID`, default `dm`).
     pub app_id: String,

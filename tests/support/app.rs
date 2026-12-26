@@ -168,7 +168,7 @@ impl TestApp {
         }));
         let state = AppState {
             instance_id: Arc::from("test-instance"),
-            identity: Arc::new(AccountsAdapter::connect(&settings.accounts).await?),
+            identity: Arc::new(AccountsAdapter::new(&settings.accounts)?),
             gifs: Arc::new(GiphyClient::new(&settings.providers)?),
             settings: Arc::new(settings),
             store,

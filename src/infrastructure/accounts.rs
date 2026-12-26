@@ -79,7 +79,9 @@ struct Inner {
     client: AccountsClient,
     app_id: String,
     app_secret: SecretString,
-    issuer: String,
+    /// Known for the hosted Silicon Accounts; another one names its own (the client asks it
+    /// once, with the keys).
+    issuer: Option<String>,
     webhook_secret: SecretString,
     proof_issuers: ProofIssuers,
     jwks: RwLock<Option<Arc<Jwks>>>,
@@ -90,31 +92,13 @@ struct Inner {
 }
 
 impl AccountsAdapter {
-    /// Builds the adapter from validated settings, asking Silicon Accounts for its issuer
-    /// (`/.well-known/openid-configuration`) unless that is known.
+    /// Builds the adapter from validated settings. It asks Silicon Accounts for nothing yet:
+    /// DM starts, and is ready, whether or not Silicon Accounts answers.
     ///
     /// # Errors
-    /// Rejects an address the client cannot use, or an Accounts that does not name its issuer.
-    pub async fn connect(settings: &AccountsSettings) -> AppResult<Self> {
-        let client = Self::client(settings)?;
-        let issuer = if let Some(issuer) = &settings.issuer {
-            issuer.clone()
-        } else {
-            let discovery = client.oidc_discovery().await.map_err(|error| {
-                AppError::validation(format!(
-                    "Silicon Accounts at {} could not be asked for its issuer ({ACCOUNTS_BACKEND_URL_VARIABLE}): {error}",
-                    settings.api_url
-                ))
-            })?;
-            if discovery.issuer.trim().is_empty() {
-                return Err(AppError::validation(format!(
-                    "Silicon Accounts at {} names no issuer in /.well-known/openid-configuration ({ACCOUNTS_BACKEND_URL_VARIABLE})",
-                    settings.api_url
-                )));
-            }
-            discovery.issuer
-        };
-        Ok(Self::with(client, issuer, settings))
+    /// Rejects an address the client cannot use.
+    pub fn new(settings: &AccountsSettings) -> AppResult<Self> {
+        Ok(Self::with(Self::client(settings)?, settings))
     }
 
     fn client(settings: &AccountsSettings) -> AppResult<AccountsClient> {
@@ -132,13 +116,13 @@ impl AccountsAdapter {
             })
     }
 
-    fn with(client: AccountsClient, issuer: String, settings: &AccountsSettings) -> Self {
+    fn with(client: AccountsClient, settings: &AccountsSettings) -> Self {
         Self {
             inner: Arc::new(Inner {
                 client,
                 app_id: settings.app_id.clone(),
                 app_secret: settings.app_secret.clone(),
-                issuer,
+                issuer: settings.issuer.clone(),
                 webhook_secret: settings.webhook_secret.clone(),
                 proof_issuers: settings.proof_issuers.clone(),
                 jwks: RwLock::new(None),
@@ -196,8 +180,10 @@ impl AccountsAdapter {
     }
 
     async fn verify_locally(&self, token: &str) -> AppResult<silicon_accounts_client::Claims> {
-        let mut options =
-            VerifyOptions::for_app(&self.inner.app_id).with_issuer(&self.inner.issuer);
+        // The keys carry the issuer their Silicon Accounts names; a token must match that one
+        // and, for the hosted Silicon Accounts, the one DM knows.
+        let mut options = VerifyOptions::for_app(&self.inner.app_id);
+        options.issuer.clone_from(&self.inner.issuer);
         options.leeway_seconds = 0;
         let jwks = self.jwks(false).await?;
         match verify_access_token(&jwks, token, &options) {
@@ -226,9 +212,8 @@ impl AccountsAdapter {
                 "The access token was issued to another app. DM accepts only Silicon Accounts tokens issued to `{}` (aud); sign in to DM to get one.",
                 self.inner.app_id
             ),
-            silicon_accounts_client::Error::Token(TokenError::WrongIssuer { .. }) => format!(
-                "The access token was issued by another Silicon Accounts deployment; this DM trusts {}.",
-                self.inner.issuer
+            silicon_accounts_client::Error::Token(TokenError::WrongIssuer { expected }) => format!(
+                "The access token was issued by another Silicon Accounts deployment; this DM trusts {expected}."
             ),
             silicon_accounts_client::Error::Token(TokenError::NotYetValid) => {
                 "The access token is not valid yet (nbf is in the future); check this machine's clock.".to_owned()
@@ -236,7 +221,7 @@ impl AccountsAdapter {
             silicon_accounts_client::Error::Token(TokenError::UnknownKey { kid }) => format!(
                 "The access token was signed with a key ({}) that {} does not publish.",
                 kid.as_deref().unwrap_or("no kid"),
-                self.inner.issuer
+                self.inner.issuer.as_deref().unwrap_or("Silicon Accounts")
             ),
             other => format!(
                 "The bearer credential is not a Silicon Accounts access token for DM ({}).",
@@ -599,8 +584,25 @@ impl IdentityProvider for AccountsAdapter {
         }
     }
 
-    fn issuer(&self) -> &str {
-        &self.inner.issuer
+    async fn issuer(&self) -> AppResult<String> {
+        if let Some(issuer) = &self.inner.issuer {
+            return Ok(issuer.clone());
+        }
+        self.inner
+            .client
+            .issuer()
+            .await
+            .map(str::to_owned)
+            .map_err(|error| {
+                tracing::warn!(
+                    dependency = "accounts",
+                    code = error.code(),
+                    "asking Silicon Accounts for its issuer failed"
+                );
+                AppError::DependencyUnavailable {
+                    dependency: "accounts",
+                }
+            })
     }
 
     async fn sign_in_live(

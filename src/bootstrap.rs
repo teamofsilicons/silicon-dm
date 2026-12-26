@@ -41,7 +41,7 @@ pub async fn build_app_state(settings: Settings) -> AppResult<AppState> {
     // rustls is built with both ring and aws-lc-rs here, so it cannot pick a process default
     // by itself; pin ring for every TLS client (PostgreSQL, Silicon Accounts, Ting).
     let _ = rustls::crypto::ring::default_provider().install_default();
-    let identity = Arc::new(AccountsAdapter::connect(&settings.accounts).await?);
+    let identity = Arc::new(AccountsAdapter::new(&settings.accounts)?);
     let gifs = Arc::new(GiphyClient::new(&settings.providers)?);
     let speech = SpeechService::new(
         DeepgramClient::new(&settings.speech)?

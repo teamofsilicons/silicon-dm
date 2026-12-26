@@ -37,4 +37,7 @@ ignore = true
 
 [sources]
 unknown-git = "deny"
+# Only for silicon-accounts-client at the commit that becomes 0.10.0. This line goes away when
+# the published 0.10.0 replaces the commit in Cargo.toml.
+allow-git = ["https://github.com/teamofsilicons/silicon-accounts"]
 unknown-registry = "deny"

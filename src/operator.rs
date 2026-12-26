@@ -81,7 +81,7 @@ pub async fn link(
     let rows = parse_mapping(&text)?;
     let mut verified = BTreeMap::new();
     if !arguments.offline {
-        let adapter = AccountsAdapter::connect(&accounts_from_env(settings.environment)?).await?;
+        let adapter = AccountsAdapter::new(&accounts_from_env(settings.environment)?)?;
         for row in &rows {
             let account = adapter.lookup(&row.accounts_uuid).await.map_err(|error| {
                 AppError::validation(format!(
@@ -134,7 +134,7 @@ pub async fn draft_mapping(
     settings: &MigrationSettings,
     out: &PathBuf,
 ) -> AppResult<serde_json::Value> {
-    let adapter = AccountsAdapter::connect(&accounts_from_env(settings.environment)?).await?;
+    let adapter = AccountsAdapter::new(&accounts_from_env(settings.environment)?)?;
     let store = PostgresStore::connect(&settings.database).await?;
     let mut connection = store.pool().acquire().await?;
     let ids = legacy_ids(&mut connection).await?;

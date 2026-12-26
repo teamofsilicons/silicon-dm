@@ -148,7 +148,11 @@ pub trait IdentityProvider: Send + Sync {
     ) -> AppResult<AuthContext>;
 
     /// The Silicon Accounts whose tokens DM accepts: exactly their `iss`.
-    fn issuer(&self) -> &str;
+    ///
+    /// # Errors
+    /// `dependency_unavailable` when a Silicon Accounts that DM does not know by name was
+    /// never reached.
+    async fn issuer(&self) -> AppResult<String>;
 
     /// Whether the sign-in behind `token` (an access token of `uuid`) is still live at
     /// Silicon Accounts. Asked when the token's `iat` (whole seconds) falls in the same
