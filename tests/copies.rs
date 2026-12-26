@@ -88,17 +88,17 @@ async fn new_conversations_are_counted_where_they_are_saved() -> Result<(), BoxE
     let others: Vec<TestAccount> = (0..6)
         .map(|n| TestAccount::carbon(&format!("Pr{n}"), &format!("c:person{n}")))
         .collect();
-    let with = |n: usize, key: &str| -> Result<CreateConversationCommand, BoxError> {
+    let with = |n: usize, key: &str, most_per_hour| -> Result<_, BoxError> {
         Ok(CreateConversationCommand {
             creator: ada.actor(),
             participants: vec![ada.actor(), others[n].actor()],
             idempotency_key: format!("{key}-with-{n}").parse()?,
-            most_per_hour: 2,
+            most_per_hour,
         })
     };
     let mut starting = Vec::new();
     for n in 0..others.len() {
-        starting.push(stores[n % 2].create_conversation(with(n, "first")?));
+        starting.push(stores[n % 2].create_conversation(with(n, "first", 2)?));
     }
     let mut started = Vec::new();
     let mut refused = Vec::new();
@@ -120,17 +120,19 @@ async fn new_conversations_are_counted_where_they_are_saved() -> Result<(), BoxE
     // A repeated request and a conversation that exists are not new ones.
     for (n, id) in started {
         for key in ["first", "second"] {
-            let same = stores[1].create_conversation(with(n, key)?).await?;
+            let same = stores[1].create_conversation(with(n, key, 2)?).await?;
             assert_eq!(same.id, id);
         }
     }
     // What was refused left nothing behind: it works with the same key once there is room.
-    sqlx::query("UPDATE conversations SET created_at = created_at - interval '2 hours'")
-        .execute(app.state.store.pool())
-        .await?;
     stores[0]
-        .create_conversation(with(refused[0], "first")?)
+        .create_conversation(with(refused[0], "first", 3)?)
         .await?;
+    let full = stores[0].create_conversation(with(refused[1], "first", 3)?);
+    assert_eq!(
+        full.await.err().map(|error| error.code()),
+        Some("first_contact_limit")
+    );
     stores[1].pool().close().await;
     app.close().await
 }

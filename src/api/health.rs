@@ -5,7 +5,7 @@ use axum::{
     Json, Router,
     extract::State,
     http::{HeaderValue, Request, StatusCode, Version, header},
-    middleware::Next,
+    middleware::{Next, from_fn_with_state},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -18,6 +18,7 @@ pub(crate) fn build_health_router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(running))
         .route("/readyz", get(can_work))
+        .layer(from_fn_with_state(state.clone(), leave_connections))
         .with_state(state)
 }
 
