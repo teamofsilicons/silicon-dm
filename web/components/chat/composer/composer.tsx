@@ -6,7 +6,8 @@
  * the reply and edit bars above it, ↑ in an empty field to edit your last message, ⇧⌘. to select it, Esc to cancel a
  * reply or an edit and then to leave the field. Words are a draft from the first keystroke (lib/chat/draft-store.ts)
  * and sending goes through the outbox (lib/chat/outbox-store.ts): the message shows at once as Waiting and nothing
- * typed is ever lost. While typing, the others see "typing…".
+ * typed is ever lost. Words over the limit of a message (lib/chat/text-limit.ts) stay in the field, and the note under
+ * it says to send a file. While typing, the others see "typing…".
  *
  * What goes with the words sits in the tray above the field (./tray.ts, kept per conversation by ./tray-store.ts):
  * files of any size from the + menu (Upload a file, ⌘⇧U), /upload, a paste or a drop (./drop-overlay.tsx; a dropped
@@ -40,6 +41,7 @@ import { messageGist } from "@/lib/chat/preview";
 import { queueSend } from "@/lib/chat/outbox-store";
 import { reportActivity } from "@/lib/chat/presence";
 import { applyMessage } from "@/lib/chat/sync";
+import { isTooLong, TOO_LONG } from "@/lib/chat/text-limit";
 import type { AccountRef, Gif, Message, MessageSticker } from "@/lib/chat/types";
 import { ApiError } from "@/lib/errors";
 import { notify, notifyError } from "@/lib/notify";
@@ -229,9 +231,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const candidates = mention ? matchAccounts(groupMembers!.filter(member => !member.deleted && !sameAccount(member, me)), mention.query, 8) : [];
   const mentionActive = Math.min(mentionIndex, Math.max(0, candidates.length - 1));
   const failed = trayFailed(items);
+  const tooLong = enabled && isTooLong(text.trim());
   const carries = items.some(item => item.status !== "failed");
-  // Something to send (words, or what the tray carries, ready or still on its way), and nothing that failed.
-  const ready = enabled && !failed && (text.trim().length > 0 || (!editing && carries));
+  // Something to send (words, or what the tray carries, ready or still on its way), nothing that failed, and words
+  // that fit one message.
+  const ready = enabled && !failed && !tooLong && (text.trim().length > 0 || (!editing && carries));
 
   const focus = useCallback(() => field.current?.focus({ preventScroll: true }), []);
 
@@ -278,6 +282,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   /** Sends the words and the tray's ready items now (the latch decided it may go). */
   const sendNow = () => {
     const words = draft.text.trim();
+    // Typed or pasted while the message waited for an upload: it stays here, and the note under the field says why.
+    if (isTooLong(words)) {
+      announce(TOO_LONG);
+      return;
+    }
     const replyCode = draft.replyTo;
     const list = tray.current();
     queueSend(address, { message: words, ...(replyCode ? { reply: { "message-id": replyCode } } : {}), ...trayPayload(list) }, replyTarget ? replyPreviewOf(replyTarget) : null);
@@ -302,6 +311,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   /** Enter, the send button and the microphone's sendWhenReady: now, as soon as the uploads are done, or not (and why). */
   const requestSend = () => {
     if (!enabled) return;
+    if (isTooLong(draft.text.trim())) {
+      announce(TOO_LONG);
+      return;
+    }
     const decision = tray.request(draft.text);
     if (decision === "send") sendNow();
     else if (decision === "blocked") say(blockedWords(tray.current(), tray.canRetry));
@@ -319,6 +332,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       notifyError(new ApiError({ status: 0, code: "empty_edit", message: "A message needs words or an attachment.", hint: "Write something, or delete the message instead (select it and press Delete)." }), "Nothing to save");
       return;
     }
+    if (isTooLong(words)) {
+      announce(TOO_LONG);
+      return;
+    }
     cancelEdit();
     const key = chatKeys.messages(address);
     // The bubble shows the new words at once; the service's answer (or the old words, if it refuses) replaces them.
@@ -329,6 +346,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     } catch (failure) {
       queryClient.setQueryData<MessagePages>(key, data => replaceMessage(data, original));
       notifyError(plainFailure(failure), "Your edit was not saved");
+      // The words come back to the field, unless another edit is open there now.
+      if (!latest.current.editing) {
+        setEditing(original);
+        setEditText(words);
+      }
     }
   };
 
@@ -473,9 +495,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (!node || !words) return;
     insertIntoField(node, words, value => (editing ? setEditText(value) : draft.setText(value)));
   };
-  const latest = useRef({ onTrayChange, requestSend, sendNow, say, insertText, focus, dispatchTray: tray.dispatch, words: () => draft.text, replyCode: draft.replyTo, replyTarget });
+  const latest = useRef({ onTrayChange, requestSend, sendNow, say, insertText, focus, dispatchTray: tray.dispatch, words: () => draft.text, replyCode: draft.replyTo, replyTarget, editing });
   useLayoutEffect(() => {
-    latest.current = { onTrayChange, requestSend, sendNow, say, insertText, focus, dispatchTray: tray.dispatch, words: () => draft.text, replyCode: draft.replyTo, replyTarget };
+    latest.current = { onTrayChange, requestSend, sendNow, say, insertText, focus, dispatchTray: tray.dispatch, words: () => draft.text, replyCode: draft.replyTo, replyTarget, editing };
   });
   const subscribeTray = tray.subscribe;
   useEffect(() => subscribeTray(() => latest.current.onTrayChange()), [subscribeTray]);
@@ -498,7 +520,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       setSender({
         words: () => localDraftText(account, address),
         send: () => {
-          queueSend(address, { message: localDraftText(account, address).trim(), ...(replyCode ? { reply: { "message-id": replyCode } } : {}), ...trayPayload(currentTray()) }, preview);
+          const words = localDraftText(account, address).trim();
+          if (isTooLong(words)) {
+            const id = notify.warning(`Not sent to ${name}`, `${TOO_LONG} It waits in that conversation.`);
+            notify.update(id, { action: { label: "Open", onClick: () => router.push(conversationHref(address)) } });
+            return;
+          }
+          queueSend(address, { message: words, ...(replyCode ? { reply: { "message-id": replyCode } } : {}), ...trayPayload(currentTray()) }, preview);
           clearDraft();
           clearTray();
         },
@@ -731,9 +759,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 title={sendKeys.text ? `${editing ? "Save" : "Send"} (${sendKeys.text})` : undefined}
                 onClick={() => {
                   if (editing) {
-                    if (ready) void saveEdit();
+                    if (ready || tooLong) void saveEdit();
                   } else if (failed) {
                     say(blockedWords(items, tray.canRetry));
+                  } else if (tooLong) {
+                    announce(TOO_LONG);
                   } else if (ready) {
                     requestSend();
                   }
@@ -803,13 +833,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       {/* What the composer says, through a live region that is always on the page: each saying is a new element in it,
           so screen readers read it (a region that appears already holding its words is not read), the same words twice
           included. Cancel stays outside it. */}
-      <div className={styles.noteRow} data-kind={shownPending ? "pending" : shownNotice || offlineDraft || draftConflict ? "notice" : "none"}>
+      <div className={styles.noteRow} data-kind={shownPending ? "pending" : shownNotice || tooLong || offlineDraft || draftConflict ? "notice" : "none"}>
         <div className={styles.noteWords} role="status" aria-live="polite">
           {shownPending ? (
             <p className={styles.note} data-tone="pending">{waitingWords(items, online)}</p>
           ) : shownNotice ? (
             <p key={shownNotice.id} className={styles.note}>{shownNotice.words}</p>
           ) : null}
+          {tooLong ? <p className={styles.note}>{TOO_LONG}{editing ? null : " Your text stays here, in this browser."}</p> : null}
           {offlineDraft ? <p className={styles.note}>Offline: your draft is kept in this browser and saves when you are back.</p> : null}
           {draftConflict ? <p className={styles.note}>Your draft changed on another device. This browser could not keep both versions, so neither was replaced. Copy your text, then check browser storage and try again.</p> : null}
         </div>

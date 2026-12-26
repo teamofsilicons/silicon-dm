@@ -1,7 +1,7 @@
-//! How large a request may be. A message or a draft takes as much as the settings say, because a
-//! text may have 100,000,000 characters; everything else takes 1 MiB. No request holds more than
-//! 2,000 JSON values, because many small values cost far more memory than their bytes. What is
-//! over a limit is refused with 413 `payload_too_large`, and what clients really send fits.
+//! How large a request may be. A text has at most 100,000 characters, whatever carries it, and
+//! who sends a longer one is told to send a file. A request that carries a message or a draft
+//! takes 3 MiB, every other one 1 MiB, and none holds more than 2,000 JSON values, because many
+//! small values cost far more memory than their bytes. What clients really send fits.
 mod support;
 
 use axum::http::{Method, StatusCode};
@@ -15,16 +15,17 @@ use support::{
 struct People {
     app: TestApp,
     ada: String,
-    bob: String,
+    cos: String,
 }
 
 async fn people(app: TestApp) -> People {
     let ada = TestAccount::carbon("a8K", "c:ada");
     let bob = TestAccount::carbon("Bb2", "c:bob");
-    app.accounts.add_accounts(&[&ada, &bob]).await;
+    let cos = TestAccount::silicon("S1c", "si:cos", &ada);
+    app.accounts.add_accounts(&[&ada, &bob, &cos]).await;
     app.accounts.live_introspection().await;
-    let (ada, bob) = (app.accounts.token(&ada), app.accounts.token(&bob));
-    People { app, ada, bob }
+    let (ada, cos) = (app.accounts.token(&ada), app.accounts.token(&cos));
+    People { app, ada, cos }
 }
 
 fn expect_too_large(answer: &(StatusCode, Value), names: &str) -> Result<(), BoxError> {
@@ -37,67 +38,129 @@ fn expect_too_large(answer: &(StatusCode, Value), names: &str) -> Result<(), Box
     Ok(())
 }
 
-/// The fullest message: 100 attachments with every detail and the longest links, and `metadata`.
+/// The fullest message: the longest text and transcript, 99 attachments with every detail and the
+/// longest links and names, a voice note, and `metadata`.
 fn fullest_message() -> Value {
-    let link = format!("https://files.example/{}", "x".repeat(8_000));
+    let link = format!("https://files.example/{}", "x".repeat(8_100));
     let attachment = json!({
-        "permanent_url": link, "name": "n".repeat(1_024), "content_type": "video/mp4",
+        "permanent_url": link, "name": "界".repeat(1_024), "content_type": "video/mp4",
         "size": 5_000_000, "width": 1920, "height": 1080, "duration_milliseconds": 12_500,
     });
     json!({
-        "recipient_id": "c:bob", "message": "everything",
-        "attachments": vec![attachment; 100],
+        "recipient_id": "c:bob", "message": "🙂".repeat(100_000),
+        "voice": {"permanent_url": link, "content_type": "audio/webm", "duration_milliseconds": 9_000_000},
+        "voice_transcript": "🙂".repeat(100_000),
+        "attachments": vec![attachment; 99],
         "metadata": {"list": vec![0; 1_000]},
     })
 }
 
-#[tokio::test]
-async fn what_clients_send_fits() -> Result<(), BoxError> {
-    let People { app, ada, bob } = people(TestApp::start().await?).await;
-    // Longer than any other request may be.
-    let text = format!("{}end", "word, [and] {more} \"quoted\\\" ".repeat(75_000));
-    assert!(text.len() > 2 * 1024 * 1024);
-    let sent = app
-        .post(
+/// 100,000 characters, the most a text has: punctuation that JSON escapes, and one character of
+/// four bytes that counts as one.
+fn longest_text() -> String {
+    let words = "word, [and] {more} \"quoted\" ".repeat(4_000);
+    let mut text: String = words.chars().take(99_999).collect();
+    text.push('🙂');
+    text
+}
+
+const TOO_LONG: &str = "This message is too long (over 100,000 characters";
+
+/// Every request that carries a text: a message by recipient and by conversation, an edit, a
+/// bundle and a draft, each with `text`.
+async fn every_way_to_write(
+    app: &TestApp,
+    [ada, cos]: [&str; 2],
+    [conversation, message]: [&str; 2],
+    text: &str,
+) -> Result<Vec<(StatusCode, Value)>, BoxError> {
+    let at = format!("/api/v1/conversations/{conversation}");
+    let content = json!({"message": text});
+    Ok(vec![
+        app.post(
             "/api/v1/messages",
-            &ada,
-            json!({"recipient_id": "c:bob", "message": text}),
+            ada,
+            json!({"recipient_id": "si:cos", "message": text}),
         )
-        .await?;
-    expect_status(&sent, StatusCode::ACCEPTED)?;
-    assert_eq!(
-        sent.1["message"], text,
-        "punctuation in a text counts for nothing"
-    );
-    let message = format!(
-        "/api/v1/conversations/{}/messages/{}",
-        sent.1["conversation_id"].as_str().unwrap_or_default(),
-        sent.1["message-id"].as_str().unwrap_or_default()
-    );
-    let edited = app
-        .call(
+        .await?,
+        app.post(&format!("{at}/messages"), ada, content.clone())
+            .await?,
+        app.call(
             Method::PATCH,
-            &message,
-            Some(&ada),
-            Some(json!({"message": format!("{text}, edited")})),
+            &format!("{at}/messages/{message}"),
+            Some(cos),
+            Some(content.clone()),
             &[],
         )
-        .await?;
-    expect_status(&edited, StatusCode::OK)?;
-    let draft = app
-        .call(
+        .await?,
+        app.post(
+            &format!("{at}/bundles"),
+            cos,
+            json!({"message_ids": [message], "display_message": content}),
+        )
+        .await?,
+        app.call(
             Method::PUT,
-            &format!(
-                "/api/v1/conversations/{}/draft",
-                sent.1["conversation_id"].as_str().unwrap_or_default()
-            ),
-            Some(&bob),
+            &format!("{at}/draft"),
+            Some(ada),
             Some(json!({"message_content": text})),
-            &[("if-match", "0".to_owned())],
+            &[],
+        )
+        .await?,
+    ])
+}
+
+#[tokio::test]
+async fn a_text_has_at_most_100_000_characters_wherever_it_is_written() -> Result<(), BoxError> {
+    let People { app, ada, cos, .. } = people(TestApp::start().await?).await;
+    let first = app
+        .post(
+            "/api/v1/messages",
+            &cos,
+            json!({"recipient_id": "c:ada", "message": "short"}),
         )
         .await?;
-    expect_status(&draft, StatusCode::OK)?;
+    expect_status(&first, StatusCode::ACCEPTED)?;
+    let place = [
+        first.1["conversation_id"].as_str().unwrap_or_default(),
+        first.1["message-id"].as_str().unwrap_or_default(),
+    ];
+    let longest = longest_text();
+    let over = format!("{longest}x");
+    // Refused first: nothing of it is kept, so the longest text is taken everywhere after it.
+    for answer in every_way_to_write(&app, [&ada, &cos], place, &over).await? {
+        expect_status(&answer, StatusCode::UNPROCESSABLE_ENTITY)?;
+        let error = &answer.1["error"];
+        assert_eq!(error["code"], "validation_error");
+        assert_eq!(
+            error["message"],
+            format!("{TOO_LONG}). Please send it as a file instead.")
+        );
+        assert!(error["hint"].is_string(), "{error}");
+    }
+    // Far longer, the body is over its own limit, and the answer still says what to do.
+    for answer in every_way_to_write(&app, [&ada, &cos], place, &over.repeat(40)).await? {
+        expect_too_large(&answer, TOO_LONG)?;
+        expect_too_large(&answer, "3145728 bytes")?;
+        expect_too_large(&answer, "Please send it as a file instead.")?;
+    }
+    for answer in every_way_to_write(&app, [&ada, &cos], place, &longest).await? {
+        assert!(answer.0.is_success(), "{}", answer.1["error"]);
+    }
+    let read = app
+        .get(
+            &format!("/api/v1/conversations/{}/messages?limit=1", place[0]),
+            &ada,
+        )
+        .await?;
+    expect_status(&read, StatusCode::OK)?;
+    assert_eq!(read.1["items"][0]["message"], longest, "it is kept whole");
+    app.close().await
+}
 
+#[tokio::test]
+async fn what_clients_send_fits() -> Result<(), BoxError> {
+    let People { app, ada, .. } = people(TestApp::start().await?).await;
     let full = app
         .post("/api/v1/messages", &ada, fullest_message())
         .await?;

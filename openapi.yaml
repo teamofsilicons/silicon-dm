@@ -17,8 +17,9 @@ info:
     same body returns the original result, a different body under the same key is 409.
 
 
-    A body is at most 1 MiB; a message, an edit, a bundle or a draft may be longer. No request
-    holds more than 2,000 JSON values. More of either is 413 `payload_too_large`.
+    A text has at most 100,000 characters: send a longer one as a file. A body is at most 1 MiB,
+    or 3 MiB for a message, an edit, a bundle or a draft, and no request holds more than 2,000
+    JSON values. More of either is 413 `payload_too_large`.
 
 
     DM 0.17 adds voices (every account speaks in one, chosen or a deterministic default),
@@ -3876,7 +3877,7 @@ components:
     MessageCreate:
       type: object
       properties:
-        message: {type: string, maxLength: 100000000, default: '', description: 'Text; a caption when the message also speaks or carries media.'}
+        message: {type: string, maxLength: 100000, default: '', description: 'Text; a caption when the message also speaks or carries media. Send a longer text as a file (an attachment).'}
         attachments:
           type: array
           maxItems: 100
@@ -3891,7 +3892,7 @@ components:
         voice: {$ref: '#/components/schemas/VoiceAttachment'}
         voice_transcript:
           type: [string, 'null']
-          maxLength: 100000000
+          maxLength: 100000
           description: The words of a voice note. With `speech`, DM sets it to the script's words and ignores this value.
         gif: {$ref: '#/components/schemas/Gif'}
         sticker: {$ref: '#/components/schemas/StickerRef', description: 'DM 0.19: send a sticker from any pack by its id. It goes alone: with `reply` and `metadata` if you like, never with text, attachments, a voice note, a GIF or speech (422).'}
@@ -3947,7 +3948,7 @@ components:
             when the message was not routed. It never changes, and stays on a tombstone.
           examples: ['release-notes@si:sol', null]
         sender: {$ref: '#/components/schemas/AccountRef'}
-        message: {type: [string, 'null'], maxLength: 100000000, description: Empty for attachment-only messages; null for a tombstone.}
+        message: {type: [string, 'null'], maxLength: 100000000, description: 'Empty for attachment-only messages; null for a tombstone. Over 100,000 characters only on messages saved by an older version of DM.'}
         attachments: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/AttachmentLink'}}
         voice_transcript: {type: [string, 'null'], maxLength: 100000000}
         reply:
@@ -4393,10 +4394,10 @@ components:
     DraftInput:
       type: object
       properties:
-        message_content: {type: string, maxLength: 100000000}
+        message_content: {type: string, maxLength: 100000}
         attachments: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Attachment'}}
         voice: {$ref: '#/components/schemas/VoiceAttachment'}
-        voice_transcript: {type: [string, 'null'], maxLength: 100000000}
+        voice_transcript: {type: [string, 'null'], maxLength: 100000}
         gif: {$ref: '#/components/schemas/Gif'}
         metadata: {type: object, additionalProperties: true, default: {}}
         reply_to_message_id:

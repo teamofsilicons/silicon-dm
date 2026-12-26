@@ -233,8 +233,8 @@ database before upgrading; replacing an image never deletes data.
 | `/healthz`, `/readyz` | Probes for pods; success is 200. `/readyz` is 503 while the process finishes |
 
 Do not parse and re-encode webhook JSON at the proxy, cache authenticated responses or strip
-`Cache-Control: no-store`. Redact credentials from logs. Align body limits with `DM_MAX_HTTP_BODY_BYTES` (128 MiB by
-default).
+`Cache-Control: no-store`. Redact credentials from logs. A request body is at most
+3 MiB, except audio to transcribe (`DM_TRANSCRIBE_MAX_BYTES`, 100 MiB by default).
 
 ## The website
 

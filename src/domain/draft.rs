@@ -86,7 +86,7 @@ impl DraftInput {
             .as_ref()
             .is_some_and(|text| text.chars().count() > MAX_TEXT_CHARACTERS)
         {
-            return Err("draft text exceeds 100,000,000 characters");
+            return Err(super::message::TEXT_TOO_LONG);
         }
         if self.voice.is_none() && self.voice_transcript.is_some() {
             return Err("voice_transcript requires a voice attachment");
@@ -96,7 +96,7 @@ impl DraftInput {
             .as_ref()
             .is_some_and(|text| text.chars().count() > MAX_TEXT_CHARACTERS)
         {
-            return Err("voice transcript exceeds 100,000,000 characters");
+            return Err(super::message::TRANSCRIPT_TOO_LONG);
         }
         validate_attachments(&self.attachments, self.voice.as_ref())?;
         validate_gif(self.gif.as_ref())

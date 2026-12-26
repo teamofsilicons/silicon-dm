@@ -15,6 +15,8 @@
  * Tabs of one browser share the stored drafts: each follows the others' writes (the `storage` event, and a fresh read
  * when a composer mounts or the tab comes back), so a message sent in one tab leaves the others' fields too, and a tab
  * that was open all along never answers a long draft typed elsewhere with one stale keystroke (drafts.ts adoptStored).
+ * Words over the limit of a message (text-limit.ts) stay in this browser only: the service would refuse them, so they
+ * are saved there again once they are shorter, and what it had before stays until then.
  * A message sent while its draft's save is on its way would leave that save as the service's draft (the words came
  * back on every device): its draft is deleted once that save has answered.
  */
@@ -23,6 +25,7 @@ import { ApiError } from "@/lib/errors";
 import { deleteDraft, getDraft, putDraft } from "./api";
 import { adoptStored, draftCheck, editDraft, hasContent, mergeDraft, savedDraft, type DraftHint, type LocalDraft, type ServerDraft } from "./drafts";
 import { readJson, writeJson } from "./storage";
+import { isTooLong } from "./text-limit";
 import type { Draft } from "./types";
 
 const SAVE_AFTER_MS = 1500;
@@ -201,6 +204,10 @@ async function save(account: string, address: string, entry: Entry): Promise<voi
       readStored(account, address, entry);
       const draft = entry.draft;
       if (!draft || !draft.dirty) return;
+      if (isTooLong(draft.text)) {
+        if (entry.save !== "idle") commit(account, address, entry, draft, "idle");
+        return;
+      }
       const sent = { text: draft.text, replyTo: draft.replyTo };
       // Sent or discarded while this was on its way: the answer is about that draft, not what is typed now (clearDraft
       // deletes the service's copy once this has answered).
@@ -263,7 +270,7 @@ async function save(account: string, address: string, entry: Entry): Promise<voi
     // A send meanwhile may have put a delete behind this save (clearDraft): that one is the save under way now.
     if (entry.saving === saving) entry.saving = null;
     // Typing during the save left more to save.
-    if (entry.draft?.dirty && !entry.timer && !entry.saving) schedule(account, address, entry);
+    if (entry.draft?.dirty && !isTooLong(entry.draft.text) && !entry.timer && !entry.saving) schedule(account, address, entry);
   });
   entry.saving = saving;
   return saving;

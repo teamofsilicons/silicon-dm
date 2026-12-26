@@ -301,3 +301,25 @@ test("a message sent while its draft's save is on its way: the draft is deleted 
     service.restore();
   }
 });
+
+test("words over the limit of a message stay in this browser, the service is not asked again and again, and they are saved once they fit", async () => {
+  const service = stubService();
+  const [account, address] = ["Lng", "c:ada::c:long"];
+  const long = "x".repeat(100_001);
+  try {
+    changeDraft(account, address, { text: "a start" });
+    await new Promise(resolve => setTimeout(resolve, 1700));
+    assert.equal(service.drafts.get(address)?.text, "a start");
+    const asked = service.calls.length;
+    changeDraft(account, address, { text: long });
+    await new Promise(resolve => setTimeout(resolve, 3400));
+    assert.equal(service.calls.length, asked, "a draft the service would refuse is not sent to it");
+    assert.equal(draftOf(account, address)?.text, long, "it is still in the field");
+    assert.equal((JSON.parse(stored.get(keyOf(account, address)) ?? "null") as LocalDraft).text, long, "and in this browser after a reload");
+    changeDraft(account, address, { text: long.slice(1) });
+    await new Promise(resolve => setTimeout(resolve, 1700));
+    assert.equal(service.drafts.get(address)?.text, long.slice(1));
+  } finally {
+    service.restore();
+  }
+});

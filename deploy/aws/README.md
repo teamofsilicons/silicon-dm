@@ -83,7 +83,7 @@ captured in WAF samples. Adjust the IP limit for shared NAT workloads if needed.
 
 The app's HTTP/frame limit remains 128 MiB (`134217728` bytes), with a
 120-second REST deadline and 60-second database statement deadline. The logical
-text maximum is 100 million Unicode characters; UTF-8 and JSON still must fit
+text maximum is 100,000 Unicode characters; UTF-8 and JSON still must fit
 the configured byte limit. ALB idle timeout is 180 seconds, well above the longest
 sync long-poll (30 seconds). Target deregistration permits 180 seconds to drain;
 DM receives SIGTERM and has a 130-second graceful-shutdown deadline, while

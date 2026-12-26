@@ -85,7 +85,9 @@ a restarted program retries with the same key instead of sending twice.
 
 Attachments are links to files that already exist somewhere (`https`, without credentials); DM stores the link and
 never uploads or fetches the file. The DM website uploads a Carbon's files into the Carbon's own Silicon Briefcase
-and sends the link. Spoken messages are different: DM renders their audio itself ([below](#speak-and-listen)).
+and sends the link. A text over 100,000 characters goes as a file too: DM refuses it as a message
+([limits](../reference/limits.md#messages)). Spoken messages are different: DM renders their audio itself
+([below](#speak-and-listen)).
 
 ## Receive
 

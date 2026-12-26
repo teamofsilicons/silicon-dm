@@ -5,8 +5,8 @@
  * HTTP(S), raw HTML stays text, and remote images are links rather than automatic requests. Code blocks keep their
  * copy control. The source is never injected as HTML.
  *
- * Very long messages (the service allows 100 million characters) show their first part with a way to show the rest,
- * so one message cannot stall the thread.
+ * Very long messages (up to 100,000 characters, and older ones far more) show their first part with a way to show
+ * the rest, so one message cannot stall the thread.
  */
 import { isValidElement, memo, useEffect, useMemo, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";

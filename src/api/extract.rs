@@ -453,7 +453,12 @@ pub(super) const MAX_REQUEST_VALUES: usize = 2_000;
 
 /// The largest body a route takes, for the answer to a larger one ([`super::router`] sets it).
 #[derive(Clone, Copy)]
-pub(super) struct BodyLimit(pub(super) usize);
+pub(super) struct BodyLimit {
+    pub(super) bytes: usize,
+    /// The request carries a message or a draft, so a body over the limit is most likely a text
+    /// over its own limit, and the answer says so.
+    pub(super) of_a_message: bool,
+}
 
 /// Whether a JSON text holds more than `most` values, without building any: every value but the
 /// first follows a `,`, `[` or `{`. An empty list or object counts as two.
@@ -602,7 +607,13 @@ impl ApiInputRejection {
                 status,
                 code: "payload_too_large",
                 message: match limit {
-                    Some(BodyLimit(bytes)) => format!(
+                    Some(BodyLimit {
+                        bytes,
+                        of_a_message: true,
+                    }) => format!(
+                        "This message is too long (over 100,000 characters, or over {bytes} bytes with everything it carries). Please send it as a file instead."
+                    ),
+                    Some(BodyLimit { bytes, .. }) => format!(
                         "The body is larger than {bytes} bytes, the most this DM service takes for this request."
                     ),
                     None => {

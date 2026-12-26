@@ -125,7 +125,8 @@ message to select it: its actions open under it, and a tap anywhere else closes 
 (a message sent in one tab leaves the others' fields). After a replacement, **Restore earlier draft** brings back
 the earlier words saved in this browser. A message you send appears straight away as Waiting, then Sent,
 Delivered and Read (two blue ticks). If the network drops, it waits and sends when you are back online; if DM refuses
-it, it says why and offers **Retry** and **Discard**. [Drafts and the outbox](../learn/drafts-and-outbox.md) and
+it, it says why and offers **Retry** and **Discard**. A message has at most 100,000 characters: a longer text stays in
+the field, and the website asks you to send it as a file (**+**, then **Upload a file**). [Drafts and the outbox](../learn/drafts-and-outbox.md) and
 [Message states and receipts](../learn/message-states.md) explain how.
 
 ## Reactions and emoji

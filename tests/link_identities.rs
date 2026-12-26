@@ -424,6 +424,63 @@ async fn dm_migrate_runs_the_link_from_a_mapping_file() -> Result<(), BoxError> 
     database.close().await
 }
 
+/// Messages saved while a text could have 100,000,000 characters are not cut, refused or hidden
+/// by the limit of 100,000: the upgrade keeps them, they are read whole, and an edit keeps the
+/// old words in the history.
+#[tokio::test]
+async fn an_old_message_over_todays_limit_stays_whole() -> Result<(), BoxError> {
+    use axum::http::{Method, StatusCode};
+    use support::{
+        accounts::TestAccount,
+        app::{TestApp, expect_status},
+    };
+    const ONE_LONG_MESSAGE: &str = "
+        ALTER TABLE dm.messages DISABLE TRIGGER USER;
+        UPDATE dm.messages SET text_content = repeat('An old one. ', 20000) || 'The end.'
+        WHERE id = '01a122d0-ea9d-7f00-a45e-5785d46f2b43';
+        ALTER TABLE dm.messages ENABLE TRIGGER USER;";
+    let old = format!("{}The end.", "An old one. ".repeat(20_000));
+    assert!(old.chars().count() > 200_000);
+    let database = TestDatabase::upgraded_from_0038_after(ONE_LONG_MESSAGE).await?;
+    let app = TestApp::start_on(database, "").await?;
+    let saket = TestAccount::carbon("zQo", "c:saket");
+    let ada = TestAccount::carbon("a8K", "c:ada");
+    let cos = TestAccount::silicon("K1E", "si:chief-of-staff", &saket);
+    app.accounts.serve_only(&[&saket, &ada, &cos]).await;
+    run(&app.database.url, MAPPING, false, false).await?;
+    let token = app.accounts.token(&saket);
+    let messages = "/api/v1/conversations/c:saket::si:chief-of-staff/messages";
+    let listed = app.get(messages, &token).await?;
+    expect_status(&listed, StatusCode::OK)?;
+    let code = listed.1["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["message"] == old))
+        .and_then(|item| item["message-id"].as_str())
+        .ok_or("the old message is not listed whole")?
+        .to_owned();
+    let message = format!("{messages}/{code}");
+    let read = app.get(&message, &app.accounts.token(&cos)).await?;
+    expect_status(&read, StatusCode::OK)?;
+    assert_eq!(read.1["message"], old);
+    let edit = |text: String| {
+        app.call(
+            Method::PATCH,
+            &message,
+            Some(&token),
+            Some(json!({"message": text})),
+            &[],
+        )
+    };
+    expect_status(
+        &edit(format!("{old} And more.")).await?,
+        StatusCode::UNPROCESSABLE_ENTITY,
+    )?;
+    let shorter = edit("Now short.".to_owned()).await?;
+    expect_status(&shorter, StatusCode::OK)?;
+    assert_eq!(shorter.1["history"][0]["message"], old);
+    app.close().await
+}
+
 #[tokio::test]
 async fn the_service_serves_legacy_data_by_account_after_the_rekey() -> Result<(), BoxError> {
     use axum::http::StatusCode;

@@ -41,6 +41,7 @@ import { draftOf, subscribeDrafts } from "@/lib/chat/draft-store";
 import { clockDuration, clockTime, fileSize } from "@/lib/chat/format";
 import { dayLabel } from "@/lib/chat/timeline";
 import { reportActivity } from "@/lib/chat/presence";
+import { sendableTranscript } from "@/lib/chat/text-limit";
 import { ApiError } from "@/lib/errors";
 import { notify, notifyError } from "@/lib/notify";
 import { chordFromEvent } from "@/lib/shortcuts/keys";
@@ -165,7 +166,8 @@ async function handOver(bridge: ComposerVoiceBridge, recording: Recording, voice
     rememberNote(file.url, blob);
     // Saved; only its words are still coming: the tray says "Transcribing…" instead of a full progress bar.
     if (!heard) bridge.dispatchTray({ type: "transcribing", id });
-    const transcript = await words;
+    const spoken = await words;
+    const transcript = spoken && sendableTranscript(spoken);
     bridge.dispatchTray({
       type: "ready",
       id,

@@ -37,9 +37,18 @@ const TRANSCRIPTION_TIMEOUT: Duration = Duration::from_secs(610);
 /// pack of 120 stickers with long links, about 260 KB, and a list of 100 accounts.
 const MAX_SMALL_BODY_BYTES: usize = 1024 * 1024;
 
+/// The largest body of a request that carries a message or a draft: a text and a transcript of
+/// 100,000 characters each, 100 attachments with every detail and the longest links and names,
+/// about 2.5 MB, and room for `metadata`.
+const MAX_MESSAGE_BODY_BYTES: usize = 3 * 1024 * 1024;
+
 /// Takes bodies of at most `bytes`, and names that limit to who sends more. The innermost counts.
 fn at_most(bytes: usize) -> (DefaultBodyLimit, Extension<BodyLimit>) {
-    (DefaultBodyLimit::max(bytes), Extension(BodyLimit(bytes)))
+    let limit = BodyLimit {
+        bytes,
+        of_a_message: false,
+    };
+    (DefaultBodyLimit::max(bytes), Extension(limit))
 }
 
 /// Builds the versioned DM router.
@@ -48,8 +57,14 @@ fn at_most(bytes: usize) -> (DefaultBodyLimit, Extension<BodyLimit>) {
     reason = "all public routes remain visible together"
 )]
 fn build_api_router(state: AppState) -> Router {
-    // A text may have 100,000,000 characters, so what carries one takes as much as the settings say.
-    let message = at_most(state.settings.server.max_body_bytes);
+    let message_bytes = MAX_MESSAGE_BODY_BYTES.min(state.settings.server.max_body_bytes);
+    let message = (
+        DefaultBodyLimit::max(message_bytes),
+        Extension(BodyLimit {
+            bytes: message_bytes,
+            of_a_message: true,
+        }),
+    );
     let public_api = Router::new()
         .route("/groups", post(groups::create))
         .route("/groups/{group_id}", get(groups::get).patch(groups::update))

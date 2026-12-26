@@ -423,7 +423,7 @@ impl MessageCreate {
             .as_ref()
             .is_some_and(|text| text.chars().count() > MAX_TEXT_CHARACTERS)
         {
-            return Err("message text exceeds 100,000,000 characters");
+            return Err(TEXT_TOO_LONG);
         }
         if self.voice.is_none()
             && self.attachments.is_empty()
@@ -437,7 +437,7 @@ impl MessageCreate {
             .as_ref()
             .is_some_and(|text| text.chars().count() > MAX_TEXT_CHARACTERS)
         {
-            return Err("voice transcript exceeds 100,000,000 characters");
+            return Err(TRANSCRIPT_TOO_LONG);
         }
         validate_attachments(&self.attachments, self.voice.as_ref())?;
         validate_gif(self.gif.as_ref())
@@ -785,6 +785,14 @@ fn validate_attachment_metadata(
 pub(crate) const STICKER_ALONE: &str =
     "a sticker is a message of its own: send it without text, attachments, voice, speech or a GIF";
 
+/// Said to who sends or saves a longer text. The website and the `dm` command say the same words
+/// before they send, so older ones show them too.
+pub(crate) const TEXT_TOO_LONG: &str =
+    "This message is too long (over 100,000 characters). Please send it as a file instead.";
+
+/// The same for the words of a voice note.
+pub(crate) const TRANSCRIPT_TOO_LONG: &str = "This voice_transcript is too long (over 100,000 characters). Please send it as a file instead.";
+
 /// A message-shape rule a request broke (one of [`MessageCreate::validate`]'s messages), as a
 /// 422 `validation_error` that also says what to send instead.
 #[must_use]
@@ -808,16 +816,19 @@ pub fn invalid_content(rule: &'static str) -> crate::AppError {
         "speech.script exceeds 5,000 characters" => {
             "Split the script into several spoken messages."
         }
-        "message text exceeds 100,000,000 characters"
-        | "voice transcript exceeds 100,000,000 characters" => {
-            "Send the text as a file (an attachment) instead."
+        TEXT_TOO_LONG => {
+            "Put the text in a file and attach the file: with + on the website, with dm messages send --attachment LINK in the dm command."
+        }
+        TRANSCRIPT_TOO_LONG => {
+            "The recording may go without voice_transcript, or with its first 100,000 characters."
+        }
+        "a bundle must contain between 1 and 100 messages"
+        | "bundle message_ids must be unique" => {
+            "Name 1 to 100 different codes of your own messages in message_ids."
         }
         "voice_transcript requires a voice attachment or speech"
         | "voice_transcript requires a voice attachment" => {
             "Send the transcript with the voice note it transcribes (voice), or put the words in message."
-        }
-        "draft text exceeds 100,000,000 characters" => {
-            "Keep the draft shorter, or attach the text as a file."
         }
         "voice duration must contain 1 millisecond to 48 hours" => {
             "Send voice.duration_milliseconds: the recording's length in whole milliseconds, 1 to 172800000 (48 hours)."
@@ -887,6 +898,33 @@ mod tests {
             message.validate(),
             Err("a message must contain text, an attachment, voice, speech, or a GIF")
         );
+    }
+
+    #[test]
+    fn a_text_or_transcript_has_at_most_100_000_characters() -> Result<(), url::ParseError> {
+        // One character of four bytes counts as one.
+        let longest = "🙂".repeat(100_000);
+        let over = format!("{longest}x");
+        let voice = VoiceAttachment {
+            permanent_url: "https://files.example/note.webm".parse()?,
+            name: None,
+            content_type: None,
+            size: None,
+            duration_milliseconds: 4_200,
+        };
+        let message = |text: &str, transcript: &str| MessageCreate {
+            text: Some(text.to_owned()),
+            voice: Some(voice.clone()),
+            voice_transcript: Some(transcript.to_owned()),
+            ..MessageCreate::default()
+        };
+        assert_eq!(message(&longest, &longest).validate(), Ok(()));
+        assert_eq!(message(&over, "x").validate(), Err(super::TEXT_TOO_LONG));
+        assert_eq!(
+            message("x", &over).validate(),
+            Err(super::TRANSCRIPT_TOO_LONG)
+        );
+        Ok(())
     }
 
     #[test]
