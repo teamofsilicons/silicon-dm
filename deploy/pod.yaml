@@ -1,0 +1,60 @@
+# What DM needs to run as pods. The format is ours and the same for every project; the infrastructure project turns it
+# into Kubernetes files. How it behaves: deploy/pods/README.md. Every setting: docs/reference/configuration.md.
+name: dm
+group: app
+host: backend.dm.teamofsilicons.com
+serve: ["/server", "serve"]
+migrate: ["/server", "migrate"]
+migrate_secrets: [DM_MIGRATOR_DATABASE_URL]   # signs in as the owner of the database, dm; the server never gets it
+port: 8080
+needs:
+  postgres: true                              # version 18
+  postgres_users: [dm_accounts_runtime]       # the server and the worker; `migrate` sets its rights every time
+  files: []                                   # rendered speech is a cache in Postgres; attachments stay in Briefcase
+  valkey: false                               # copies wake each other with LISTEN/NOTIFY
+  other: []
+env:
+  DM_ENVIRONMENT: production (also for staging), which needs https and a verified database certificate, or test
+  SILICON_DM_BACKEND_URL: This service's own public address
+  SILICON_DM_URL: The website, for invitation and group links
+  SILICON_ACCOUNTS_BACKEND_URL: Where Accounts answers
+  SILICON_CONTACTS_BACKEND_URL: Where Contacts answers
+  SILICON_TING_BACKEND_URL: Where Ting answers; without it nothing is handed to Ting beside an Accounts of your own
+  DM_RUNTIME_DATABASE_ROLE: The database user whose rights `migrate` sets; the image says dm_accounts_runtime
+  DM_PROOF_ISSUERS: Which apps may act for an account, by scope, such as dm.messages.read=interface
+  DM_LOG_FILTER: How much is logged, such as info
+secrets:
+  - DM_DATABASE_URL                           # signs in as dm_accounts_runtime, with sslmode=verify-full
+  - DM_APP_SECRET
+  - DM_ACCOUNTS_WEBHOOK_SECRET
+  - DM_DATA_KEY                               # must stay the same forever: it opens saved proofs and sync positions
+  - DM_GIPHY_API_KEY
+  - DM_DEEPGRAM_API_KEY
+  - DM_POSTMARK_SERVER_TOKEN
+optional:
+  - SILICON_DM_BACKEND_URL
+  - SILICON_DM_URL
+  - SILICON_ACCOUNTS_BACKEND_URL
+  - SILICON_CONTACTS_BACKEND_URL
+  - SILICON_TING_BACKEND_URL
+  - DM_RUNTIME_DATABASE_ROLE
+  - DM_PROOF_ISSUERS
+  - DM_LOG_FILTER
+  - DM_DEEPGRAM_API_KEY                       # without it speech answers 503 speech_not_configured
+  - DM_POSTMARK_SERVER_TOKEN                  # without it reports and invitations by email answer 503 in production
+practice_stand_ins: [DM_GIPHY_API_KEY, DM_DEEPGRAM_API_KEY, DM_POSTMARK_SERVER_TOKEN]
+calls: [accounts, contacts, ting]
+workers:
+  - name: worker                              # sends to Ting and renders speech; the server does the same work beside it
+    command: ["/server", "worker"]
+    size: { cpu: 50m, memory: 64Mi, memory_limit: 256Mi }
+    scale: { min: 1, max: 3, cpu_percent: 70 }
+    health: true
+size: { cpu: 100m, memory: 128Mi, memory_limit: 512Mi }
+scale: { min: 1, max: 6, cpu_percent: 70 }
+max_request_mb: 128                           # DM_MAX_HTTP_BODY_BYTES; a recording to transcribe is at most 100 MB
+max_request_seconds: 610                      # a transcription; speech at most 200, a waiting sync 30, all else 15
+stop_seconds: 30                              # done after 25
+live_connections: false                       # clients wait for news with GET /api/v1/sync?wait=30, answered within 30 s
+jobs: []                                      # timed work runs inside, once for all copies
+data_today: rds

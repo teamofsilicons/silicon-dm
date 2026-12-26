@@ -61,8 +61,10 @@ message. `dm sync`, `dm inbox` and everything that moves audio call the DM servi
 
 Test it with `cargo test -p silicon-dm-cli`. It needs no database.
 
-**Settings:** `DM_API_URL` or `dm login --api-url` is the DM service, and `ACCOUNTS_URL` or `dm login --accounts-url` is
-Silicon Accounts. After signing in, the profile remembers both.
+**Settings:** `dm login --dm-backend-url`, `SILICON_DM_BACKEND_URL` or `dm config set dm-backend-url` is the DM service.
+`dm login --accounts-backend-url`, `SILICON_ACCOUNTS_BACKEND_URL` or `dm config set accounts-backend-url` is Silicon
+Accounts. The first one that is given wins; without any, it is the hosted one. After signing in, the profile remembers
+both.
 
 **Data:** sign-ins, the queue and the place in the inbox are in `$SILICON_DM_HOME`, else in the folder set with
 `dm config home`, else in `.silicon-dm` in `$SILICON_HOME` or the home folder. Only its owner can read them.

@@ -5,7 +5,7 @@
 //!   `postgres://postgres@127.0.0.1:5460/postgres`). Every test gets its own fresh database
 //!   named `dm_t_<random>`, dropped again by [`TestDatabase::close`].
 //! - `DM_TEST_DATABASE_URL`: one fresh, empty, disposable database for this test process.
-//! - neither: a `postgres:16-alpine` testcontainer (needs Docker).
+//! - neither: a `postgres:18-alpine` testcontainer (needs Docker).
 #![allow(
     dead_code,
     reason = "each integration test binary uses a different subset"
@@ -77,7 +77,7 @@ impl TestDatabase {
                 _container: None,
             }),
             Err(env::VarError::NotPresent) => {
-                let container = Postgres::default().with_tag("16-alpine").start().await?;
+                let container = Postgres::default().with_tag("18-alpine").start().await?;
                 let host = container.get_host().await?;
                 let port = container.get_host_port_ipv4(5432).await?;
                 Ok(Self {

@@ -23,7 +23,7 @@ silicon-dm-client = { version = "0.20", features = ["accounts"] }
 ```rust,no_run
 use silicon_dm_client::{Client, MessageCreate};
 # async fn example(token: &str) -> silicon_dm_client::Result<()> {
-let dm = Client::new("https://api.dm.teamofsilicons.com")?.with_token(token);
+let dm = Client::new("https://backend.dm.teamofsilicons.com")?.with_token(token);
 let me = dm.me().await?;
 dm.send_message("c:ada", &MessageCreate { text: Some("Hello".into()), ..Default::default() }, "send-1").await?;
 # let _ = me;
@@ -41,7 +41,8 @@ How the code is laid out:
 | `src/relay.rs` | The commands the relay accepts |
 | `src/speech.rs`, `src/ting.rs` | Checks for spoken messages; reading DM's updates from Silicon Ting |
 
-The plain `Client` keeps nothing and reads no settings: you pass the address, and `DEFAULT_API_URL` is the hosted one.
+The plain `Client` keeps nothing and reads no settings: you pass the address, and `src/endpoints.rs` has
+the hosted ones.
 The runtime keeps its files in `$SILICON_DM_HOME`, else in `.silicon-dm` in the home folder, readable only by its owner.
 
 Test it from the repository root:
@@ -93,5 +94,6 @@ let audio = dm.message_speech("c:ada", &sent.id, None).await?; // WAV, 24 kHz mo
 0.16 records no telemetry: `with_telemetry`, `with_source` and `telemetry` are deprecated and do
 nothing, and every request sends `X-DM-Telemetry: off`.
 
-0.20.1 signs in through `silicon-accounts-client` 0.9.1, which clears RUSTSEC-2026-0620 (`curve25519-dalek`)
+Sign-in goes through `silicon-accounts-client` 0.10.0, which reads the issuer from Silicon Accounts itself, so one
+address (`SILICON_ACCOUNTS_BACKEND_URL`) is enough. 0.20.1 moved to its 0.9.1, which clears RUSTSEC-2026-0620 (`curve25519-dalek`)
 and RUSTSEC-2026-0387 (`crypto-bigint`). Nothing in this crate's API changed, and saved sign-ins keep working.

@@ -28,7 +28,7 @@ async fn send_guard_precedes_queue_and_override_warns_only_after_delivery() -> R
         let id = "00000000-0000-0000-0000-000000000001";
         let store = Store::new(directory.path())?;
         let profile: Profile = serde_json::from_value(json!({
-            "format":2, "name":"default", "base_url":server.uri(), "accounts_url":"http://127.0.0.1:9",
+            "format":3, "name":"default", "base_url":server.uri(), "accounts_url":"http://127.0.0.1:9",
             "app_id":"dm", "device_id":"test", "expires_at":4102444800u64, "enabled":true,
             "account":{"uuid":"S3n","kind":sender,"id":if sender=="carbon" {"c:sender"}else{"si:sender"}},
             "tokens":{"access_token":"test-access", "refresh_token":"sar_test-refresh", "expires_in":1800}

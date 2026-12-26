@@ -12,3 +12,4 @@
 !crates/**
 !docs/
 !docs/**
+!deploy/runtime-grants.sql

@@ -407,3 +407,43 @@ async fn requests_are_counted_in_memory_and_written_together() -> Result<(), Box
     }
     app.close().await
 }
+
+#[tokio::test]
+async fn an_old_photo_link_is_handed_out_as_it_is_now_and_stays_saved_as_it_was()
+-> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let ada = TestAccount::carbon("a8K", "c:ada");
+    let bo = TestAccount::carbon("b9L", "c:ben");
+    app.accounts.add_accounts(&[&ada, &bo]).await;
+    let (ada_token, bo_token) = (app.accounts.token(&ada), app.accounts.token(&bo));
+    for token in [&ada_token, &bo_token] {
+        assert_eq!(app.get("/api/v1/me", token).await?.0, StatusCode::OK);
+    }
+    let photo = "/v1/photos/0190c3a2-7c1d-7e55-8a44-1f0f6f6f0a11";
+    let old = format!("https://accounts.teamofsilicons.com{photo}");
+    let saved = "SELECT pfp_url FROM accounts WHERE uuid = 'a8K'";
+    sqlx::query("UPDATE accounts SET pfp_url = $1 WHERE uuid = 'a8K'")
+        .bind(&old)
+        .execute(app.state.store.pool())
+        .await?;
+
+    let new = format!("https://backend.accounts.teamofsilicons.com{photo}");
+    let (_, me) = app.get("/api/v1/me", &ada_token).await?;
+    assert_eq!(me["account"]["pfp_url"], new, "{me}");
+    let (status, sent) = app
+        .post(
+            "/api/v1/messages",
+            &ada_token,
+            json!({"recipient_id": "c:ben", "message": "hi"}),
+        )
+        .await?;
+    assert_eq!(status, StatusCode::ACCEPTED, "{sent}");
+    let (_, list) = app.get("/api/v1/conversations", &bo_token).await?;
+    assert!(list.to_string().contains(&new), "{list}");
+    assert!(!list.to_string().contains(&old), "{list}");
+    let kept: String = sqlx::query_scalar(saved)
+        .fetch_one(app.state.store.pool())
+        .await?;
+    assert_eq!(kept, old);
+    app.close().await
+}

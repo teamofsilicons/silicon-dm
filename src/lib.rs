@@ -13,6 +13,7 @@ pub mod invitation_mail;
 pub mod logging;
 /// `dm-migrate` operator commands (identity re-key at cutover).
 pub mod operator;
+pub mod programs;
 /// Durable bug reporting and Postmark delivery.
 pub mod reporting;
 pub mod shutdown;

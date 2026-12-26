@@ -199,6 +199,16 @@ fn envelope(kind: &str, data: Value) -> Response {
     Json(json!({"type": kind, "data": data})).into_response()
 }
 
+/// Silicon Accounts naming itself: the issuer DM's service says it trusts.
+async fn openid(State(state): State<Shared>) -> Response {
+    let base = state.lock().unwrap_or_else(|p| p.into_inner()).base.clone();
+    Json(
+        json!({"issuer":base,"authorization_endpoint":format!("{base}/authorize"),
+        "token_endpoint":format!("{base}/v1/oauth/token"),"jwks_uri":format!("{base}/.well-known/jwks.json")}),
+    )
+    .into_response()
+}
+
 async fn discovery(State(state): State<Shared>) -> Response {
     let state = state.lock().unwrap_or_else(|p| p.into_inner());
     let accounts = state
@@ -694,6 +704,7 @@ impl Stub {
             counter: 0,
         }));
         let app = Router::new()
+            .route("/.well-known/openid-configuration", get(openid))
             .route("/v1/device/authorize", post(device_authorize))
             .route("/v1/oauth/token", post(token))
             .route("/v1/oauth/revoke", post(revoke))
@@ -784,8 +795,8 @@ impl Home {
             .env("HOME", self.dir.path())
             .env("SILICON_DM_HOME", self.state())
             .env("SILICON_DM_RELAY_HOME", self.dir.path().join("relay"))
-            .env("DM_API_URL", &self.base)
-            .env("ACCOUNTS_URL", &self.base)
+            .env("SILICON_DM_BACKEND_URL", &self.base)
+            .env("SILICON_ACCOUNTS_BACKEND_URL", &self.base)
             .args(args)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())

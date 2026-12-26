@@ -25,19 +25,9 @@ fn coded(code: &'static str, message: String, hint: impl Into<String>) -> anyhow
     })
 }
 
-/// The DM service a profile talks to, signed in or not; else `DM_API_URL`; else production.
+/// The DM service a profile talks to, signed in or not.
 pub fn api_url(config: &Config, profile: &str) -> String {
-    config
-        .profiles
-        .get(&store::session_key(profile))
-        .map(|stored| stored.base_url.clone())
-        .or_else(|| {
-            std::env::var("DM_API_URL")
-                .ok()
-                .map(|value| value.trim().to_owned())
-                .filter(|value| !value.is_empty())
-        })
-        .unwrap_or_else(|| store::DEFAULT_API_URL.to_owned())
+    crate::auth::addresses(config.profiles.get(&store::session_key(profile))).0
 }
 
 /// The voice catalog; a service without the voices route predates speech.
@@ -51,7 +41,7 @@ async fn catalog(base: &str) -> Result<VoiceCatalog> {
             format!(
                 "The DM service at {base} has no voices: spoken messages, listening and transcription need DM 0.17 or later (it answered 404 for GET /api/v1/voices)."
             ),
-            "Point DM_API_URL (or dm login --api-url) at a DM 0.17 service. Text messages work as before.",
+            "Point SILICON_DM_BACKEND_URL (or dm login --dm-backend-url) at a DM 0.17 service. Text messages work as before.",
         )),
         Err(error) => Err(error.into()),
     }

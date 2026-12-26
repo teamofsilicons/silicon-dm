@@ -72,7 +72,7 @@ python3 -m unittest discover -s deploy/native -p 'test_*.py'
 ```
 
 Service tests that need PostgreSQL each create their own database from `DM_TEST_POSTGRES_URL` (a role that may create
-databases), so they run in parallel; without it they use `DM_TEST_DATABASE_URL`, else a `postgres:16-alpine`
+databases), so they run in parallel; without it they use `DM_TEST_DATABASE_URL`, else a `postgres:18-alpine`
 testcontainer (needs Docker). With the local chat stack running, `DM_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5500/postgres`
 works. Speech tests run against a Deepgram stand-in inside the tests; `tests/deepgram_live.rs` (ignored by default,
 `-- --ignored`) uses the real Deepgram with a key it reads at run time from the file in `DM_SMOKE_ENV_FILE`, and never
@@ -107,10 +107,10 @@ with a key read at start from a file outside the repository; it is never written
 may use one stack at once: create your own data (a group with a unique name, a message with a unique marker) and
 assert only on it.
 
-Without the stack: copy `.env.example` to `.env` (keep it private) and fill in `ACCOUNTS_URL`, `DM_APP_SECRET`,
+Without the stack: copy `.env.example` to `.env` (keep it private) and fill in `SILICON_ACCOUNTS_BACKEND_URL`, `DM_APP_SECRET`,
 `DM_ACCOUNTS_WEBHOOK_SECRET`, `DM_DATA_KEY` (`openssl rand -base64 32`) and a Giphy key; `docker compose up -d
 postgres`; `cargo run --bin dm-migrate`, then `cargo run --bin dm-api` (on 127.0.0.1:4121); sign the CLI in with
-`cargo run -p silicon-dm-cli -- login --api-url http://127.0.0.1:4121 --accounts-url <your Silicon Accounts>`.
+`cargo run -p silicon-dm-cli -- login --dm-backend-url http://127.0.0.1:4121 --accounts-backend-url <your Silicon Accounts>`.
 `scripts/dev-accounts.sh` and `scripts/e2e-accounts.sh` run DM and its end-to-end scenarios against a Silicon
 Accounts stack on this machine (`tests/e2e/README.md`).
 

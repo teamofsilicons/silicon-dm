@@ -5,6 +5,7 @@ use std::{sync::Arc, time::Duration};
 use dashmap::DashMap;
 use http::StatusCode;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
+use tokio_util::sync::CancellationToken;
 
 use super::{
     ports::{SpeechProvider, SynthesisRequest},
@@ -41,7 +42,7 @@ const STREAM_PLACE_BYTES: u64 = 2 * 1024 * 1024;
 const BUSY_RETRY_SECONDS: u64 = 5;
 
 /// The speech provider (absent without a Deepgram key), the renders in flight in this process
-/// (concurrent requests for the same audio render it once), and the two budgets that keep the
+/// (of its requests for the same audio, one asks the database for the render's lease), and the two budgets that keep the
 /// process's memory flat whatever arrives: characters being rendered and audio being streamed.
 #[derive(Clone)]
 pub struct SpeechService {
@@ -338,9 +339,10 @@ impl Rendered {
 
 /// The audio under `key` (`script` in `voice_id`): from the cache, or rendered now and cached.
 /// Only a render is charged to `payer` (cache hits never are), and a render the provider
-/// fails gives the day's characters back. Concurrent requests for the same audio in this
-/// process render it once. `wait` bounds how long a request waits for room to render (`None`:
-/// the worker, which waits its turn).
+/// fails gives the day's characters back. Concurrent requests for the same audio render it
+/// once, in whichever copy of DM they arrive. Once the provider is asked, the render is
+/// finished and kept even when the request that wanted it goes away. `wait` bounds how long a
+/// request waits for room to render (`None`: the worker, which waits its turn).
 ///
 /// # Errors
 /// `speech_not_configured`, a speech limit (429), `speech_rejected`, `speech_unavailable`,
@@ -354,80 +356,158 @@ pub async fn render(
     model: &str,
     wait: Option<Duration>,
 ) -> AppResult<Rendered> {
-    if let Some(meta) = state.store.speech_audio_meta(&key).await? {
-        return Ok(Rendered {
-            cache_key: key,
-            meta,
-            fresh: false,
-        });
+    if let Some(cached) = cached(state, key).await? {
+        return Ok(cached);
     }
     let provider = state.speech.provider()?;
+    // One of this process's requests asks for the render; its others wait here.
     let flight = state.speech.flight(key);
-    let guard = flight.lock().await;
-    let result = render_once(
-        state,
-        provider.as_ref(),
-        payer,
+    let guard = flight.clone().lock_owned().await;
+    let name = format!("speech:{}", hex(&key));
+    let started = tokio::time::Instant::now();
+    let holder = loop {
+        // Someone may have rendered it while this request waited.
+        if let Some(cached) = cached(state, key).await? {
+            drop((guard, flight));
+            state.speech.land(&key);
+            return Ok(cached);
+        }
+        if let Some(holder) = state.store.take_lease(&name, RENDER_LEASE).await? {
+            break holder;
+        }
+        if started.elapsed() >= PRE_RENDER_WAIT {
+            return Err(crate::infrastructure::deepgram::unavailable(
+                "This speech is still being rendered",
+            ));
+        }
+        tokio::time::sleep(PRE_RENDER_POLL).await;
+    };
+    // Dropped with the request that wants this render.
+    let wanted = CancellationToken::new();
+    let _wanted = wanted.clone().drop_guard();
+    let job = Render {
+        state: state.clone(),
+        provider,
+        payer: payer.cloned(),
         key,
-        script,
-        voice_id,
-        model,
+        script: script.to_owned(),
+        voice_id: voice_id.to_owned(),
+        model: model.to_owned(),
         wait,
-    )
-    .await;
-    drop(guard);
-    drop(flight);
-    state.speech.land(&key);
-    result
+        unwanted: wanted,
+    };
+    let state = state.clone();
+    let task = state.lifecycle.tasks.clone().spawn(async move {
+        let result = tokio::select! {
+            result = job.run() => result,
+            never = state.store.keep_lease(&name, holder, RENDER_LEASE) => match never {},
+        };
+        if let Err(error) = state.store.release_lease(&name, holder).await {
+            tracing::warn!(code = error.code(), "giving back a render's lease failed");
+        }
+        drop((guard, flight));
+        state.speech.land(&key);
+        result
+    });
+    task.await.map_err(AppError::internal)?
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "one render: who pays, what to say, in which voice, and how long to queue"
-)]
-async fn render_once(
-    state: &AppState,
-    provider: &dyn SpeechProvider,
-    payer: Option<&ActorRef>,
+async fn cached(state: &AppState, key: [u8; 32]) -> AppResult<Option<Rendered>> {
+    let meta = state.store.speech_audio_meta(&key).await?;
+    Ok(meta.map(|meta| Rendered {
+        cache_key: key,
+        meta,
+        fresh: false,
+    }))
+}
+
+fn hex(key: &[u8; 32]) -> String {
+    blake3::Hash::from_bytes(*key).to_hex().to_string()
+}
+
+/// One render: who pays, what to say, in which voice, and how long to queue.
+struct Render {
+    state: AppState,
+    provider: Arc<dyn SpeechProvider>,
+    payer: Option<ActorRef>,
     key: [u8; 32],
-    script: &str,
-    voice_id: &str,
-    model: &str,
+    script: String,
+    voice_id: String,
+    model: String,
     wait: Option<Duration>,
-) -> AppResult<Rendered> {
-    // Someone may have rendered it while this request waited for the flight.
-    if let Some(meta) = state.store.speech_audio_meta(&key).await? {
-        return Ok(Rendered {
-            cache_key: key,
-            meta,
-            fresh: false,
-        });
-    }
-    let charged = match payer {
-        Some(payer) => {
-            let charge = charge_for(state, script);
-            match state.store.charge_speech(payer, charge).await? {
-                Ok(charged) => Some((payer, charged)),
-                Err(limit) => {
-                    let allowed = match limit {
-                        LimitExceeded::RendersPerMinute => u64::from(charge.renders_per_minute),
-                        LimitExceeded::DailyCharacters | LimitExceeded::TranscriptionsPerMinute => {
-                            charge.daily_characters
-                        }
-                    };
-                    return Err(limit_error(limit, allowed));
+    /// Cancelled when the request that asked for it is gone.
+    unwanted: CancellationToken,
+}
+
+impl Render {
+    async fn run(self) -> AppResult<Rendered> {
+        // It may have landed between this request's last look and its lease.
+        if let Some(cached) = cached(&self.state, self.key).await? {
+            return Ok(cached);
+        }
+        let charged = match &self.payer {
+            Some(payer) => {
+                let charge = charge_for(&self.state, &self.script);
+                match self.state.store.charge_speech(payer, charge).await? {
+                    Ok(charged) => Some((payer, charged)),
+                    Err(limit) => {
+                        let allowed = match limit {
+                            LimitExceeded::RendersPerMinute => u64::from(charge.renders_per_minute),
+                            LimitExceeded::DailyCharacters
+                            | LimitExceeded::TranscriptionsPerMinute => charge.daily_characters,
+                        };
+                        return Err(limit_error(limit, allowed));
+                    }
                 }
             }
+            None => None,
+        };
+        let rendered = self
+            .state
+            .lifecycle
+            .out_of_time
+            .run_until_cancelled(self.synthesize())
+            .await
+            .unwrap_or_else(|| Err(busy("DM is restarting")));
+        match rendered {
+            Ok(meta) => Ok(Rendered {
+                cache_key: self.key,
+                meta,
+                fresh: true,
+            }),
+            Err(error) => {
+                // Nothing was rendered: the characters are the account's again (the render
+                // still counts towards the per-minute limit, which paces retries).
+                if let Some((payer, charged)) = &charged
+                    && let Err(refund) = self
+                        .state
+                        .store
+                        .refund_speech_characters(payer, charged)
+                        .await
+                {
+                    tracing::warn!(
+                        code = refund.code(),
+                        "giving back a failed render's characters failed"
+                    );
+                }
+                Err(error)
+            }
         }
-        None => None,
-    };
-    let rendered = async {
-        let room = state.speech.render_room(script, wait).await?;
-        let speech = provider
+    }
+
+    async fn synthesize(&self) -> AppResult<AudioMeta> {
+        // Until the provider is asked, a render that nobody waits for is not begun.
+        let room = self
+            .unwanted
+            .run_until_cancelled(self.state.speech.render_room(&self.script, self.wait))
+            .await
+            .unwrap_or_else(|| Err(busy("The request that asked for this speech is gone")))?;
+        let speech = self
+            .provider
             .synthesize(SynthesisRequest {
-                script,
-                voice_id,
-                model,
+                script: &self.script,
+                voice_id: &self.voice_id,
+                model: &self.model,
             })
             .await?;
         let duration = audio::duration_milliseconds(speech.pcm.len());
@@ -443,44 +523,26 @@ async fn render_once(
             })
             .await
             .map_err(AppError::internal)?;
-        let meta = state
+        let meta = self
+            .state
             .store
-            .store_speech_audio(&key, &file, compressed, duration, &peaks)
+            .store_speech_audio(&self.key, &file, compressed, duration, &peaks)
             .await?;
         drop(file);
         drop(room);
-        Ok::<_, AppError>(meta)
-    }
-    .await;
-    match rendered {
-        Ok(meta) => Ok(Rendered {
-            cache_key: key,
-            meta,
-            fresh: true,
-        }),
-        Err(error) => {
-            // Nothing was rendered: the characters are the account's again (the render still
-            // counts towards the per-minute limit, which paces retries).
-            if let Some((payer, charged)) = &charged
-                && let Err(refund) = state.store.refund_speech_characters(payer, charged).await
-            {
-                tracing::warn!(
-                    code = refund.code(),
-                    "giving back a failed render's characters failed"
-                );
-            }
-            Err(error)
-        }
+        Ok(meta)
     }
 }
+
+/// How long one copy's claim on rendering a piece of audio, or a spoken message, outlives that
+/// copy; it is renewed while the render runs.
+pub(crate) const RENDER_LEASE: Duration = Duration::from_secs(30);
 
 /// Longest a listener waits for a spoken message's render under way elsewhere (a worker in
 /// any process, or another listener) before it is told to retry; renders take seconds, the
 /// longest scripts a minute or two, and the route is cut at 200 seconds.
 const PRE_RENDER_WAIT: Duration = Duration::from_secs(150);
 const PRE_RENDER_POLL: Duration = Duration::from_millis(500);
-/// How long a listener's own render of a spoken message holds the rendering's lease.
-const LISTENER_LEASE: Duration = Duration::from_secs(240);
 /// How long a listener leaves a pre-render that is due now to the worker about to take it
 /// (workers poll every two seconds, and are woken at once) before rendering it itself.
 const WORKER_GRACE: Duration = Duration::from_secs(5);
@@ -548,14 +610,15 @@ async fn spoken_audio(
             .lease_speech_render(
                 message_id,
                 &key,
-                LISTENER_LEASE,
+                RENDER_LEASE,
                 started.elapsed() < WORKER_GRACE,
             )
             .await?
         {
             SpeechLease::Busy => {}
             lease => {
-                let rendered = render(
+                let store = &state.store;
+                let rendering = Box::pin(render(
                     state,
                     None,
                     key,
@@ -563,10 +626,16 @@ async fn spoken_audio(
                     &pinned.voice_id,
                     &pinned.model,
                     Some(RENDER_QUEUE_WAIT),
-                )
-                .await;
+                ));
+                let rendered = if let SpeechLease::Taken(lease_id) = lease {
+                    tokio::select! {
+                        rendered = rendering => rendered,
+                        never = store.keep_speech_lease(message_id, &key, lease_id, RENDER_LEASE) => match never {},
+                    }
+                } else {
+                    rendering.await
+                };
                 if let SpeechLease::Taken(lease_id) = lease {
-                    let store = &state.store;
                     let finished = match &rendered {
                         Ok(rendered) => {
                             store

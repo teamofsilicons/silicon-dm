@@ -3,8 +3,11 @@ use super::extract::{ApiJson, ApiPath, Authenticated};
 use crate::{
     AppError, AppResult,
     application::{auth::AuthContext, state::AppState},
-    domain::ActorRef,
-    infrastructure::contacts,
+    domain::{ActorRef, OrganizationId},
+    infrastructure::{
+        contacts,
+        postgres::{canonical_or_insert_in, canonicalize_participants, refresh_directory_in},
+    },
 };
 use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
@@ -132,28 +135,23 @@ pub(super) async fn answer(
     ApiPath(path): ApiPath<RequestPath>,
     ApiJson(a): ApiJson<Answer>,
 ) -> AppResult<Json<Value>> {
+    let unavailable = || {
+        AppError::not_found("This chat request is unavailable or was already answered differently.")
+    };
     let desired = if a.accept { "accepted" } else { "declined" };
     let mut tx = s.store.pool().begin().await?;
-    let peer: Option<String> = sqlx::query_scalar(
-        "UPDATE chat_requests SET status=$3
-        WHERE id=$1 AND recipient=$2 AND status IN ('pending',$3) RETURNING sender",
+    let (peer, kind): (String, Option<String>) = sqlx::query_as(
+        "SELECT r.sender, a.kind::text FROM chat_requests r
+        LEFT JOIN accounts a ON a.uuid=r.sender AND a.status='active'
+        WHERE r.id=$1 AND r.recipient=$2",
     )
     .bind(path.request_id)
     .bind(c.actor.id.as_str())
-    .bind(desired)
     .fetch_optional(&mut *tx)
-    .await?;
-    let peer = peer.ok_or_else(|| {
-        AppError::not_found("This chat request is unavailable or was already answered differently.")
-    })?;
-    let mut response = json!({"id":path.request_id,"status":desired});
-    if a.accept {
-        let kind: String =
-            sqlx::query_scalar("SELECT kind::text FROM accounts WHERE uuid=$1 AND status='active'")
-                .bind(&peer)
-                .fetch_optional(&mut *tx)
-                .await?
-                .ok_or_else(|| AppError::not_found("This account is unavailable."))?;
+    .await?
+    .ok_or_else(unavailable)?;
+    let participants = if a.accept {
+        let kind = kind.ok_or_else(|| AppError::not_found("This account is unavailable."))?;
         let mut participants = vec![
             c.actor.clone(),
             ActorRef {
@@ -165,13 +163,28 @@ pub(super) async fn answer(
                 id: crate::domain::ActorId::from_storage_key(peer),
             },
         ];
-        crate::infrastructure::postgres::canonicalize_participants(&mut participants);
-        let id = crate::infrastructure::postgres::canonical_or_insert_in(
-            &mut tx,
-            &c.actor,
-            &participants,
-        )
-        .await?;
+        canonicalize_participants(&mut participants);
+        // Either account may be new to DM. The directory comes before every row that changes.
+        refresh_directory_in(&mut tx, &OrganizationId::accounts(), &participants).await?;
+        Some(participants)
+    } else {
+        None
+    };
+    let answered = sqlx::query(
+        "UPDATE chat_requests SET status=$3
+        WHERE id=$1 AND recipient=$2 AND status IN ('pending',$3)",
+    )
+    .bind(path.request_id)
+    .bind(c.actor.id.as_str())
+    .bind(desired)
+    .execute(&mut *tx)
+    .await?;
+    if answered.rows_affected() == 0 {
+        return Err(unavailable());
+    }
+    let mut response = json!({"id":path.request_id,"status":desired});
+    if let Some(participants) = participants {
+        let id = canonical_or_insert_in(&mut tx, &c.actor, &participants).await?;
         response["conversation_id"] = json!(id);
     }
     tx.commit().await?;

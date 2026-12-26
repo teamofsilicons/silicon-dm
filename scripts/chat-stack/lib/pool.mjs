@@ -241,8 +241,8 @@ export function cliEnv(identity, stack = stackFile(), base = {}) {
     HOME: home,
     SILICON_HOME: home,
     SILICON_DM_RELAY_HOME: PATHS.relay,
-    DM_API_URL: stack.dm?.api_url ?? 'http://127.0.0.1:4521',
-    ACCOUNTS_URL: stack.accounts?.public_url ?? 'http://localhost:9840',
+    SILICON_DM_BACKEND_URL: stack.dm?.api_url ?? 'http://127.0.0.1:4521',
+    SILICON_ACCOUNTS_BACKEND_URL: stack.accounts?.api_url ?? 'http://127.0.0.1:9839',
   };
 }
 

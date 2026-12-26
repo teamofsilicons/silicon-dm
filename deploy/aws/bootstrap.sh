@@ -7,11 +7,10 @@ DB_SECRET_ARN='${Database.MasterUserSecret.SecretArn}'
 export DB_HOST='${Database.Endpoint.Address}'
 export BACKEND_IMAGE='${BackendImageUri}'
 export PUBLIC_HOST='${PublicHostName}'
-export ACCOUNTS_URL='${AccountsUrl}'
-export ACCOUNTS_API_URL='${AccountsApiUrl}'
+export ACCOUNTS_BACKEND_URL='${AccountsBackendUrl}'
 export APP_ID='${AppId}'
 export PROOF_ISSUERS='${ProofIssuers}'
-export TING_URL='${TingUrl}'
+export TING_BACKEND_URL='${TingBackendUrl}'
 STACK_ID='${AWS::StackId}'
 SIGNAL_ID=$(hostname)
 cleanup() {
@@ -144,7 +143,7 @@ configure_database('master.json', os.environ['DB_HOST'], 'silicon_dm', 'dm_runti
 values = {
     'DM_ENVIRONMENT': 'production',
     'DM_BIND_ADDR': '0.0.0.0:8080',
-    'DM_PUBLIC_BASE_URL': 'https://' + os.environ['PUBLIC_HOST'] + '/api/v1',
+    'SILICON_DM_BACKEND_URL': 'https://' + os.environ['PUBLIC_HOST'],
     'DM_DATABASE_URL': database_url('dm_runtime', app['DM_RUNTIME_DATABASE_PASSWORD'], os.environ['DB_HOST'], 'silicon_dm'),
     'DM_DATABASE_MAX_CONNECTIONS': 16,
     'DM_DATABASE_MIN_CONNECTIONS': 1,
@@ -153,14 +152,13 @@ values = {
     'DM_REQUEST_TIMEOUT_SECONDS': 120,
     'DM_SHUTDOWN_TIMEOUT_SECONDS': 130,
     'DM_MAX_HTTP_BODY_BYTES': 134217728,
-    'ACCOUNTS_URL': os.environ['ACCOUNTS_URL'],
-    'ACCOUNTS_API_URL': os.environ['ACCOUNTS_API_URL'],
+    'SILICON_ACCOUNTS_BACKEND_URL': os.environ['ACCOUNTS_BACKEND_URL'],
     'DM_APP_ID': os.environ['APP_ID'],
     'DM_APP_SECRET': app['DM_APP_SECRET'].strip(),
     'DM_ACCOUNTS_WEBHOOK_SECRET': app['DM_ACCOUNTS_WEBHOOK_SECRET'].strip(),
     'DM_DATA_KEY': app['DM_DATA_KEY'].strip(),
     'DM_PROOF_ISSUERS': os.environ['PROOF_ISSUERS'],
-    'DM_TING_URL': os.environ['TING_URL'],
+    'SILICON_TING_BACKEND_URL': os.environ['TING_BACKEND_URL'],
     'DM_GIPHY_API_KEY': app['DM_GIPHY_API_KEY'].strip(),
     'DM_POSTMARK_SERVER_TOKEN': app.get('DM_POSTMARK_SERVER_TOKEN', '').strip(),
     'DM_LOG_FILTER': 'info,silicon_dm=info',

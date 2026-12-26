@@ -6,6 +6,10 @@ use silicon_dm_client::{
     accounts::{
         DeviceEvent, DeviceStart, SILICON_ACCOUNTS_SIGN_IN, SILICON_SIGN_IN, normalize_accounts_url,
     },
+    endpoints::{
+        ACCOUNTS_BACKEND_URL_VARIABLE, DM_BACKEND_URL_VARIABLE, DM_DOCS_URL, DM_URL,
+        DM_URL_VARIABLE,
+    },
     runtime::{DaemonCommand, LocalRuntime, ServiceCheck, SignInTarget, store},
 };
 
@@ -18,25 +22,72 @@ pub fn app_id() -> String {
         .unwrap_or_else(|| silicon_dm_client::APP_ID.to_owned())
 }
 
-fn env_url(variable: &str, default: &str) -> String {
-    std::env::var(variable)
+fn variable(name: &str) -> Option<String> {
+    std::env::var(name)
         .ok()
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| default.to_owned())
 }
 
-/// `dm accounts --json`: how DM signs in. Offline: reads only ACCOUNTS_URL, DM_API_URL and
-/// DM_APP_ID, touches no state, never fails.
-pub fn accounts_json() -> Value {
+fn normalized(accounts_url: String) -> String {
+    normalize_accounts_url(&accounts_url).unwrap_or(accounts_url)
+}
+
+/// Where a command finds the DM service and Silicon Accounts: the environment, then the
+/// addresses the profile keeps, then the production ones. (An option of `dm login` comes
+/// before them all.)
+pub fn addresses(profile: Option<&store::Profile>) -> (String, String) {
+    let api_url = variable(DM_BACKEND_URL_VARIABLE)
+        .or_else(|| profile.map(|saved| saved.base_url.clone()))
+        .unwrap_or_else(|| store::DEFAULT_API_URL.to_owned());
+    let accounts_url = variable(ACCOUNTS_BACKEND_URL_VARIABLE)
+        .or_else(|| profile.map(|saved| saved.accounts_url.clone()))
+        .unwrap_or_else(|| store::DEFAULT_ACCOUNTS_URL.to_owned());
+    (
+        api_url.trim_end_matches('/').to_owned(),
+        normalized(accounts_url),
+    )
+}
+
+/// Refuses a stored sign-in when the environment names another address than the one it was
+/// made at: a token is never sent anywhere else.
+pub fn check_addresses(profile: &store::Profile) -> Result<()> {
+    let (api_url, accounts_url) = addresses(Some(profile));
+    let (made_at, now, name) = if api_url != profile.base_url.trim_end_matches('/') {
+        (&profile.base_url, api_url, DM_BACKEND_URL_VARIABLE)
+    } else if accounts_url != normalized(profile.accounts_url.clone()) {
+        (
+            &profile.accounts_url,
+            accounts_url,
+            ACCOUNTS_BACKEND_URL_VARIABLE,
+        )
+    } else {
+        return Ok(());
+    };
+    Err(store::SessionError {
+        code: "sign_in_bound_elsewhere",
+        message: format!(
+            "The DM profile `{}` is signed in at {made_at}, and {name} now names {now}; a sign-in is never used at another address.",
+            profile.name
+        ),
+        hint: format!(
+            "Unset {name} to keep using this sign-in, or sign in there. {}",
+            store::sign_in_hint(&profile.name)
+        ),
+    }
+    .into())
+}
+
+/// `dm accounts --json`: how DM signs in. Offline: reads only the environment and the
+/// addresses the profile keeps, writes nothing, never fails.
+pub fn accounts_json(profile: Option<&store::Profile>) -> Value {
     let app_id = app_id();
-    let accounts_url = env_url("ACCOUNTS_URL", store::DEFAULT_ACCOUNTS_URL);
-    let accounts_url = normalize_accounts_url(&accounts_url).unwrap_or(accounts_url);
+    let (api_url, accounts_url) = addresses(profile);
     json!({
         "app_id": app_id,
         "client_id": app_id,
         "accounts_url": accounts_url,
-        "api_url": env_url("DM_API_URL", store::DEFAULT_API_URL).trim_end_matches('/'),
+        "api_url": api_url,
         "version": env!("CARGO_PKG_VERSION"),
         "contract_version": silicon_dm_client::CONTRACT_VERSION,
         "device_flow": true,
@@ -50,8 +101,8 @@ pub fn accounts_json() -> Value {
         },
         "status": "dm login status --json",
         "install": "silicon-apps install dm",
-        "website_url": "https://dm.teamofsilicons.com",
-        "docs_url": "https://docs.dm.teamofsilicons.com",
+        "website_url": variable(DM_URL_VARIABLE).unwrap_or_else(|| DM_URL.to_owned()),
+        "docs_url": DM_DOCS_URL,
         "repository_url": "https://github.com/teamofsilicons/silicon-dm",
         "package_url": "https://crates.io/crates/silicon-dm-client",
     })
@@ -174,7 +225,16 @@ pub async fn login(
     args: LoginArgs,
     compact: bool,
 ) -> Result<Value> {
-    let target = SignInTarget::new(profile, &args.api_url, &args.accounts_url, &app_id())?;
+    let config = local.store().load()?;
+    let (api_url, accounts_url) = addresses(config.profiles.get(&store::session_key(profile)));
+    let target = SignInTarget::new(
+        profile,
+        args.dm_backend_url.as_deref().unwrap_or(&api_url),
+        args.accounts_backend_url
+            .as_deref()
+            .unwrap_or(&accounts_url),
+        &app_id(),
+    )?;
     // Read the token before any network call, so an empty input fails without spending anything.
     let slt = short_lived_token(&args)?;
     match LocalRuntime::check_service(&target).await? {

@@ -99,7 +99,7 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
         .await?;
     expect_status(&accepted, StatusCode::OK)?;
     assert!(accepted.1["conversation_id"].is_string());
-    assert!(pending(&app, &b).await?.is_empty());
+    assert_eq!(pending(&app, &b).await?, Vec::<serde_json::Value>::new());
     let sent = app
         .post(&send_path, &a, json!({"message":"approved message"}))
         .await?;
@@ -134,7 +134,7 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
         )
         .await?;
     expect_status(&declined, StatusCode::OK)?;
-    assert!(pending(&app, &b).await?.is_empty());
+    assert_eq!(pending(&app, &b).await?, Vec::<serde_json::Value>::new());
     Mock::given(method("POST"))
         .and(path(check))
         .and(body_json(json!({"recipient":"Bob","sender":"Sct"})))
@@ -150,6 +150,54 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
         )
         .await?;
     expect_status(&saved, StatusCode::CREATED)?;
+    app.close().await
+}
+
+#[tokio::test]
+async fn a_request_between_two_accounts_new_to_dm_can_be_accepted() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let ada = TestAccount::carbon("Ada", "c:ada");
+    let bo = TestAccount::carbon("Bob", "c:bob");
+    app.accounts.add_accounts(&[&ada, &bo]).await;
+    app.accounts.issue_proofs().await;
+    let (a, b) = (app.accounts.token(&ada), app.accounts.token(&bo));
+    // Neither ever wrote a message or was in a conversation.
+    preference(&app, &b, true).await?;
+    Mock::given(method("POST"))
+        .and(path("/v1/integrations/dm/contact-check"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"saved":false})))
+        .mount(&app.accounts.server)
+        .await;
+    let hello = json!({"recipient_id":"c:bob","message":"hello"});
+    let asked = app.post("/api/v1/messages", &a, hello.clone()).await?;
+    expect_status(&asked, StatusCode::CONFLICT)?;
+    let inbox = pending(&app, &b).await?;
+    let answer = format!(
+        "/api/v1/chat-requests/{}",
+        inbox[0]["id"].as_str().ok_or("request id")?
+    );
+    let accept = Some(json!({"accept":true}));
+    let accepted = app
+        .call(Method::PUT, &answer, Some(&b), accept.clone(), &[])
+        .await?;
+    expect_status(&accepted, StatusCode::OK)?;
+    let again = app
+        .call(Method::PUT, &answer, Some(&b), accept, &[])
+        .await?;
+    expect_status(&again, StatusCode::OK)?;
+    assert_eq!(accepted.1, again.1);
+    let declined = app
+        .call(
+            Method::PUT,
+            &answer,
+            Some(&b),
+            Some(json!({"accept":false})),
+            &[],
+        )
+        .await?;
+    expect_status(&declined, StatusCode::NOT_FOUND)?;
+    let sent = app.post("/api/v1/messages", &a, hello).await?;
+    expect_status(&sent, StatusCode::ACCEPTED)?;
     app.close().await
 }
 

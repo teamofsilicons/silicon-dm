@@ -122,7 +122,7 @@ const server = http.createServer(async (req, res) => {
   return send(res, 200, answer(found, limit));
 });
 
-server.listen(PORT, '127.0.0.1', () => process.stdout.write(`giphy stand-in listening on http://127.0.0.1:${PORT}\n`));
+server.listen(PORT, process.env.STANDIN_HOST || '127.0.0.1', () => process.stdout.write(`giphy stand-in listening on http://127.0.0.1:${PORT}\n`));
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
     server.close();

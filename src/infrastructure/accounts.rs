@@ -5,7 +5,7 @@
 
 use std::{
     collections::{BTreeSet, HashMap},
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 
@@ -28,8 +28,11 @@ use crate::{
             MemberProfile, PresentedCredential, VerifiedEvent,
         },
     },
-    config::{AccountsSettings, ProofIssuers, is_loopback},
+    config::{
+        AccountsSettings, ProofIssuers, endpoints::ACCOUNTS_BACKEND_URL_VARIABLE, is_loopback,
+    },
     domain::{ActorId, ActorRef, ActorType},
+    infrastructure::postgres::PostgresStore,
 };
 
 /// Minimum time between two JWKS downloads triggered by unknown key ids.
@@ -40,7 +43,7 @@ const LIVE_CACHE: Duration = Duration::from_secs(30);
 /// How long the answer for a token issued in the same second as a sign-out cutoff is kept
 /// (the longest access token lifetime; the cutoff is part of the key).
 const CUTOFF_DECISIONS: Duration = Duration::from_mins(30);
-/// Lookups DM allows itself per minute (Accounts allows 600 per app).
+/// Lookups DM allows itself per minute, all copies together (Accounts allows 600 per app).
 const LOOKUPS_PER_MINUTE: u32 = 550;
 const MAX_CREDENTIAL_BYTES: usize = 8192;
 
@@ -77,7 +80,9 @@ struct Inner {
     client: AccountsClient,
     app_id: String,
     app_secret: SecretString,
-    issuer: String,
+    /// Known for the hosted Silicon Accounts; another one names its own (the client asks it
+    /// once, with the keys).
+    issuer: Option<String>,
     webhook_secret: SecretString,
     proof_issuers: ProofIssuers,
     jwks: RwLock<Option<Arc<Jwks>>>,
@@ -85,15 +90,22 @@ struct Inner {
     live: Mutex<HashMap<[u8; 32], (Instant, LiveVerdict)>>,
     cutoff_decisions: Mutex<HashMap<[u8; 32], (Instant, bool)>>,
     budget: Mutex<LookupBudget>,
+    /// Where the copies of DM share the lookup budget and which proofs have ended.
+    shared: OnceLock<PostgresStore>,
 }
 
 impl AccountsAdapter {
-    /// Builds the adapter from validated settings.
+    /// Builds the adapter from validated settings. It asks Silicon Accounts for nothing yet:
+    /// DM starts, and is ready, whether or not Silicon Accounts answers.
     ///
     /// # Errors
-    /// Rejects an Accounts URL the client cannot use.
+    /// Rejects an address the client cannot use.
     pub fn new(settings: &AccountsSettings) -> AppResult<Self> {
-        let client = AccountsClient::builder()
+        Ok(Self::with(Self::client(settings)?, settings))
+    }
+
+    fn client(settings: &AccountsSettings) -> AppResult<AccountsClient> {
+        AccountsClient::builder()
             .base_url(settings.api_url.as_str().trim_end_matches('/'))
             .allow_insecure_http(is_loopback(&settings.api_url))
             .timeout(settings.request_timeout)
@@ -101,9 +113,14 @@ impl AccountsAdapter {
             .user_agent(format!("silicon-dm/{}", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|error| {
-                AppError::validation(format!("ACCOUNTS_API_URL cannot be used: {error}"))
-            })?;
-        Ok(Self {
+                AppError::validation(format!(
+                    "{ACCOUNTS_BACKEND_URL_VARIABLE} cannot be used: {error}"
+                ))
+            })
+    }
+
+    fn with(client: AccountsClient, settings: &AccountsSettings) -> Self {
+        Self {
             inner: Arc::new(Inner {
                 client,
                 app_id: settings.app_id.clone(),
@@ -119,8 +136,15 @@ impl AccountsAdapter {
                     tokens: f64::from(LOOKUPS_PER_MINUTE),
                     refreshed: Instant::now(),
                 }),
+                shared: OnceLock::new(),
             }),
-        })
+        }
+    }
+
+    /// Shares the lookup budget, and the proofs that have ended, with every other copy of DM
+    /// through `store`. Without it both hold for this process alone.
+    pub fn share_between_copies(&self, store: PostgresStore) {
+        let _ = self.inner.shared.set(store);
     }
 
     /// Preloads the JWKS (tests, or a deployment that ships the key set).
@@ -166,8 +190,10 @@ impl AccountsAdapter {
     }
 
     async fn verify_locally(&self, token: &str) -> AppResult<silicon_accounts_client::Claims> {
-        let mut options =
-            VerifyOptions::for_app(&self.inner.app_id).with_issuer(&self.inner.issuer);
+        // The keys carry the issuer their Silicon Accounts names; a token must match that one
+        // and, for the hosted Silicon Accounts, the one DM knows.
+        let mut options = VerifyOptions::for_app(&self.inner.app_id);
+        options.issuer.clone_from(&self.inner.issuer);
         options.leeway_seconds = 0;
         let jwks = self.jwks(false).await?;
         match verify_access_token(&jwks, token, &options) {
@@ -196,9 +222,8 @@ impl AccountsAdapter {
                 "The access token was issued to another app. DM accepts only Silicon Accounts tokens issued to `{}` (aud); sign in to DM to get one.",
                 self.inner.app_id
             ),
-            silicon_accounts_client::Error::Token(TokenError::WrongIssuer { .. }) => format!(
-                "The access token was issued by another Silicon Accounts deployment; this DM trusts {}.",
-                self.inner.issuer
+            silicon_accounts_client::Error::Token(TokenError::WrongIssuer { expected }) => format!(
+                "The access token was issued by another Silicon Accounts deployment; this DM trusts {expected}."
             ),
             silicon_accounts_client::Error::Token(TokenError::NotYetValid) => {
                 "The access token is not valid yet (nbf is in the future); check this machine's clock.".to_owned()
@@ -206,7 +231,7 @@ impl AccountsAdapter {
             silicon_accounts_client::Error::Token(TokenError::UnknownKey { kid }) => format!(
                 "The access token was signed with a key ({}) that {} does not publish.",
                 kid.as_deref().unwrap_or("no kid"),
-                self.inner.issuer
+                self.inner.issuer.as_deref().unwrap_or("Silicon Accounts")
             ),
             other => format!(
                 "The bearer credential is not a Silicon Accounts access token for DM ({}).",
@@ -311,7 +336,9 @@ impl AccountsAdapter {
         let grant = match self.cached_live(&key).await {
             // A route that checks live never rests on a cached positive answer.
             Some(LiveVerdict::Proof(grant))
-                if !requirement.live && grant.expires_at > OffsetDateTime::now_utc() =>
+                if !requirement.live
+                    && grant.expires_at > OffsetDateTime::now_utc()
+                    && !self.ended_elsewhere(&key).await =>
             {
                 grant
             }
@@ -371,6 +398,7 @@ impl AccountsAdapter {
         })?;
         let ProofVerification::Valid(valid) = verification else {
             self.remember_live(key, LiveVerdict::Inactive).await;
+            self.tell_ended(&key).await;
             return Err(invalid_proof());
         };
         let (ProofKind::UserVerification, Some(user)) = (&valid.kind, &valid.user) else {
@@ -428,22 +456,45 @@ impl AccountsAdapter {
             && introspection.client_id.as_deref() == Some(self.inner.app_id.as_str()))
     }
 
+    /// Whether a proof this copy accepted a moment ago has been seen to have ended by another
+    /// copy since. When the database cannot say, the proof is checked live again.
+    async fn ended_elsewhere(&self, key: &[u8; 32]) -> bool {
+        match self.inner.shared.get() {
+            Some(store) => store.is_leased(&ended_proof(key)).await.unwrap_or(true),
+            None => false,
+        }
+    }
+
+    /// Tells every copy that a proof has ended, for as long as any may still have it cached.
+    async fn tell_ended(&self, key: &[u8; 32]) {
+        if let Some(store) = self.inner.shared.get()
+            && let Err(error) = store.take_lease(&ended_proof(key), LIVE_CACHE * 2).await
+        {
+            tracing::warn!(
+                code = error.code(),
+                "telling the other copies that a proof has ended failed; they see it within 30 seconds"
+            );
+        }
+    }
+
     async fn spend_lookup(&self) -> AppResult<()> {
+        if let Some(store) = self.inner.shared.get() {
+            match store.spend("accounts-lookups", LOOKUPS_PER_MINUTE).await {
+                Ok(true) => return Ok(()),
+                Ok(false) => return Err(lookup_budget_spent()),
+                // This process's own budget decides while the shared one cannot be read.
+                Err(error) => {
+                    tracing::warn!(code = error.code(), "the shared lookup budget failed");
+                }
+            }
+        }
         let mut budget = self.inner.budget.lock().await;
         let elapsed = budget.refreshed.elapsed().as_secs_f64();
         let limit = f64::from(LOOKUPS_PER_MINUTE);
         budget.tokens = (budget.tokens + elapsed * limit / 60.0).min(limit);
         budget.refreshed = Instant::now();
         if budget.tokens < 1.0 {
-            // The budget refills continuously (one lookup about every 110 ms), so a short
-            // wait is enough.
-            return Err(AppError::refused(
-                http::StatusCode::TOO_MANY_REQUESTS,
-                "accounts_lookup_budget",
-                "DM is resolving too many Silicon Accounts ids right now (its lookup budget is 550 a minute for the whole service).",
-            )
-            .with_hint("Retry in a second or two (Retry-After), with the same Idempotency-Key.")
-            .with_retry_after(2));
+            return Err(lookup_budget_spent());
         }
         budget.tokens -= 1.0;
         Ok(())
@@ -502,6 +553,22 @@ impl AccountsAdapter {
             }
         }
     }
+}
+
+/// The budget refills continuously (one lookup about every 110 ms), so a short wait is enough.
+fn lookup_budget_spent() -> AppError {
+    AppError::refused(
+        http::StatusCode::TOO_MANY_REQUESTS,
+        "accounts_lookup_budget",
+        "DM is resolving too many Silicon Accounts ids right now (its lookup budget is 550 a minute for the whole service).",
+    )
+    .with_hint("Retry in a second or two (Retry-After), with the same Idempotency-Key.")
+    .with_retry_after(2)
+}
+
+/// The name under which copies remember that a proof has ended. `key` is a hash, never the proof.
+fn ended_proof(key: &[u8; 32]) -> String {
+    format!("ended-proof:{}", blake3::Hash::from_bytes(*key).to_hex())
 }
 
 fn invalid_proof() -> AppError {
@@ -567,6 +634,27 @@ impl IdentityProvider for AccountsAdapter {
             PresentedCredential::Bearer(token) => self.authenticate_bearer(token).await,
             PresentedCredential::Proof(proof) => self.authenticate_proof(proof, requirement).await,
         }
+    }
+
+    async fn issuer(&self) -> AppResult<String> {
+        if let Some(issuer) = &self.inner.issuer {
+            return Ok(issuer.clone());
+        }
+        self.inner
+            .client
+            .issuer()
+            .await
+            .map(str::to_owned)
+            .map_err(|error| {
+                tracing::warn!(
+                    dependency = "accounts",
+                    code = error.code(),
+                    "asking Silicon Accounts for its issuer failed"
+                );
+                AppError::DependencyUnavailable {
+                    dependency: "accounts",
+                }
+            })
     }
 
     async fn sign_in_live(

@@ -407,7 +407,7 @@ async function main() {
     }
     case 'env': {
       const env = cliEnv(identity, stack);
-      for (const name of ['SILICON_HOME', 'SILICON_DM_RELAY_HOME', 'DM_API_URL', 'ACCOUNTS_URL']) process.stdout.write(`export ${name}=${shellQuote(env[name])}\n`);
+      for (const name of ['SILICON_HOME', 'SILICON_DM_RELAY_HOME', 'SILICON_DM_BACKEND_URL', 'SILICON_ACCOUNTS_BACKEND_URL']) process.stdout.write(`export ${name}=${shellQuote(env[name])}\n`);
       process.stdout.write(`export PATH=${shellQuote(PATHS.bin)}:"$PATH"\n`);
       return undefined;
     }

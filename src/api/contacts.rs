@@ -1,6 +1,9 @@
 //! Owner-scoped address-book and profile routes for DM and standalone interfaces.
 use super::extract::{ApiJson, ApiPath, ApiQuery, Authenticated};
-use crate::{AppError, AppResult, application::state::AppState, infrastructure::contacts};
+use crate::{
+    AppError, AppResult, application::state::AppState, config::endpoints::current_link,
+    infrastructure::contacts,
+};
 use axum::{
     Json,
     extract::State,
@@ -194,7 +197,12 @@ pub(super) async fn people(
         .bind(owner).fetch_all(s.store.pool()).await?;
     let mut by_id: HashMap<String, Value> = known
         .into_iter()
-        .filter_map(|p| Some((p["uuid"].as_str()?.to_owned(), p)))
+        .filter_map(|mut p| {
+            if let Some(photo) = p["pfp_url"].as_str() {
+                p["pfp_url"] = current_link(photo).into();
+            }
+            Some((p["uuid"].as_str()?.to_owned(), p))
+        })
         .collect();
     let (_proof, req) = contacts::user(&s, &c, Method::GET, &["contacts"]).await?;
     let mut offset = 0;

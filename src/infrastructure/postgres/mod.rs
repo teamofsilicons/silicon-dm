@@ -23,6 +23,8 @@ mod public_messages;
 mod read_states;
 mod revisions;
 mod rows;
+mod runtime_rights;
+mod shared;
 mod speech;
 mod stickers;
 mod sync;
@@ -40,8 +42,11 @@ use crate::{
 
 pub use accounts::{Applied, StoredAccount, valid_public_id};
 pub use allow_list::AllowListEntry;
-pub(crate) use conversations::{canonical_or_insert_in, canonicalize_participants};
+pub(crate) use conversations::{
+    canonical_or_insert_in, canonicalize_participants, first_contact_limit,
+};
 pub use delivery::{Pruned, SYNC_RETENTION};
+pub(crate) use directory::refresh_directory_in;
 pub use http_presence::PresenceLease;
 pub(crate) use listener::Listener;
 pub use presence::ActivityView;
@@ -69,7 +74,12 @@ pub(crate) static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 pub struct PostgresStore {
     pool: PgPool,
     listener_health: Arc<listener::Health>,
+    /// Set when one LISTEN session serves every role (`DM_DATABASE_SHARED_LISTENER`).
+    shared_wakeups: Option<listener::SharedWakeups>,
 }
+
+/// Longest a readiness check waits for PostgreSQL.
+const ANSWER_WITHIN: Duration = Duration::from_secs(2);
 
 impl PostgresStore {
     /// Opens a validated, bounded PostgreSQL pool.
@@ -152,6 +162,9 @@ impl PostgresStore {
         Ok(Self {
             pool,
             listener_health: Arc::default(),
+            shared_wakeups: settings
+                .shared_listener
+                .then(|| tokio::sync::broadcast::channel(4096).0),
         })
     }
 
@@ -197,14 +210,30 @@ impl PostgresStore {
         Ok(())
     }
 
-    /// Opens a migration-only pool and applies embedded migrations.
+    /// Opens a migration-only pool, applies embedded migrations, and then sets the rights of
+    /// the runtime user when the settings name one.
     ///
     /// # Errors
     ///
     /// Returns a redacted configuration, connection, or migration error.
     pub async fn migrate_from_settings(settings: &MigrationSettings) -> AppResult<()> {
         let store = Self::connect(&settings.database).await?;
+        let role = settings.runtime_role.as_deref();
+        // Before anything changes: a wrong name stops the update with the old tables in place.
+        if let Some(role) = role {
+            store
+                .check_runtime_role(role)
+                .await
+                .map_err(AppError::internal)?;
+        }
         store.migrate().await?;
+        if let Some(role) = role {
+            store
+                .grant_runtime_role(role)
+                .await
+                .map_err(AppError::internal)?;
+            tracing::info!(role, "the rights of the runtime user are set");
+        }
         store.pool.close().await;
         Ok(())
     }
@@ -220,6 +249,15 @@ impl PostgresStore {
             .await
             .map(|_| ())
             .map_err(AppError::database)
+    }
+
+    /// Whether PostgreSQL answers now: to a query, or, when every pooled connection is busy with
+    /// requests, on the session that listens. A busy copy is not one that lost its database.
+    pub async fn answers(&self) -> bool {
+        matches!(
+            tokio::time::timeout(ANSWER_WITHIN, self.health()).await,
+            Ok(Ok(()))
+        ) || self.listener_health.any()
     }
 
     /// Confirms that every embedded migration is installed with its expected

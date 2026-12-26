@@ -124,14 +124,34 @@ pub struct FakeAccounts {
 
 impl FakeAccounts {
     pub async fn start() -> Self {
-        let server = MockServer::start().await;
-        let key = TestKey::new(7, "test-key-1");
-        Mock::given(method("GET"))
-            .and(path("/.well-known/jwks.json"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "keys": [key.jwk] })))
-            .mount(&server)
-            .await;
-        Self { server, key }
+        let fake = Self {
+            server: MockServer::start().await,
+            key: TestKey::new(7, "test-key-1"),
+        };
+        fake.well_known().await;
+        fake
+    }
+
+    /// What this Accounts says about itself, and its keys.
+    async fn well_known(&self) {
+        let own = self.issuer();
+        for (document, body) in [
+            ("jwks.json", json!({ "keys": [self.key.jwk] })),
+            (
+                "openid-configuration",
+                json!({
+                    "issuer": own, "authorization_endpoint": format!("{own}/authorize"),
+                    "token_endpoint": format!("{own}/v1/oauth/token"),
+                    "jwks_uri": format!("{own}/.well-known/jwks.json"),
+                }),
+            ),
+        ] {
+            Mock::given(method("GET"))
+                .and(path(format!("/.well-known/{document}")))
+                .respond_with(ResponseTemplate::new(200).set_body_json(body))
+                .mount(&self.server)
+                .await;
+        }
     }
 
     pub fn issuer(&self) -> String {
@@ -194,13 +214,7 @@ impl FakeAccounts {
     /// introspection and 404 for any other id): what Accounts says after a change.
     pub async fn serve_only(&self, accounts: &[&TestAccount]) {
         self.server.reset().await;
-        Mock::given(method("GET"))
-            .and(path("/.well-known/jwks.json"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(json!({ "keys": [self.key.jwk] })),
-            )
-            .mount(&self.server)
-            .await;
+        self.well_known().await;
         self.add_accounts(accounts).await;
         self.unknown_ids().await;
         self.live_introspection().await;

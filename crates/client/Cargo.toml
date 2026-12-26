@@ -22,7 +22,9 @@ required-features = ["runtime"]
 
 [dependencies]
 silicon-dm-protocol = { path = "../protocol", version = "0.20.1" }
-silicon-accounts-client = { version = "0.9.1", optional = true }
+# The commit that becomes 0.10.0, until crates.io has it: then the plain version again, here, in
+# the root Cargo.toml and in deny.toml.
+silicon-accounts-client = { version = "0.10.0", git = "https://github.com/teamofsilicons/silicon-accounts", rev = "595da90ad98bf89e1e59ab2104083524ed0bb684", optional = true }
 anyhow = { version = "1.0.100", optional = true }
 axum = { version = "0.8.9", features = ["json", "tokio", "http1"], optional = true }
 blake3 = { version = "1.8.2", optional = true }

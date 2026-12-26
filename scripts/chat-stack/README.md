@@ -58,7 +58,7 @@ TOKEN=$(node $H token ada --raw)          # a DM access token (a new sign-in eac
 node $H slt scout | dm login --slt-stdin  # a short-lived token for the CLI (single use, 2 minutes)
 node $H login scout                       # sign the CLI in, in scout's own SILICON_HOME (a Carbon approves its device code automatically)
 node $H dm scout -- messages send c:dmc-ada --text 'hi' --wait   # run the CLI as scout (DM_BIN=<path> for another build)
-eval "$(node $H env scout)"               # SILICON_HOME, SILICON_DM_RELAY_HOME, DM_API_URL, ACCOUNTS_URL, PATH for scout
+eval "$(node $H env scout)"               # SILICON_HOME, SILICON_DM_RELAY_HOME, SILICON_DM_BACKEND_URL, SILICON_ACCOUNTS_BACKEND_URL, PATH for scout
 node $H cookie ada                        # a sealed website session cookie (JSON for Playwright; --header for curl)
 node $H storage-state ada --out test-results/.auth/ada.json   # Playwright storage state, incl. Ada's Accounts session
 node $H proof ada --scope briefcase.uploads.reserve,briefcase.uploads.commit   # a User verification proof, dm → briefcase

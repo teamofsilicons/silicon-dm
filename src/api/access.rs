@@ -11,6 +11,7 @@ use crate::{
     AppError, AppResult,
     application::{auth::AuthContext, commands::CreateConversationCommand, state::AppState},
     domain::{Account, ActorRef, ConversationAccess, is_account_uuid},
+    infrastructure::postgres::first_contact_limit,
 };
 
 /// First contacts (new direct conversations) one account may start per hour.
@@ -264,12 +265,13 @@ pub(crate) async fn start_conversation(
     if let Some(deleted) = others.iter().find(|other| other.deleted) {
         return Err(AppError::account_deleted(deleted.display_id()));
     }
+    // Said before anyone is asked for permission; what counts is create_conversation's own count.
     if let Some(wait) = state
         .store
         .first_contact_wait(&context.actor, FIRST_CONTACTS_PER_HOUR)
         .await?
     {
-        return Err(first_contact_limit(wait));
+        return Err(first_contact_limit(FIRST_CONTACTS_PER_HOUR, wait));
     }
     let key = if let Some(key) = idempotency_key {
         key
@@ -295,40 +297,10 @@ pub(crate) async fn start_conversation(
             creator: context.actor.clone(),
             participants,
             idempotency_key: key,
+            most_per_hour: FIRST_CONTACTS_PER_HOUR,
         })
         .await?;
     Ok(conversation.id)
-}
-
-/// 429 for an account that started its hour's new conversations, saying when one fits.
-fn first_contact_limit(wait_seconds: f64) -> AppError {
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "clamped to 1..=3600 first"
-    )]
-    let seconds = wait_seconds.ceil().clamp(1.0, 3600.0) as u64;
-    let when = if seconds < 90 {
-        format!("{seconds} seconds")
-    } else {
-        format!("{} minutes", seconds.div_ceil(60))
-    };
-    AppError::refused(
-        http::StatusCode::TOO_MANY_REQUESTS,
-        "first_contact_limit",
-        format!(
-            "You started {FIRST_CONTACTS_PER_HOUR} new conversations in the last hour, the most DM allows. Existing conversations keep working; start new ones later."
-        ),
-    )
-    .with_hint(format!(
-        "The next new conversation fits in {when} (Retry-After). Messages to conversations you already have are not limited."
-    ))
-    .with_retry_after(seconds)
-    .with_details(serde_json::json!({
-        "limit": FIRST_CONTACTS_PER_HOUR,
-        "window_seconds": 3600,
-        "retry_after_seconds": seconds,
-    }))
 }
 
 /// Whether a path segment names one account (as opposed to a conversation address).
@@ -345,7 +317,7 @@ mod tests {
     #[tokio::test]
     async fn the_first_contact_limit_says_when_the_next_conversation_fits()
     -> Result<(), Box<dyn std::error::Error>> {
-        let response = super::first_contact_limit(702.2).into_response();
+        let response = super::first_contact_limit(100, 702.2).into_response();
         assert_eq!(response.status(), http::StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(response.headers()["retry-after"], "703");
         let body: serde_json::Value =

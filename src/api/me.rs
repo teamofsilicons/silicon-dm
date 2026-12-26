@@ -72,11 +72,11 @@ pub(super) fn speech_discovery(state: &AppState) -> Value {
 }
 
 /// `GET /api/v1/accounts` (no sign-in needed): how to sign in to DM.
-pub(super) async fn accounts(State(state): State<AppState>) -> Json<Value> {
+pub(super) async fn accounts(State(state): State<AppState>) -> AppResult<Json<Value>> {
     let settings = &state.settings;
-    Json(json!({
+    Ok(Json(json!({
         "app_id": settings.accounts.app_id,
-        "accounts_url": settings.accounts.issuer,
+        "accounts_url": state.identity.issuer().await?,
         "api_base_url": settings.server.public_base_url,
         "contract_version": super::contracts::HTTP_CONTRACT_VERSION,
         "sign_in": {
@@ -88,7 +88,7 @@ pub(super) async fn accounts(State(state): State<AppState>) -> Json<Value> {
         "proof_scopes": crate::config::PROOF_SCOPES,
         "delivery": super::contracts::delivery(&state),
         "speech": speech_discovery(&state),
-    }))
+    })))
 }
 
 /// `GET /api/v1/delivery`: whether updates go through Ting and how to sync without it.
@@ -100,14 +100,11 @@ pub(super) async fn delivery_status(
 }
 
 async fn delivery(state: &AppState, auth: &AuthContext) -> AppResult<Value> {
-    let enrolled = if state.ting_enabled() {
-        state
+    let enrolled = state.ting_enabled()
+        && state
             .store
             .ting_enrolled(&state.settings.accounts.app_id, auth.actor.id.as_str())
-            .await?
-    } else {
-        false
-    };
+            .await?;
     let mut value = super::contracts::delivery(state);
     value["enrolled"] = json!(enrolled);
     Ok(value)

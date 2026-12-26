@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use super::{PostgresStore, RenderState};
 use crate::{
     AppError, AppResult,
+    config::endpoints::current_link,
     domain::speech::{SpeechScope, cache_key},
 };
 use serde_json::{Value, json};
@@ -607,6 +608,7 @@ fn public_content(value: &Value) -> Value {
         let Some(url) = item.as_str().or_else(|| item["permanent_url"].as_str()) else {
             continue;
         };
+        let url = &*current_link(url);
         let mut detail = json!({"kind":"attachment","url":url});
         for field in LAYOUT_FIELDS
             .iter()
@@ -620,6 +622,7 @@ fn public_content(value: &Value) -> Value {
         details.push(detail);
     }
     let voice = value["voice"]["permanent_url"].as_str().map(|url| {
+        let url = &*current_link(url);
         // `permanent_url` repeats `url` for clients older than 0.17, which read voice
         // objects with that field.
         let mut voice = json!({"url":url,"permanent_url":url});
@@ -665,11 +668,14 @@ fn public_content(value: &Value) -> Value {
     // The sticker's picture is also the message's one link, so a client older than
     // stickers shows the picture.
     let sticker = value["sticker"]["image_url"].as_str().map(|url| {
+        let url = &*current_link(url);
         if !urls.iter().any(|known| known == url) {
             urls.push(url.to_owned());
             details.push(json!({"kind":"sticker","url":url}));
         }
-        value["sticker"].clone()
+        let mut sticker = value["sticker"].clone();
+        sticker["image_url"] = json!(url);
+        sticker
     });
     let speech = value["speech"]["script"].as_str().map(|script| {
         let pinned = &value["speech"]["pinned"];
@@ -699,6 +705,37 @@ mod media_layout_tests {
     use serde_json::json;
 
     use super::public_content;
+
+    #[test]
+    fn old_file_links_are_handed_out_with_the_new_address() {
+        let old = |name: &str| {
+            format!("https://api.briefcase.teamofsilicons.com/api/v1/public/u/apps/dm/{name}")
+        };
+        let new = |name: &str| {
+            format!("https://backend.briefcase.teamofsilicons.com/api/v1/public/u/apps/dm/{name}")
+        };
+        let content = public_content(&json!({
+            "message": format!("see {}", old("text.pdf")),
+            "attachments": [{"permanent_url": old("a.pdf")}, old("b.pdf")],
+            "voice": {"permanent_url": old("note.webm")},
+            "sticker": {"id": "s", "image_url": old("cat.webp")},
+        }));
+        assert_eq!(
+            content["attachments"],
+            json!([
+                new("a.pdf"),
+                new("b.pdf"),
+                new("note.webm"),
+                new("cat.webp")
+            ])
+        );
+        assert_eq!(content["attachment_details"][0]["url"], new("a.pdf"));
+        assert_eq!(content["voice"]["url"], new("note.webm"));
+        assert_eq!(content["voice"]["permanent_url"], new("note.webm"));
+        assert_eq!(content["sticker"]["image_url"], new("cat.webp"));
+        // What someone wrote is theirs, links in it included.
+        assert_eq!(content["message"], format!("see {}", old("text.pdf")));
+    }
 
     #[test]
     fn attachment_details_carry_known_dimensions_and_durations() {

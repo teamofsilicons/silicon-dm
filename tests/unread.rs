@@ -298,16 +298,13 @@ async fn bulk_receipts_are_idempotent_and_announce_status_like_single_ones() -> 
     let page = app
         .get(&format!("/api/v1/sync?cursor={cursor}"), &bob)
         .await?;
-    let statuses: Vec<&str> = page.1["events"]
-        .as_array()
-        .map(|events| {
-            events
-                .iter()
-                .filter(|event| event["type"] == "message_status")
-                .filter_map(|event| event["message_id"].as_str())
-                .collect()
-        })
-        .unwrap_or_default();
+    let statuses: Vec<&str> = page.1["events"].as_array().map_or_default(|events| {
+        events
+            .iter()
+            .filter(|event| event["type"] == "message_status")
+            .filter_map(|event| event["message_id"].as_str())
+            .collect()
+    });
     assert_eq!(statuses.len(), 5, "{}", page.1);
     for (index, message) in codes.iter().enumerate() {
         let expected = if index < 2 { 2 } else { 1 };

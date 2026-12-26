@@ -21,32 +21,31 @@ const problemsOf = (overrides: Record<string, string | undefined>): string[] => 
 };
 
 test("a complete environment is read and normalised", () => {
-  const env = read({ ACCOUNTS_URL: "http://localhost:9590/", APP_API_URL: "http://127.0.0.1:4261/base/" });
+  const env = read({ SILICON_ACCOUNTS_BACKEND_URL: "http://127.0.0.1:9589/", SILICON_DM_BACKEND_URL: "http://127.0.0.1:4261/" });
   assert.equal(env.appId, "webkit");
-  assert.equal(env.accountsUrl, "http://localhost:9590");
-  assert.equal(env.accountsApiUrl, "http://127.0.0.1:9589");
-  assert.equal(env.appApiUrl, "http://127.0.0.1:4261/base");
+  assert.equal(env.accountsBackendUrl, "http://127.0.0.1:9589");
+  assert.equal(env.backendUrl, "http://127.0.0.1:4261");
   assert.equal(env.publicUrl, "http://127.0.0.1:4260");
   assert.equal(callbackUrl(env), "http://127.0.0.1:4260/auth/callback");
   assert.equal(secureCookies(env), false);
 });
 
-test("APP_ID defaults to lib/app.config.ts and ACCOUNTS_API_URL to ACCOUNTS_URL", () => {
-  const env = read({ APP_ID: undefined, ACCOUNTS_API_URL: undefined });
+test("APP_ID defaults to lib/app.config.ts, and every address to lib/endpoints.ts", () => {
+  const env = read({ APP_ID: undefined, SILICON_ACCOUNTS_BACKEND_URL: undefined, SILICON_DM_BACKEND_URL: undefined, SILICON_DM_URL: undefined });
   assert.equal(env.appId, "dm");
-  assert.equal(env.accountsApiUrl, "http://localhost:9590");
+  assert.equal(env.accountsBackendUrl, "https://backend.accounts.teamofsilicons.com");
+  assert.equal(env.backendUrl, "https://backend.dm.teamofsilicons.com");
+  assert.equal(env.publicUrl, "https://dm.teamofsilicons.com");
+  assert.equal(env.apiBrowserOrigin, "https://backend.dm.teamofsilicons.com");
 });
 
 test("every missing setting is named at once, with what to set", () => {
-  const problems = problemsOf({ APP_SECRET: undefined, ACCOUNTS_URL: undefined, APP_API_URL: undefined, SESSION_SECRET: undefined, PUBLIC_URL: undefined });
-  assert.equal(problems.length, 5);
+  const problems = problemsOf({ APP_SECRET: undefined, SESSION_SECRET: undefined });
+  assert.equal(problems.length, 2);
   assert.match(problems[0]!, /^APP_SECRET is not set\. It is the app secret of "webkit" \(sa_app_…\)/);
-  assert.match(problems[1]!, /^ACCOUNTS_URL is not set\. Set it to the public origin of Silicon Accounts: https:\/\/accounts\.teamofsilicons\.com/);
-  assert.match(problems[2]!, /^APP_API_URL is not set\./);
-  assert.match(problems[3]!, /^SESSION_SECRET is not set\. .*openssl rand -base64 48$/);
-  assert.match(problems[4]!, /^PUBLIC_URL is not set\. .*\{PUBLIC_URL\}\/auth\/callback\.$/);
-  const error = (() => { try { read({ PUBLIC_URL: undefined }); } catch (failure) { return failure as EnvError; } })()!;
-  assert.match(error.message, /^DM cannot start: one setting is missing or wrong\.\n {2}- PUBLIC_URL is not set\./);
+  assert.match(problems[1]!, /^SESSION_SECRET is not set\. .*openssl rand -base64 48$/);
+  const error = (() => { try { read({ SESSION_SECRET: undefined }); } catch (failure) { return failure as EnvError; } })()!;
+  assert.match(error.message, /^DM cannot start: one setting is missing or wrong\.\n {2}- SESSION_SECRET is not set\./);
 });
 
 test("malformed values are refused with the reason, and secrets are never echoed", () => {
@@ -60,16 +59,16 @@ test("malformed values are refused with the reason, and secrets are never echoed
 });
 
 test("URLs must be http(s) origins where an origin is meant", () => {
-  assert.deepEqual(problemsOf({ ACCOUNTS_URL: "accounts.teamofsilicons.com" }), ['ACCOUNTS_URL is "accounts.teamofsilicons.com", which is not a URL. Set it to something like https://accounts.teamofsilicons.com.']);
-  assert.deepEqual(problemsOf({ PUBLIC_URL: "https://example.test/app" }), ['PUBLIC_URL is "https://example.test/app"; it must be an origin alone (scheme://host[:port]) without the path "/app", like https://example.teamofsilicons.com.']);
-  assert.deepEqual(problemsOf({ ACCOUNTS_URL: "ftp://accounts.example" }), ['ACCOUNTS_URL is "ftp://accounts.example"; it must start with https:// (or http:// for a local stack), like https://accounts.teamofsilicons.com.']);
-  assert.deepEqual(problemsOf({ APP_API_URL: "https://user:pw@api.example" }), ['APP_API_URL is "https://user:pw@api.example"; it must not carry credentials, a query or a #fragment. Set it to something like https://api.example.com.']);
+  assert.deepEqual(problemsOf({ SILICON_ACCOUNTS_BACKEND_URL: "accounts.example" }), ['SILICON_ACCOUNTS_BACKEND_URL is "accounts.example", which is not a URL. Set it to something like https://backend.accounts.teamofsilicons.com.']);
+  assert.deepEqual(problemsOf({ SILICON_DM_URL: "https://example.test/app" }), ['SILICON_DM_URL is "https://example.test/app"; it must be an origin alone (scheme://host[:port]) without the path "/app", like https://dm.teamofsilicons.com.']);
+  assert.deepEqual(problemsOf({ SILICON_ACCOUNTS_BACKEND_URL: "ftp://accounts.example" }), ['SILICON_ACCOUNTS_BACKEND_URL is "ftp://accounts.example"; it must start with https:// (or http:// for a local stack), like https://backend.accounts.teamofsilicons.com.']);
+  assert.deepEqual(problemsOf({ SILICON_DM_BACKEND_URL: "https://user:pw@api.example" }), ['SILICON_DM_BACKEND_URL is "https://user:pw@api.example"; it must not carry credentials, a query or a #fragment. Set it to something like https://backend.dm.teamofsilicons.com.']);
   assert.deepEqual(problemsOf({ EXTRA_IMG_ORIGINS: "http://127.0.0.1:9594, nope" }), ['EXTRA_IMG_ORIGINS has "nope", which is not an origin; each entry must look like https://example.com.']);
 });
 
 test("production needs https outside loopback", () => {
-  assert.deepEqual(problemsOf({ NODE_ENV: "production", PUBLIC_URL: "http://remind.example" }), ['PUBLIC_URL is "http://remind.example"; in production it must use https:// (plain http is only for localhost and 127.0.0.1).']);
-  const env = read({ NODE_ENV: "production", PUBLIC_URL: "https://remind.teamofsilicons.com", ACCOUNTS_URL: "https://accounts.teamofsilicons.com", ACCOUNTS_API_URL: undefined });
+  assert.deepEqual(problemsOf({ NODE_ENV: "production", SILICON_DM_URL: "http://remind.example" }), ['SILICON_DM_URL is "http://remind.example"; in production it must use https:// (plain http is only for localhost and 127.0.0.1).']);
+  const env = read({ NODE_ENV: "production", SILICON_DM_URL: "https://dm.example", SILICON_ACCOUNTS_BACKEND_URL: undefined });
   assert.equal(secureCookies(env), true);
   assert.equal(env.production, true);
   // A local production run (next start on a loopback address) is fine.
@@ -82,25 +81,30 @@ test("the same-origin guard accepts this site, EXTRA_ORIGINS and, in development
   assert.ok(dev.has("http://localhost:4260"));
   assert.ok(dev.has("https://webkit.example"));
   assert.ok(!dev.has("http://localhost:4261"));
-  const production = allowedOrigins(read({ NODE_ENV: "production", PUBLIC_URL: "https://webkit.example" }));
+  const production = allowedOrigins(read({ NODE_ENV: "production", SILICON_DM_URL: "https://webkit.example" }));
   assert.deepEqual([...production], ["https://webkit.example"]);
 });
 
 test("Ting is optional and allows exactly one secure origin (HTTP only on loopback)", () => {
   assert.equal(read({}).tingBrowserOrigin, undefined);
-  assert.equal(read({ TING_BROWSER_ORIGIN: "https://ting.example/" }).tingBrowserOrigin, "https://ting.example");
-  assert.equal(read({ TING_BROWSER_ORIGIN: "http://127.0.0.1:4748" }).tingBrowserOrigin, "http://127.0.0.1:4748");
+  assert.equal(read({ SILICON_TING_BACKEND_URL: "https://ting.example/" }).tingBrowserOrigin, "https://ting.example");
+  assert.equal(read({ SILICON_TING_BACKEND_URL: "http://127.0.0.1:4748" }).tingBrowserOrigin, "http://127.0.0.1:4748");
   for (const origin of ["http://ting.example", "https://ting.example/path", "https://ting.example?token=bad", "https://ting.example#fragment", "https://*.example", "https://ting.example https://evil.example"]) {
-    assert.ok(problemsOf({ TING_BROWSER_ORIGIN: origin }).some(problem => problem.startsWith("TING_BROWSER_ORIGIN")));
+    assert.ok(problemsOf({ SILICON_TING_BACKEND_URL: origin }).some(problem => problem.startsWith("SILICON_TING_BACKEND_URL")));
   }
 });
 
-test("API_BROWSER_ORIGIN names a host this site's cookie reaches", () => {
-  const site = { PUBLIC_URL: "https://dm.example" };
-  assert.equal(read(site).apiBrowserOrigin, undefined);
-  assert.equal(read({ ...site, API_BROWSER_ORIGIN: "https://api.dm.example/" }).apiBrowserOrigin, "https://api.dm.example");
-  assert.equal(read({ PUBLIC_URL: "http://127.0.0.1:4530", API_BROWSER_ORIGIN: "http://127.0.0.1:4521" }).apiBrowserOrigin, "http://127.0.0.1:4521");
-  for (const origin of ["https://api.example", "https://evildm.example", "http://127.0.0.1:4521", "https://api.dm.example/api"]) {
-    assert.ok(problemsOf({ ...site, API_BROWSER_ORIGIN: origin }).some(problem => problem.startsWith("API_BROWSER_ORIGIN")), origin);
+test("pages call the service themselves where this site's cookie reaches it, unless told otherwise", () => {
+  const site = { SILICON_DM_URL: "https://dm.example" };
+  const service = (url: string, calls?: string) => read({ ...site, SILICON_DM_BACKEND_URL: url, PAGES_CALL_SERVICE: calls }).apiBrowserOrigin;
+  assert.equal(service("https://backend.dm.example/"), "https://backend.dm.example");
+  assert.equal(service("https://backend.dm.example", "proxied"), undefined);
+  for (const elsewhere of ["https://api.example", "https://evildm.example", "http://127.0.0.1:4521"]) {
+    assert.equal(service(elsewhere), undefined, elsewhere);
+    assert.ok(problemsOf({ ...site, SILICON_DM_BACKEND_URL: elsewhere, PAGES_CALL_SERVICE: "direct" }).some(problem => problem.startsWith("PAGES_CALL_SERVICE")), elsewhere);
   }
+  // One machine: both share a host, and a dm-api may serve several sites, so pages go through this one unless asked.
+  assert.equal(read({}).apiBrowserOrigin, undefined);
+  assert.equal(read({ PAGES_CALL_SERVICE: "direct" }).apiBrowserOrigin, "http://127.0.0.1:4261");
+  assert.ok(problemsOf({ PAGES_CALL_SERVICE: "yes" }).some(problem => problem.startsWith("PAGES_CALL_SERVICE")));
 });

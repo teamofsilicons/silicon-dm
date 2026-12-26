@@ -740,7 +740,8 @@ server.on('upgrade', (req, socket, head) => {
   return undefined;
 });
 
-server.listen(PORT, '127.0.0.1', () => {
+// Only this machine reaches it, unless a test says otherwise (deploy/pods/neighbours.mjs, inside a container).
+server.listen(PORT, process.env.STANDIN_HOST || '127.0.0.1', () => {
   process.stdout.write(`deepgram stand-in listening on http://127.0.0.1:${PORT} (log ${LOG})\n`);
 });
 for (const signal of ['SIGTERM', 'SIGINT']) {

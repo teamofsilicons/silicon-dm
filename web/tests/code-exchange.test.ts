@@ -94,7 +94,7 @@ test("independent Node processes exchange once, and a restarted process recovers
   const run = () => new Promise<TokenResult>((resolve, reject) => {
     const script = "import { exchangeCode } from './lib/server/tokens.ts'; console.log(JSON.stringify(await exchangeCode('sac_shared', 'shared-verifier', {})));";
     const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
-      cwd: process.cwd(), env: { ...process.env, ...TEST_ENV, ACCOUNTS_API_URL: `http://127.0.0.1:${address.port}`, REFRESH_STATE_TABLE: "", REFRESH_STATE_PATH: join(dir, "state.sqlite") }, stdio: ["ignore", "pipe", "pipe"],
+      cwd: process.cwd(), env: { ...process.env, ...TEST_ENV, SILICON_ACCOUNTS_BACKEND_URL: `http://127.0.0.1:${address.port}`, REFRESH_STATE_TABLE: "", REFRESH_STATE_PATH: join(dir, "state.sqlite") }, stdio: ["ignore", "pipe", "pipe"],
     });
     let output = ""; let errors = "";
     child.stdout.on("data", b => { output += b; });

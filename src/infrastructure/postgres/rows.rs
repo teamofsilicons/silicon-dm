@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::{
     AppError, AppResult,
+    config::endpoints::current_link,
     domain::{
         ActorId, ActorRef, ActorType, Attachment, BundleRef, BundleRole, Gif,
         MAX_VOICE_DURATION_MILLISECONDS, Message, MessageCreate, MessageStatus, Speech,
@@ -21,6 +22,21 @@ use super::PostgresStore;
 /// Byte budget for a materialized history/replay page. A single larger
 /// message is always allowed, so every valid message remains retrievable.
 pub(crate) const MESSAGE_PAGE_BYTE_BUDGET: usize = 16 * 1024 * 1024;
+
+/// An `ILIKE … ESCAPE '\'` pattern for text that contains `query`, whose `%`, `_` and `\` are
+/// the characters themselves.
+pub(super) fn contains_pattern(query: &str) -> String {
+    let mut pattern = String::with_capacity(query.len() + 2);
+    pattern.push('%');
+    for character in query.chars() {
+        if matches!(character, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push('%');
+    pattern
+}
 
 /// Counts the full wire payload without allocating a second JSON buffer.
 pub(crate) fn message_payload_bytes(message: &Message) -> AppResult<usize> {
@@ -583,8 +599,9 @@ pub(crate) fn pixels_to_db(value: Option<u32>) -> AppResult<Option<i32>> {
         .map_err(|_| AppError::validation("media width or height exceeds supported range"))
 }
 
+/// A stored link, with the address its file answers on now.
 pub(crate) fn parse_url(value: &str, field: &'static str) -> AppResult<Url> {
-    Url::parse(value).map_err(|error| data_error(field, error))
+    Url::parse(&current_link(value)).map_err(|error| data_error(field, error))
 }
 
 pub(crate) fn data_error(field: &'static str, error: impl std::fmt::Display) -> AppError {

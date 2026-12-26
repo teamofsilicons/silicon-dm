@@ -1,5 +1,6 @@
 import { CircleUserRound, AudioLines, Headphones, Keyboard, MessageCircle, Radio, Settings2, ShieldCheck, TerminalSquare } from "lucide-react";
 import type { AppConfig } from "./app-config.types";
+import { APPS_URL, DOCS_URL } from "./endpoints";
 
 export const appConfig: AppConfig = {
   appId: "dm",
@@ -17,7 +18,7 @@ export const appConfig: AppConfig = {
     { href: "/requests", label: "Requests", icon: MessageCircle, keywords:["chat requests"] },
     { href: "/settings", label: "Settings", icon: Settings2, keywords: ["preferences", "voice", "keyboard", "notifications"] },
   ],
-  links: { docs: "https://docs.dm.teamofsilicons.com", store: "https://apps.teamofsilicons.com/apps/dm" },
+  links: { docs: DOCS_URL, store: `${APPS_URL}/apps/dm` },
   signIn: { scopes: ["email", "timezone"] },
   api: { forwardHeaders: ["x-dm-contract-version", "x-dm-source"], exposeHeaders: ["x-dm-contract-version", "x-dm-voice", "x-dm-duration-ms", "x-dm-cache"], telemetryOptOut: "x-dm-telemetry" },
   landing: {

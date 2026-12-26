@@ -27,11 +27,15 @@ use std::{
 };
 use uuid::Uuid;
 
-/// The profile format this release writes.
-pub const PROFILE_FORMAT: u32 = 2;
-/// Where `dm` signs in unless `ACCOUNTS_URL` or `--accounts-url` says otherwise.
+/// The profile format this release writes. Its fields are those of format 2, so an older `dm`
+/// beside this one still reads the file; a format 2 profile was signed in at DM's addresses
+/// before they moved ([`Profile::from_moved`]).
+pub const PROFILE_FORMAT: u32 = 3;
+/// Where `dm` signs in unless `SILICON_ACCOUNTS_BACKEND_URL`, `--accounts-backend-url` or a
+/// saved setting says otherwise.
 pub const DEFAULT_ACCOUNTS_URL: &str = accounts::DEFAULT_ACCOUNTS_URL;
-/// The production DM service unless `DM_API_URL` or `--api-url` says otherwise.
+/// The production DM service unless `SILICON_DM_BACKEND_URL`, `--dm-backend-url` or a saved
+/// setting says otherwise.
 pub const DEFAULT_API_URL: &str = crate::DEFAULT_API_URL;
 const DEFAULT_RELAY_PORT: u16 = 19780;
 
@@ -108,7 +112,8 @@ pub struct Tokens {
     pub refresh_expires_at: Option<u64>,
 }
 
-/// A sign-in from before Silicon Accounts that this profile held.
+/// A sign-in this profile held that no longer works: from before Silicon Accounts, or (when
+/// the profile still names its account) from before DM's addresses moved.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LegacySignIn {
     /// The public id it used (`c:x`, `si:x`).
@@ -214,23 +219,33 @@ impl<'de> Deserialize<'de> for Profile {
         {
             let wire: ProfileWire =
                 serde_json::from_value(value).map_err(serde::de::Error::custom)?;
-            return Ok(Self {
-                name: wire.name,
-                base_url: wire.base_url,
-                accounts_url: wire.accounts_url,
-                app_id: wire.app_id,
-                account: wire.account,
-                tokens: wire.tokens,
-                device_id: wire.device_id,
-                expires_at: wire.expires_at,
-                enabled: wire.enabled,
-                signed_in_at: wire.signed_in_at,
-                method: wire.method,
-                legacy: wire.legacy,
-                ended: wire.ended,
-            });
+            return Ok(wire.into());
+        }
+        if value.get("format").and_then(Value::as_u64) == Some(2) {
+            let wire: ProfileWire =
+                serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+            return Ok(Self::from_moved(wire.into()));
         }
         Ok(Self::from_legacy(&value))
+    }
+}
+impl From<ProfileWire> for Profile {
+    fn from(wire: ProfileWire) -> Self {
+        Self {
+            name: wire.name,
+            base_url: wire.base_url,
+            accounts_url: wire.accounts_url,
+            app_id: wire.app_id,
+            account: wire.account,
+            tokens: wire.tokens,
+            device_id: wire.device_id,
+            expires_at: wire.expires_at,
+            enabled: wire.enabled,
+            signed_in_at: wire.signed_in_at,
+            method: wire.method,
+            legacy: wire.legacy,
+            ended: wire.ended,
+        }
     }
 }
 impl Profile {
@@ -252,6 +267,23 @@ impl Profile {
             ended: None,
         }
     }
+    /// Reads a profile signed in at DM's addresses before they moved as signed out: a sign-in is
+    /// never sent to another address than the one it was made at. Who it was, its device id
+    /// and its queued requests are kept, and the same account signing in again sends them.
+    fn from_moved(mut profile: Self) -> Self {
+        if let Some(account) = &profile.account {
+            profile.legacy = Some(LegacySignIn {
+                actor_id: Some(account.id.clone()),
+                testing_environment_id: None,
+                migrated_at: now(),
+            });
+        }
+        let ended = profile.ended.take();
+        profile.clear_sign_in(ended);
+        profile.base_url = DEFAULT_API_URL.into();
+        profile.accounts_url = DEFAULT_ACCOUNTS_URL.into();
+        profile
+    }
     /// Reads a profile written before Silicon Accounts (its tokens, maybe a test environment)
     /// as signed out, keeping only its old public id. Its tokens are dropped: they can never
     /// authenticate.
@@ -265,7 +297,7 @@ impl Profile {
         };
         let mut profile = Self::new(
             &text("/name").unwrap_or_else(|| "default".into()),
-            &text("/base_url").unwrap_or_else(|| DEFAULT_API_URL.into()),
+            DEFAULT_API_URL,
             DEFAULT_ACCOUNTS_URL,
             crate::APP_ID,
         );
@@ -427,13 +459,18 @@ fn signed_out_reason(profile: &Profile) -> SessionError {
         return SessionError {
             code: "sign_in_required",
             message: format!(
-                "The DM profile `{}` was signed in{} before DM moved to Silicon Accounts; that sign-in no longer works.",
+                "The DM profile `{}` was signed in{} before DM {}; that sign-in no longer works.",
                 profile.name,
                 legacy
                     .actor_id
                     .as_deref()
                     .map(|id| format!(" as {id}"))
-                    .unwrap_or_default()
+                    .unwrap_or_default(),
+                if profile.account.is_some() {
+                    "moved to a new address"
+                } else {
+                    "moved to Silicon Accounts"
+                }
             ),
             hint: format!(
                 "{} Requests it queued are sent after the same id signs in again.",

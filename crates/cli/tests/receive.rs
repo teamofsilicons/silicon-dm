@@ -137,7 +137,7 @@ async fn inbox_watch_streams_until_stopped() {
             .await
             .expect("stops in time")
             .expect("status");
-        assert_eq!(status.code(), Some(0));
+        assert!(status.success(), "{status}");
     }
     #[cfg(not(unix))]
     {

@@ -40,22 +40,21 @@ process.env.E2E_SESSION_SECRET = sessionSecret;
 const PORT = Number(process.env.E2E_PORT || 4530);
 const API_PORT = Number(process.env.API_PORT || 4521);
 const env = {
-  ...(process.env.E2E_TING === "1" ? { TING_BROWSER_ORIGIN: "http://127.0.0.1:4748" } : {}),
+  ...(process.env.E2E_TING === "1" ? { SILICON_TING_BACKEND_URL: "http://127.0.0.1:4748" } : {}),
   APP_ID: pick("APP_ID", "dm")!,
   APP_SECRET: appSecret(),
-  ACCOUNTS_URL: pick("ACCOUNTS_URL", "http://localhost:9840")!,
-  ACCOUNTS_API_URL: pick("ACCOUNTS_API_URL", "http://127.0.0.1:9839")!,
-  APP_API_URL: `http://127.0.0.1:${API_PORT}`,
-  // Pages calling DM's service themselves, as in production: needs a dm-api whose DM_WEB_URL is this site.
-  ...(process.env.E2E_DIRECT === "1" ? { API_BROWSER_ORIGIN: `http://127.0.0.1:${API_PORT}` } : {}),
+  SILICON_ACCOUNTS_BACKEND_URL: pick("SILICON_ACCOUNTS_BACKEND_URL", "http://127.0.0.1:9839")!,
+  SILICON_DM_BACKEND_URL: `http://127.0.0.1:${API_PORT}`,
+  // Pages calling DM's service themselves, as in production: needs a dm-api whose SILICON_DM_URL is this site.
+  PAGES_CALL_SERVICE: process.env.E2E_DIRECT === "1" ? "direct" : "proxied",
   SESSION_SECRET: sessionSecret,
   REFRESH_STATE_PATH: process.env.REFRESH_STATE_PATH || `.dev/refresh-state-e2e-${PORT}.sqlite`,
-  PUBLIC_URL: `http://127.0.0.1:${PORT}`,
+  SILICON_DM_URL: `http://127.0.0.1:${PORT}`,
   EXTRA_IMG_ORIGINS: pick("EXTRA_IMG_ORIGINS", "http://127.0.0.1:9844")!,
 };
 // The tests read these too (e2e/support.ts).
-process.env.E2E_BASE_URL = env.PUBLIC_URL;
-process.env.E2E_ACCOUNTS_URL = env.ACCOUNTS_URL;
+process.env.E2E_BASE_URL = env.SILICON_DM_URL;
+process.env.E2E_ACCOUNTS_URL = pick("E2E_ACCOUNTS_URL", "http://localhost:9840");
 process.env.E2E_MESSAGING_URL = pick("MOCK_MESSAGING_URL", "http://127.0.0.1:9842");
 
 export default defineConfig({
@@ -67,7 +66,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [["list"]],
-  use: { baseURL: env.PUBLIC_URL, headless: true, viewport: { width: 1440, height: 900 }, trace: "retain-on-failure", locale: "en-US", timezoneId: "Asia/Kolkata" },
+  use: { baseURL: env.SILICON_DM_URL, headless: true, viewport: { width: 1440, height: 900 }, trace: "retain-on-failure", locale: "en-US", timezoneId: "Asia/Kolkata" },
   projects: [
     // Two Carbons sign in with an email code once per run; the specs continue as them (e2e/accounts.setup.ts).
     { name: "setup", testMatch: /accounts\.setup\.ts/, use: { browserName: "chromium" } },

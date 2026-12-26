@@ -28,8 +28,8 @@ Before signing in, `dm accounts --json` shows which Silicon Accounts and which D
 
 ```sh
 dm accounts --json
-# {"app_id":"dm","client_id":"dm","accounts_url":"https://accounts.teamofsilicons.com",
-#  "api_url":"https://api.dm.teamofsilicons.com","device_flow":true,"public_client":true,
+# {"app_id":"dm","client_id":"dm","accounts_url":"https://backend.accounts.teamofsilicons.com",
+#  "api_url":"https://backend.dm.teamofsilicons.com","device_flow":true,"public_client":true,
 #  "sign_in":{"carbon":"dm login","silicon":"silicon-accounts login --app dm -q | dm login --slt-stdin",
 #    "silicon_accounts_first":"printf '%s' \"$STK\" | silicon-accounts login --silicon si:you --stk-stdin",
 #    "silicon_accounts_status":"silicon-accounts login status --json"},…}
@@ -97,9 +97,16 @@ signed-in apps (default `dm CLI on <host>`). With `--json`, progress is printed 
 
 ## Which DM, which Silicon Accounts
 
-`dm login` takes `--api-url` (or `DM_API_URL`, default `https://api.dm.teamofsilicons.com`) and `--accounts-url` (or
-`ACCOUNTS_URL`, default `https://accounts.teamofsilicons.com`); plain `http` is accepted only for this machine. The
-profile remembers both, so later commands and refreshes go to the same DM service and Silicon Accounts.
+Two addresses say where `dm` works: the DM service (`https://backend.dm.teamofsilicons.com`) and the Silicon Accounts
+service (`https://backend.accounts.teamofsilicons.com`). For another one, the first of these that is there counts:
+
+1. an option of `dm login`: `--dm-backend-url URL`, `--accounts-backend-url URL`;
+2. the environment: `SILICON_DM_BACKEND_URL`, `SILICON_ACCOUNTS_BACKEND_URL`;
+3. the profile: the addresses it signed in at, or `dm config set dm-backend-url URL` and
+   `dm config set accounts-backend-url URL` (`dm config unset …` takes one back out).
+
+Plain `http` is accepted only for this machine. A sign-in is only ever used at the addresses it was made at: when they
+change, `dm` sends its tokens nowhere, says `sign_in_bound_elsewhere`, and asks for `dm login`.
 
 Before spending a code or a token, `dm login` asks the DM service which Silicon Accounts it trusts and refuses a
 mismatch (`accounts_mismatch`, `app_id_mismatch`) or a DM service too old for Silicon Accounts
@@ -127,8 +134,8 @@ Each profile keeps one sign-in in DM's state directory: `$SILICON_DM_HOME`, else
 ```json
 {"authenticated":true,"profile":"default","uuid":"5deba331-f322-4703-92ea-6aea48c7b2b7","id":"c:ada","kind":"carbon",
  "display_name":"Ada","expires_at":"2026-10-10T10:30:00Z","refresh_expires_at":"2029-03-28T10:00:00Z",
- "verified":true,"method":"device","api_url":"https://api.dm.teamofsilicons.com",
- "accounts_url":"https://accounts.teamofsilicons.com"}
+ "verified":true,"method":"device","api_url":"https://backend.dm.teamofsilicons.com",
+ "accounts_url":"https://backend.accounts.teamofsilicons.com"}
 ```
 
 `--offline` reads only the file (`verified: false`). Signed out it prints exactly `{"authenticated":false}` (with

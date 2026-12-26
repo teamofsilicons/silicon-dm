@@ -55,7 +55,7 @@ impl TingDeliveryWorker {
     pub async fn run(&self, cancellation: CancellationToken) -> AppResult<()> {
         if self.publisher.is_none() {
             tracing::info!(
-                "Ting delivery is disabled (DM_TING_URL is not set): handoffs are kept and marked discarded; clients sync with GET /api/v1/sync"
+                "Ting delivery is disabled (SILICON_TING_BACKEND_URL is not set): handoffs are kept and marked discarded; clients sync with GET /api/v1/sync"
             );
         }
         // Keep the listener running during a long pass. A wakeup is a hint to scan the
@@ -83,13 +83,17 @@ impl TingDeliveryWorker {
                 () = wake.notified() => false,
             };
             let result = if maintain {
-                let Some(result) = cancellation.run_until_cancelled(self.maintain_once()).await
+                let Some(result) = cancellation
+                    .run_until_cancelled(self.maintain_in_turn())
+                    .await
                 else {
                     return Ok(());
                 };
                 result
             } else {
-                let Some(result) = cancellation.run_until_cancelled(self.process_once()).await
+                // A handoff that is under way still ends, and its acceptance is recorded.
+                let lifecycle = &self.state.lifecycle;
+                let Some(result) = lifecycle.finish(&cancellation, self.process_once()).await
                 else {
                     return Ok(());
                 };
@@ -107,6 +111,19 @@ impl TingDeliveryWorker {
                 }
             }
         }
+    }
+
+    /// Maintenance once a minute for the whole service, however many copies run.
+    async fn maintain_in_turn(&self) -> AppResult<()> {
+        let store = &self.state.store;
+        if store
+            .turn_is_ours("delivery-maintenance", MAINTENANCE_INTERVAL)
+            .await?
+        {
+            store.prune_leases().await?;
+            self.maintain_once().await?;
+        }
+        Ok(())
     }
 
     /// Expires presence and retained delivery/idempotency state; sunsets idle contracts.
@@ -163,6 +180,9 @@ impl TingDeliveryWorker {
             .filter(|duration| !duration.is_zero())
             .ok_or_else(|| AppError::validation("Ting lease must exceed 500 milliseconds"))?;
         for _ in 0..settings.batch_size.get().min(100) {
+            if self.state.lifecycle.stopping.is_cancelled() {
+                break;
+            }
             let deadline = Instant::now() + available;
             let Some(claim) = self
                 .state
@@ -214,7 +234,7 @@ impl TingDeliveryWorker {
                     {
                         let state = self.state.clone();
                         let target = claim.target.clone();
-                        tokio::spawn(async move {
+                        self.state.lifecycle.tasks.spawn(async move {
                             if let Err(error) =
                                 crate::infrastructure::ting_enrollment::reenrol(&state, &target)
                                     .await

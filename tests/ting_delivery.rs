@@ -56,10 +56,7 @@ impl Recording {
     }
 
     fn sent(&self) -> Vec<(String, Value)> {
-        self.sent
-            .lock()
-            .map(|sent| sent.clone())
-            .unwrap_or_default()
+        self.sent.lock().map_or_default(|sent| sent.clone())
     }
 }
 
@@ -183,8 +180,7 @@ async fn with_ting_outbound_acceptance_advances_delivered_without_device_receipt
     let to_bob = sent
         .iter()
         .find(|(target, _)| target == "Bb2")
-        .map(|(_, body)| body.clone())
-        .unwrap_or_default();
+        .map_or_default(|(_, body)| body.clone());
     assert_eq!(to_bob["type"], "dm.syncChanged");
     assert!(
         to_bob.get("session_id").is_none(),
@@ -200,8 +196,7 @@ async fn with_ting_outbound_acceptance_advances_delivered_without_device_receipt
     let to_cos = sent
         .iter()
         .find(|(target, _)| target == "K1E")
-        .map(|(_, body)| body.clone())
-        .unwrap_or_default();
+        .map_or_default(|(_, body)| body.clone());
     assert_eq!(to_cos["metadata"], json!({"isi": "deliberate"}), "{to_cos}");
     assert_eq!(
         count(
@@ -469,7 +464,7 @@ async fn a_pass_that_fails_on_the_database_does_not_stop_delivery() -> Result<()
     let cancellation = tokio_util::sync::CancellationToken::new();
     let running = tokio::spawn({
         let (worker, cancellation) = (worker.clone(), cancellation.clone());
-        async move { worker.run(cancellation).await }
+        async move { Box::pin(worker.run(cancellation)).await }
     });
     // Several 50 ms passes fail meanwhile.
     tokio::time::sleep(Duration::from_millis(400)).await;
@@ -641,7 +636,7 @@ async fn prepared_legacy_handoffs_keep_their_original_bytes_after_upgrade() -> R
         .process_once()
         .await?;
     let after:Vec<(uuid::Uuid,String)>=sqlx::query_as("SELECT delivery_id,request_body FROM ting_handoffs WHERE delivery_id=ANY($1) ORDER BY delivery_id").bind(before.iter().map(|row|row.0).collect::<Vec<_>>()).fetch_all(app.state.store.pool()).await?;
-    assert!(!before.is_empty());
+    assert_ne!(before.len(), 0);
     assert_eq!(before, after);
     assert!(
         recorder

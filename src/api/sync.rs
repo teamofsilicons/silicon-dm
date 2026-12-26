@@ -151,7 +151,15 @@ pub(super) async fn events(
             "Use wait={MAX_WAIT_SECONDS}: an answer with no events after the wait is normal; ask again with the cursor it gives."
         )));
     }
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(u64::from(wait));
+    let mut deadline =
+        tokio::time::Instant::now() + std::time::Duration::from_secs(u64::from(wait));
+    // A stopping copy answers waiting requests at once: the client asks again, and reaches
+    // another copy, before this one is gone.
+    let stopping = &state.lifecycle.stopping;
+    if stopping.is_cancelled() {
+        state.lifecycle.pace(deadline).await;
+        deadline = tokio::time::Instant::now();
+    }
     loop {
         // Subscribe before reading, so an event committed in between still wakes us.
         let wakeups = state.sync.subscribe();
@@ -166,10 +174,12 @@ pub(super) async fn events(
         // Advance over skipped events and release an exhausted snapshot. Even at
         // the deadline read once more: the original empty page may now be stale.
         query.cursor = Some(page.cursor);
-        state
+        let woken = state
             .sync
-            .wait_for(wakeups, &auth.actor, page.upper_sequence, deadline)
-            .await;
+            .wait_for(wakeups, &auth.actor, page.upper_sequence, deadline);
+        if stopping.run_until_cancelled(woken).await.is_none() {
+            deadline = tokio::time::Instant::now();
+        }
     }
 }
 

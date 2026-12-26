@@ -29,7 +29,7 @@ info:
     allow-list (`/api/v1/allow-list`, kept for older clients) no longer limits anything.
   license: {name: Proprietary, identifier: LicenseRef-Proprietary}
 servers:
-  - url: https://api.dm.teamofsilicons.com
+  - url: https://backend.dm.teamofsilicons.com
 security:
   - bearerAuth: []
 tags:
@@ -3029,6 +3029,38 @@ paths:
         '204': {description: 'Applied, already applied, or ignored.'}
         '400': {$ref: '#/components/responses/Error'}
         '401': {$ref: '#/components/responses/Error'}
+  /healthz:
+    get:
+      operationId: podLiveness
+      tags: [Operations]
+      summary: The process is running. It asks nothing else, the database neither.
+      security: []
+      responses:
+        '200':
+          description: Running.
+          content:
+            application/json:
+              schema: {type: object, required: [status], properties: {status: {type: string}}}
+              example: {status: running}
+  /readyz:
+    get:
+      operationId: podReadiness
+      tags: [Operations]
+      summary: This copy takes requests; other services are not asked.
+      security: []
+      responses:
+        '200':
+          description: The database answers and is migrated.
+          content:
+            application/json:
+              schema: {type: object, required: [status], properties: {status: {type: string}}}
+              example: {status: ready}
+        '503':
+          description: The database does not answer, or this copy is finishing and takes nothing new.
+          content:
+            application/json:
+              schema: {type: object, required: [status], properties: {status: {type: string, enum: [stopping, database_unavailable]}}}
+              example: {status: stopping}
   /live:
     get:
       operationId: liveness
@@ -3074,7 +3106,7 @@ components:
         The same access token, as DM's website hands it to its own pages so they can call the service themselves
         (httpOnly, `SameSite=Strict`, `/api/v1` only). It stands in for `Authorization: Bearer` on every route that
         takes one, only when there is no `Authorization` header and the request's `Origin` is the website's
-        (`DM_WEB_URL`); a `GET` or `HEAD` without an `Origin` is taken too. Other clients send the bearer token.
+        (`SILICON_DM_URL`); a `GET` or `HEAD` without an `Origin` is taken too. Other clients send the bearer token.
     proofAuth:
       type: apiKey
       in: header

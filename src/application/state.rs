@@ -29,6 +29,8 @@ pub struct AppState {
     pub gifs: Arc<dyn GifProvider>,
     /// Speech and transcription (Deepgram), when configured.
     pub speech: super::speech::SpeechService,
+    /// Whether this process is stopping, and what it finishes first.
+    pub lifecycle: crate::shutdown::Lifecycle,
 }
 
 impl AppState {
@@ -41,7 +43,7 @@ impl AppState {
         }
     }
 
-    /// Whether DM hands updates to Ting (only when `DM_TING_URL` is set).
+    /// Whether DM hands updates to Ting (`SILICON_TING_BACKEND_URL`).
     #[must_use]
     pub fn ting_enabled(&self) -> bool {
         self.settings.ting.base_url.is_some()

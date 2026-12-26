@@ -102,6 +102,7 @@ async fn migrations_run_without_the_request_statement_deadline() -> Result<(), B
         acquire_timeout: std::time::Duration::from_secs(10),
         // Far shorter than the longest migration statement.
         statement_timeout: std::time::Duration::from_millis(2),
+        shared_listener: false,
     };
     let store = silicon_dm::infrastructure::postgres::PostgresStore::connect(&settings).await?;
     store.migrate().await?;

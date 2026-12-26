@@ -11,6 +11,7 @@ use super::{PostgresStore, map_constraint_error};
 use crate::{
     AppResult,
     application::ports::AccountLookup,
+    config::endpoints::current_link,
     domain::{Account, ActorType, ConversationChange},
 };
 
@@ -25,7 +26,7 @@ pub struct StoredAccount {
     pub current_id: Option<String>,
     /// Display name.
     pub display_name: Option<String>,
-    /// Photo URL.
+    /// Photo URL, as Silicon Accounts gave it (`account` hands out its current address).
     pub pfp_url: Option<String>,
     /// A Silicon's custodian uuid.
     pub custodian_uuid: Option<String>,
@@ -50,7 +51,10 @@ impl StoredAccount {
             },
             id: self.current_id.clone(),
             display_name: self.display_name.clone(),
-            pfp_url: self.pfp_url.clone(),
+            pfp_url: self
+                .pfp_url
+                .as_deref()
+                .map(|photo| current_link(photo).into_owned()),
             custodian: self.custodian_uuid.clone(),
             deleted: self.status == "deleted",
         }

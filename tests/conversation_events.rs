@@ -444,7 +444,7 @@ async fn new_conversations_appear_for_everyone_in_them() -> Result<(), BoxError>
         )
         .await?;
     expect_status(&again, StatusCode::CREATED)?;
-    assert!(bob.changes(&app).await?.is_empty());
+    assert_eq!(bob.changes(&app).await?, Vec::<(String, String)>::new());
 
     // A conversation of several is named by its UUID.
     let several = app
@@ -526,24 +526,21 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
             &bob,
         )
         .await?;
-    let kinds: Vec<String> = full.1["events"]
-        .as_array()
-        .map(|events| {
-            events
-                .iter()
-                .map(|event| {
-                    format!(
-                        "{}:{}",
-                        event["type"].as_str().unwrap_or_default(),
-                        event["change"]
-                            .as_str()
-                            .or_else(|| event["message_id"].as_str())
-                            .unwrap_or_default()
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let kinds: Vec<String> = full.1["events"].as_array().map_or_default(|events| {
+        events
+            .iter()
+            .map(|event| {
+                format!(
+                    "{}:{}",
+                    event["type"].as_str().unwrap_or_default(),
+                    event["change"]
+                        .as_str()
+                        .or_else(|| event["message_id"].as_str())
+                        .unwrap_or_default()
+                )
+            })
+            .collect()
+    });
     assert_eq!(
         kinds,
         [
@@ -554,15 +551,12 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
         "{}",
         full.1
     );
-    let sequences: Vec<i64> = full.1["events"]
-        .as_array()
-        .map(|events| {
-            events
-                .iter()
-                .filter_map(|event| event["sequence"].as_i64())
-                .collect()
-        })
-        .unwrap_or_default();
+    let sequences: Vec<i64> = full.1["events"].as_array().map_or_default(|events| {
+        events
+            .iter()
+            .filter_map(|event| event["sequence"].as_i64())
+            .collect()
+    });
     assert!(
         sequences.windows(2).all(|pair| pair[0] < pair[1]),
         "{sequences:?}"

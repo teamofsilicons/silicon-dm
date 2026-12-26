@@ -20,7 +20,7 @@ export async function exchangeOnce(
   currentSession: (session: StoredSession) => Promise<TokenResult>,
 ): Promise<TokenResult> {
   const store = await refreshStore();
-  const key = stateKey("code", digest(JSON.stringify([serverEnv().accountsApiUrl, callbackUrl(), code])));
+  const key = stateKey("code", digest(JSON.stringify([serverEnv().accountsBackendUrl, callbackUrl(), code])));
   const binding = digest(verifier);
   const started = Date.now();
   // Outlive any pending cookie that could have presented this code. Neither the code nor verifier is stored.

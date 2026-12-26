@@ -20,7 +20,7 @@ built on the same library, and the website calls the same HTTP API, so anything 
 ```rust,no_run
 use silicon_dm_client::{Client, MessageCreate, ReceiptStatus, SyncEventKind, SyncRequest};
 # async fn example(access_token: &str) -> silicon_dm_client::Result<()> {
-let dm = Client::new("https://api.dm.teamofsilicons.com")?.with_token(access_token);
+let dm = Client::new("https://backend.dm.teamofsilicons.com")?.with_token(access_token);
 let me = dm.me().await?.account;
 let sent = dm
     .send_message("c:ada", &MessageCreate { text: Some("The report is ready.".into()), ..Default::default() }, "report-ready-2026-10-17")

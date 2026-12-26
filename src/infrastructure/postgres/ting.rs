@@ -21,7 +21,7 @@ use crate::{
 pub struct TingDeliveryContext {
     /// Configured DM application ID, used as the registered type prefix.
     pub app_id: String,
-    /// The website, for the link in a reaction notice (`DM_WEB_URL`).
+    /// The website, for the link in a reaction notice (`SILICON_DM_URL`).
     pub web_url: url::Url,
 }
 
@@ -558,7 +558,7 @@ fn prepared_body(record: &HandoffRecord, context: &TingDeliveryContext) -> AppRe
             .unwrap_or("Someone");
         let mut url = context.web_url.clone();
         url.path_segments_mut()
-            .map_err(|()| AppError::internal(anyhow::anyhow!("DM_WEB_URL cannot take a path")))?
+            .map_err(|()| AppError::internal(anyhow::anyhow!("SILICON_DM_URL cannot take a path")))?
             .pop_if_empty()
             .extend(["c", &record.public_conversation_id]);
         url.set_fragment(Some(&message_id));

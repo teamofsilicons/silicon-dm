@@ -138,7 +138,7 @@ fn default_hint(code: &str) -> Option<&'static str> {
             "Sign in again: dm login (Carbons) or silicon-accounts login --app dm -q | dm login --slt-stdin (Silicons)."
         }
         "unsupported_contract" => {
-            "This dm and the DM service speak different contracts: point DM_API_URL at a DM 0.15 service, or update dm (Silicon Apps keeps it current)."
+            "This dm and the DM service speak different contracts: point SILICON_DM_BACKEND_URL at a DM 0.15 service, or update dm (Silicon Apps keeps it current)."
         }
         "sync_reset_required" => "Run dm sync --reset, then refresh with dm conversations list.",
         "voice_not_found" => {

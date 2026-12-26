@@ -1,11 +1,11 @@
 /**
  * Next.js config of DM's website, built from the Silicon web kit.
  *
- * Topology: pages call the DM service themselves where API_BROWSER_ORIGIN is set (lib/client/api.ts), and through this
+ * Topology: pages call the DM service themselves where its host is beneath this one (PAGES_CALL_SERVICE, lib/client/api.ts), and through this
  * site's proxy otherwise or when their sign-in needs renewing; the optional Ting receiver uses its explicitly permitted
  * cookie origin. The Next server holds the account's Silicon Accounts tokens in a sealed httpOnly cookie:
- *   /api/*          → ${APP_API_URL}/* with Authorization: Bearer (app/api/[...path]/route.ts)
- *   /auth/sign-in   → the hosted sign-in on ${ACCOUNTS_URL}/authorize (PKCE S256, state in a sealed cookie)
+ *   /api/*          → ${SILICON_DM_BACKEND_URL}/* with Authorization: Bearer (app/api/[...path]/route.ts)
+ *   /auth/sign-in   → the hosted sign-in (lib/server/accounts-pages.ts; PKCE S256, state in a sealed cookie)
  *   /auth/callback  → exchanges the code with the app secret, seals the tokens into the session cookie
  *   /auth/sign-out  → revokes the refresh token and clears the cookie
  * No rewrites and nothing from the environment at build time: every value is read per request (lib/server/env.ts), so

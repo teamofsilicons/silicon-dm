@@ -14,6 +14,7 @@ use super::{
 };
 use crate::{
     AppError, AppResult,
+    config::endpoints::{current_link, stored_links},
     domain::{
         ActorRef, CustomEmoji, CustomEmojiInput, CustomEmojiList, Message, MessageEmoji,
         OrganizationId, Reaction, ReactionInput,
@@ -204,17 +205,21 @@ impl PostgresStore {
         } else {
             0
         };
-        let kinds: Vec<(String, Option<String>)> = sqlx::query_as(
-            "SELECT DISTINCT emoji, image_url FROM message_reactions WHERE message_id=$1",
-        )
-        .bind(message)
-        .fetch_all(&mut *tx)
-        .await?;
-        let url = image_url.as_ref().map(Url::as_str);
+        let kinds: HashSet<(String, Option<String>)> =
+            sqlx::query_as::<_, (String, Option<String>)>(
+                "SELECT DISTINCT emoji, image_url FROM message_reactions WHERE message_id=$1",
+            )
+            .bind(message)
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .map(|(emoji, picture)| (emoji, picture.map(|url| current_link(&url).into_owned())))
+            .collect();
+        let url = image_url
+            .as_ref()
+            .map(|url| current_link(url.as_str()).into_owned());
         if kinds.len() >= MAX_REACTIONS_PER_MESSAGE
-            && !kinds
-                .iter()
-                .any(|(known, picture)| *known == emoji && picture.as_deref() == url)
+            && !kinds.contains(&(emoji.clone(), url.clone()))
         {
             return Err(AppError::refused(
                 StatusCode::CONFLICT,
@@ -372,10 +377,10 @@ impl PostgresStore {
             .execute(&mut *tx)
             .await?;
         if let Some(existing) = sqlx::query_as::<_, CustomEmojiRecord>(
-            "SELECT id, name, image_url, created_at FROM custom_emojis WHERE account_uuid=$1 AND image_url=$2 ORDER BY created_at LIMIT 1",
+            "SELECT id, name, image_url, created_at FROM custom_emojis WHERE account_uuid=$1 AND image_url=ANY($2) ORDER BY created_at LIMIT 1",
         )
         .bind(account.id.as_str())
-        .bind(input.image_url.as_str())
+        .bind(stored_links(input.image_url.as_str()))
         .fetch_optional(&mut *tx)
         .await?
         {

@@ -23,7 +23,7 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-use super::{groups, handlers, me, receipts, speech, webhook};
+use super::{groups, handlers, health, me, receipts, speech, webhook};
 use crate::{AppError, application::state::AppState};
 
 /// Margin added to the longest sync wait before the request is cut off.
@@ -331,7 +331,8 @@ pub fn build_router(state: AppState) -> Router {
     let maximum_body = state.settings.server.max_body_bytes;
     let website =
         HeaderValue::from_str(&state.settings.web_url.origin().ascii_serialization()).ok();
-    let api = build_api_router(state);
+    let health = health::build_health_router(state.clone());
+    let api = build_api_router(state.clone());
     let request_id_header = HeaderName::from_static("x-request-id");
     let middleware = ServiceBuilder::new()
         .layer(SetSensitiveRequestHeadersLayer::new([
@@ -406,6 +407,11 @@ pub fn build_router(state: AppState) -> Router {
         .layer(axum::middleware::map_response(prevent_response_caching))
         .layer(compression)
         .layer(cors)
+        .layer(axum::middleware::from_fn_with_state(
+            state,
+            health::leave_connections,
+        ))
+        .merge(health)
 }
 
 #[cfg(test)]
@@ -414,14 +420,20 @@ mod tests {
     fn routes() -> Vec<String> {
         let source = include_str!("router.rs");
         let source = source.split("#[cfg(test)]").next().unwrap_or(source);
+        let health = include_str!("health.rs");
         source
             .split(".route(")
             .skip(1)
+            .chain(health.split(".route(").skip(1))
             .filter_map(|rest| rest.trim_start().strip_prefix('"'))
             .filter_map(|rest| rest.split_once('"').map(|(path, _)| path))
             .map(|path| {
                 // The public routes are nested under /api/v1; the probes and the webhook are not.
-                if path.starts_with("/api/v1/") || matches!(path, "/webhook/" | "/live" | "/ready")
+                if path.starts_with("/api/v1/")
+                    || matches!(
+                        path,
+                        "/webhook/" | "/live" | "/ready" | "/healthz" | "/readyz"
+                    )
                 {
                     normalized(path)
                 } else {

@@ -34,7 +34,7 @@ CACHE = ROOT / ".dev" / "sticker-sources"
 ART = ROOT / "web" / "public" / "sticker-art"
 MIGRATION = ROOT / "migrations" / "0061_default_sticker_packs.sql"
 EMOJIBASE = ROOT / "web" / "node_modules" / "emojibase-data"
-# The website serves web/public at its root; DM_WEB_URL's default is this origin.
+# The website serves web/public at its root; SILICON_DM_URL's default is this origin.
 BASE_URL = "https://dm.teamofsilicons.com/sticker-art"
 SIZE = 256
 

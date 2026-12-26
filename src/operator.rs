@@ -8,7 +8,7 @@ use secrecy::SecretString;
 use crate::{
     AppError, AppResult,
     application::ports::IdentityProvider as _,
-    config::{AccountsSettings, MigrationSettings, ProofIssuers},
+    config::{AccountsSettings, MigrationSettings, ProofIssuers, RuntimeEnvironment, endpoints},
     infrastructure::{
         accounts::AccountsAdapter,
         postgres::{
@@ -34,27 +34,26 @@ pub struct LinkArguments {
     pub force_relink: bool,
 }
 
-/// Silicon Accounts settings for operator lookups, from `ACCOUNTS_URL`, `ACCOUNTS_API_URL`,
+/// Silicon Accounts settings for operator lookups, from `SILICON_ACCOUNTS_BACKEND_URL`,
 /// `DM_APP_ID` and `DM_APP_SECRET`.
 ///
 /// # Errors
-/// Names the missing variable.
-pub fn accounts_from_env() -> AppResult<AccountsSettings> {
+/// Names the missing or unusable variable.
+pub fn accounts_from_env(environment: RuntimeEnvironment) -> AppResult<AccountsSettings> {
     let read = |name: &str| {
         std::env::var(name)
             .ok()
             .filter(|value| !value.trim().is_empty())
     };
-    let issuer = read("ACCOUNTS_URL")
-        .ok_or_else(|| AppError::validation("ACCOUNTS_URL is required to verify uuids with Silicon Accounts (or pass --offline)"))?
-        .trim_end_matches('/')
-        .to_owned();
-    let api = read("ACCOUNTS_API_URL").unwrap_or_else(|| issuer.clone());
+    let api_url = endpoints::address(
+        endpoints::ACCOUNTS_BACKEND_URL_VARIABLE,
+        endpoints::ACCOUNTS_BACKEND_URL,
+        environment,
+    )
+    .map_err(|error| AppError::validation(error.to_string()))?;
     Ok(AccountsSettings {
-        api_url: api
-            .parse()
-            .map_err(|_| AppError::validation("ACCOUNTS_API_URL is not a URL"))?,
-        issuer,
+        issuer: endpoints::known_issuer(&api_url),
+        api_url,
         app_id: read("DM_APP_ID").unwrap_or_else(|| "dm".to_owned()),
         app_secret: SecretString::from(read("DM_APP_SECRET").ok_or_else(|| {
             AppError::validation("DM_APP_SECRET is required to verify uuids with Silicon Accounts (or pass --offline)")
@@ -82,7 +81,7 @@ pub async fn link(
     let rows = parse_mapping(&text)?;
     let mut verified = BTreeMap::new();
     if !arguments.offline {
-        let adapter = AccountsAdapter::new(&accounts_from_env()?)?;
+        let adapter = AccountsAdapter::new(&accounts_from_env(settings.environment)?)?;
         for row in &rows {
             let account = adapter.lookup(&row.accounts_uuid).await.map_err(|error| {
                 AppError::validation(format!(
@@ -135,7 +134,7 @@ pub async fn draft_mapping(
     settings: &MigrationSettings,
     out: &PathBuf,
 ) -> AppResult<serde_json::Value> {
-    let adapter = AccountsAdapter::new(&accounts_from_env()?)?;
+    let adapter = AccountsAdapter::new(&accounts_from_env(settings.environment)?)?;
     let store = PostgresStore::connect(&settings.database).await?;
     let mut connection = store.pool().acquire().await?;
     let ids = legacy_ids(&mut connection).await?;

@@ -1,5 +1,5 @@
 //! DM's adapter inside a generic Ting consumer, for when the DM service hands its updates
-//! to Ting (`DM_TING_URL` configured). This module never accepts a webhook batch,
+//! to Ting (`SILICON_TING_BACKEND_URL` configured). This module never accepts a webhook batch,
 //! dispatches callbacks, or records Ting/DM delivered/read ACKs.
 //!
 //! DM's Ting items are references, not content: `{"type": "dm.syncChanged", "for":

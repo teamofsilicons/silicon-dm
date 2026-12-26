@@ -22,11 +22,11 @@ const API = "https://api.briefcase.test";
 const FILE = `${API}/api/v1/public/9e9693be-62a6-414c-9cb0-78453a2337f0/apps/dm/20261017-181014-78w1mb-Harbour%20at%20dusk.png?view=inline`;
 
 let restore: () => void = () => undefined;
-beforeEach(() => applyTestEnv({ BRIEFCASE_API_URL: API, UPLOADS_MAX_BYTES: undefined }));
+beforeEach(() => applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: API, UPLOADS_MAX_BYTES: undefined }));
 afterEach(() => {
   restore();
   restore = () => undefined;
-  applyTestEnv({ BRIEFCASE_API_URL: undefined });
+  applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: undefined });
 });
 
 const enabled = (source: Record<string, string>) => {
@@ -35,39 +35,41 @@ const enabled = (source: Record<string, string>) => {
   return settings as EnabledUploads;
 };
 
-test("settings: uploads are off without BRIEFCASE_API_URL (and say why), https only except a stand-in on this machine", () => {
-  const off = uploadsSettings({});
+test("settings: uploads go to Team of Silicons' Briefcase by default, with its Silicon Accounts alone; https only except a stand-in on this machine", () => {
+  assert.equal(enabled({}).apiBase, "https://backend.briefcase.teamofsilicons.com");
+  assert.equal(enabled({ SILICON_ACCOUNTS_BACKEND_URL: "https://backend.accounts.teamofsilicons.com/" }).apiBase, "https://backend.briefcase.teamofsilicons.com");
+  const off = uploadsSettings({ SILICON_ACCOUNTS_BACKEND_URL: "https://backend.accounts.example" });
   assert.equal(off.enabled, false);
   // Carbons read that uploads are not set up; the operator's log says which setting.
   assert.equal(off.enabled ? "" : off.reason, "Uploads are not set up on this DM website yet.");
-  assert.match(off.enabled ? "" : off.problem, /BRIEFCASE_API_URL is not set/);
+  assert.match(off.enabled ? "" : off.problem, /SILICON_BRIEFCASE_BACKEND_URL is not set/);
   assert.equal(off.maxBytes, 5 * 1024 ** 4, "no limit of the website's own: Silicon Briefcase's 5 TiB per file");
   assert.equal(off.capped, false);
-  const live = enabled({ BRIEFCASE_API_URL: "https://api.briefcase.teamofsilicons.com/api/v1/" });
-  assert.equal(live.apiBase, "https://api.briefcase.teamofsilicons.com", "a trailing /api/v1 is the same API");
+  const live = enabled({ SILICON_BRIEFCASE_BACKEND_URL: "https://backend.briefcase.teamofsilicons.com/api/v1/" });
+  assert.equal(live.apiBase, "https://backend.briefcase.teamofsilicons.com", "a trailing /api/v1 is the same API");
   assert.equal(live.publicBase, live.apiBase);
-  const stand = enabled({ BRIEFCASE_API_URL: "http://127.0.0.1:4541", UPLOADS_MAX_BYTES: "1000" });
+  const stand = enabled({ SILICON_BRIEFCASE_BACKEND_URL: "http://127.0.0.1:4541", UPLOADS_MAX_BYTES: "1000" });
   assert.equal(stand.apiBase, "http://127.0.0.1:4541");
   assert.equal(stand.publicBase, "https://127.0.0.1:4541", "DM takes https links only: a plain-http stand-in is written as https");
   assert.equal(stand.maxBytes, 1000);
   assert.equal(stand.capped, true, "UPLOADS_MAX_BYTES is the operator's own limit");
-  const huge = enabled({ BRIEFCASE_API_URL: API, UPLOADS_MAX_BYTES: String(10 * 1024 ** 4) });
+  const huge = enabled({ SILICON_BRIEFCASE_BACKEND_URL: API, UPLOADS_MAX_BYTES: String(10 * 1024 ** 4) });
   assert.equal(huge.maxBytes, 5 * 1024 ** 4, "a limit above Briefcase's own changes nothing");
   assert.equal(huge.capped, false);
-  assert.equal(enabled({ BRIEFCASE_API_URL: API, UPLOADS_MAX_BYTES: " " }).capped, false, "an empty setting is no setting");
+  assert.equal(enabled({ SILICON_BRIEFCASE_BACKEND_URL: API, UPLOADS_MAX_BYTES: " " }).capped, false, "an empty setting is no setting");
   for (const bad of ["http://briefcase.example.com", "ftp://x", "not a url", "https://user:pw@x.test", "https://x.test/?a=1", "http://admin:s3cret@briefcase.example.com"]) {
-    const settings = uploadsSettings({ BRIEFCASE_API_URL: bad });
+    const settings = uploadsSettings({ SILICON_BRIEFCASE_BACKEND_URL: bad });
     assert.equal(settings.enabled, false, bad);
     // GET /api/uploads/config hands the reason to any browser: a Carbon's words, no setting's name.
     assert.equal(settings.enabled ? "" : settings.reason, "Uploads are not working on this DM website: its setup needs fixing.");
-    assert.match(settings.enabled ? "" : settings.problem, /^Uploads are off: BRIEFCASE_API_URL /);
+    assert.match(settings.enabled ? "" : settings.problem, /^Uploads are off: SILICON_BRIEFCASE_BACKEND_URL /);
     // The value itself (credentials and all) is in neither, not even in the log line.
     for (const words of [settings.enabled ? "" : settings.reason, settings.enabled ? "" : settings.problem]) {
       assert.equal(words.includes(bad), false, bad);
       assert.equal(/s3cret|admin|pw@/.test(words), false, bad);
     }
   }
-  const lots = uploadsSettings({ BRIEFCASE_API_URL: API, UPLOADS_MAX_BYTES: "lots" });
+  const lots = uploadsSettings({ SILICON_BRIEFCASE_BACKEND_URL: API, UPLOADS_MAX_BYTES: "lots" });
   assert.equal(lots.enabled, false);
   assert.match(lots.enabled ? "" : lots.problem, /UPLOADS_MAX_BYTES is not a whole number/);
   assert.equal((lots.enabled ? "" : lots.problem).includes("lots"), false);
@@ -75,9 +77,9 @@ test("settings: uploads are off without BRIEFCASE_API_URL (and say why), https o
 
 test("GET /api/uploads/config says whether uploads work, and why not: in a Carbon's words, the setting only in the log", async () => {
   assert.deepEqual(await config().json(), { enabled: true, max_bytes: 5497558138880, capped: false });
-  applyTestEnv({ BRIEFCASE_API_URL: API, UPLOADS_MAX_BYTES: "1073741824" });
+  applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: API, UPLOADS_MAX_BYTES: "1073741824" });
   assert.deepEqual(await config().json(), { enabled: true, max_bytes: 1073741824, capped: true });
-  applyTestEnv({ BRIEFCASE_API_URL: undefined, UPLOADS_MAX_BYTES: undefined });
+  applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: undefined, UPLOADS_MAX_BYTES: undefined });
   const logged: string[] = [];
   const warn = console.warn;
   console.warn = (...words: unknown[]) => {
@@ -91,11 +93,11 @@ test("GET /api/uploads/config says whether uploads work, and why not: in a Carbo
     console.warn = warn;
   }
   assert.equal(logged.length, 1, "the operator's line is logged once, not on every page");
-  assert.match(logged[0]!, /BRIEFCASE_API_URL is not set/);
+  assert.match(logged[0]!, /SILICON_BRIEFCASE_BACKEND_URL is not set/);
 });
 
 test("what the proxy may fetch: the configured Briefcase's public files only, by their own path", () => {
-  const settings = enabled({ BRIEFCASE_API_URL: API });
+  const settings = enabled({ SILICON_BRIEFCASE_BACKEND_URL: API });
   const target = publicFileTarget(settings, FILE);
   assert.ok(!("problem" in target));
   assert.equal(target.upstream, FILE);
@@ -103,7 +105,7 @@ test("what the proxy may fetch: the configured Briefcase's public files only, by
   assert.equal(target.fileName, "Harbour at dusk.png", "downloads are named after the file, not its stored name");
   const attachment = publicFileTarget(settings, FILE.replace("view=inline", "view=attachment"));
   assert.ok(!("problem" in attachment) && attachment.download && attachment.upstream === FILE, "the bytes are always fetched inline; the proxy decides how they are shown");
-  const local = enabled({ BRIEFCASE_API_URL: "http://127.0.0.1:4541" });
+  const local = enabled({ SILICON_BRIEFCASE_BACKEND_URL: "http://127.0.0.1:4541" });
   const lifted = publicFileTarget(local, "https://127.0.0.1:4541/api/v1/public/u/apps/dm/a.png?view=inline");
   assert.ok(!("problem" in lifted) && lifted.upstream === "http://127.0.0.1:4541/api/v1/public/u/apps/dm/a.png?view=inline");
   for (const bad of [
@@ -271,11 +273,11 @@ test("your own upload shows from this tab's bytes only for pictures, recordings 
 test("the configured Briefcase's files load from it directly; a link that only looks like one never does", () => {
   const stored = "https://api.briefcase.test/api/v1/public/9e9693be-62a6-414c-9cb0-78453a2337f0/apps/dm/20261224-101112-k3f9a2-beach%20day.jpg";
   const storage = "https://files.briefcase.test, https://bucket.storage.test";
-  const settings = enabled({ BRIEFCASE_API_URL: API, BRIEFCASE_STORAGE_ORIGINS: storage });
+  const settings = enabled({ SILICON_BRIEFCASE_BACKEND_URL: API, BRIEFCASE_STORAGE_ORIGINS: storage });
   assert.deepEqual(directFiles(settings), { links: `${API}/api/v1/public/`, files: `${API}/api/v1/public/` });
   assert.deepEqual(directOrigins(settings), [API, "https://files.briefcase.test", "https://bucket.storage.test"]);
-  assert.equal(directFiles(enabled({ BRIEFCASE_API_URL: API })), null, "without the storage's origins, every file comes through this website");
-  assert.deepEqual(directOrigins(uploadsSettings({ BRIEFCASE_STORAGE_ORIGINS: storage })), []);
+  assert.equal(directFiles(enabled({ SILICON_BRIEFCASE_BACKEND_URL: API })), null, "without the storage's origins, every file comes through this website");
+  assert.deepEqual(directOrigins(uploadsSettings({ SILICON_ACCOUNTS_BACKEND_URL: "https://backend.accounts.example", BRIEFCASE_STORAGE_ORIGINS: storage })), []);
   loadsFrom(directFiles(settings));
   try {
     assert.equal(displayUrl(`${stored}?view=attachment#x`), `${stored}?view=inline&direct=true`);
@@ -293,7 +295,7 @@ test("the configured Briefcase's files load from it directly; a link that only l
     assert.equal(previewUrl("https://media.giphy.com/media/x/giphy.gif"), "https://media.giphy.com/media/x/giphy.gif");
     assert.equal(readable("https://media.giphy.com/media/x/giphy.gif"), false);
     // A stand-in on this machine: links say https (DM's service takes only those), the bytes come over http.
-    loadsFrom(directFiles(enabled({ BRIEFCASE_API_URL: "http://127.0.0.1:4541", BRIEFCASE_STORAGE_ORIGINS: "http://127.0.0.1:4541" })));
+    loadsFrom(directFiles(enabled({ SILICON_BRIEFCASE_BACKEND_URL: "http://127.0.0.1:4541", BRIEFCASE_STORAGE_ORIGINS: "http://127.0.0.1:4541" })));
     assert.equal(displayUrl(stored.replace("api.briefcase.test", "127.0.0.1:4541")), `${stored.replace("https://api.briefcase.test", "http://127.0.0.1:4541")}?view=inline&direct=true`);
   } finally {
     loadsFrom(null);
@@ -302,7 +304,7 @@ test("the configured Briefcase's files load from it directly; a link that only l
 
 test("settings: the storage's origins go into the security policy, so anything but an exact https origin switches uploads off", () => {
   for (const wrong of ["files.briefcase.test", "http://files.briefcase.test", "https://files.briefcase.test/path", "https://a:b@files.briefcase.test", "https://files.briefcase.test; script-src *", "*", "https://ok.test,nope"]) {
-    const settings = uploadsSettings({ BRIEFCASE_API_URL: API, BRIEFCASE_STORAGE_ORIGINS: wrong });
+    const settings = uploadsSettings({ SILICON_BRIEFCASE_BACKEND_URL: API, BRIEFCASE_STORAGE_ORIGINS: wrong });
     assert.equal(settings.enabled, false, wrong);
     assert.match(settings.enabled ? "" : settings.problem, /BRIEFCASE_STORAGE_ORIGINS/);
   }

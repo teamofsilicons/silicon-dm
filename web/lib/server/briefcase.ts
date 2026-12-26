@@ -3,9 +3,11 @@
  * website saves a Carbon's file or voice note into the Carbon's own Briefcase, in `apps/dm/`, as DM acting for the
  * Carbon with User verification proofs from Silicon Accounts, and the message carries only the public link.
  *
- *   BRIEFCASE_API_URL   Briefcase's API origin (https://api.briefcase.teamofsilicons.com). Unset: uploads are off, and
- *                       GET /api/uploads/config says so (links and GIFs still work). Plain http only for a stand-in on
- *                       this machine.
+ *   SILICON_BRIEFCASE_BACKEND_URL
+ *                       the Briefcase service (lib/endpoints.ts has the default, which is for the Silicon Accounts of
+ *                       Team of Silicons alone: files are saved with its proofs). With another Accounts and no Briefcase
+ *                       named, uploads are off, and GET /api/uploads/config says so (links and GIFs still work). Plain
+ *                       http only for a stand-in on this machine.
  *   BRIEFCASE_STORAGE_ORIGINS
  *                       optional, separated by commas: the hosts Briefcase keeps files on. With it, browsers load files
  *                       from Briefcase and send large ones to its storage themselves; unset, all pass through here.
@@ -49,6 +51,7 @@ import { Readable, Transform } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { pipeline } from "node:stream/promises";
 import { originalName, type DirectFiles } from "../upload/display";
+import { ACCOUNTS_BACKEND_URL, BRIEFCASE_BACKEND_URL } from "../endpoints";
 import { basicAuth, type ServerEnv } from "./env";
 import { errorBody } from "./session";
 
@@ -88,7 +91,7 @@ export const UPLOADS_NOT_SET_UP = "Uploads are not set up on this DM website yet
 /** What Carbons read when the uploads setting is there but wrong. */
 export const UPLOADS_MISCONFIGURED = "Uploads are not working on this DM website: its setup needs fixing.";
 
-/** Reads BRIEFCASE_API_URL and UPLOADS_MAX_BYTES (at request time, like every setting of this site). */
+/** Reads SILICON_BRIEFCASE_BACKEND_URL and UPLOADS_MAX_BYTES (at request time, like every setting of this site). */
 export function uploadsSettings(source: Record<string, string | undefined> = process.env): UploadsSettings {
   const capRaw = source.UPLOADS_MAX_BYTES?.trim();
   const cap = capRaw ? Number(capRaw) : null;
@@ -100,17 +103,18 @@ export function uploadsSettings(source: Record<string, string | undefined> = pro
   // carry credentials.
   const off = (problem: string) => ({ enabled: false as const, maxBytes, capped, reason: UPLOADS_MISCONFIGURED, problem: `Uploads are off: ${problem}` });
   if (!validCap) return off("UPLOADS_MAX_BYTES is not a whole number of bytes (leave it unset for no limit of the website's own; 1073741824 is 1 GiB).");
-  const raw = source.BRIEFCASE_API_URL?.trim();
-  if (!raw) return { enabled: false, maxBytes, capped, reason: UPLOADS_NOT_SET_UP, problem: "Uploads are off: BRIEFCASE_API_URL is not set, so this website has no Silicon Briefcase to save files and voice messages into. Links and GIFs still work." };
+  const accounts = source.SILICON_ACCOUNTS_BACKEND_URL?.trim().replace(/\/+$/, "") || ACCOUNTS_BACKEND_URL;
+  const raw = source.SILICON_BRIEFCASE_BACKEND_URL?.trim() || (accounts === ACCOUNTS_BACKEND_URL ? BRIEFCASE_BACKEND_URL : "");
+  if (!raw) return { enabled: false, maxBytes, capped, reason: UPLOADS_NOT_SET_UP, problem: "Uploads are off: SILICON_BRIEFCASE_BACKEND_URL is not set, so this website has no Silicon Briefcase to save files and voice messages into. Links and GIFs still work." };
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    return off("BRIEFCASE_API_URL is not a URL (it looks like https://api.briefcase.teamofsilicons.com).");
+    return off(`SILICON_BRIEFCASE_BACKEND_URL is not a URL (it looks like ${BRIEFCASE_BACKEND_URL}).`);
   }
   const loopbackHttp = isLoopbackHttp(url);
-  if (url.protocol !== "https:" && !loopbackHttp) return off("BRIEFCASE_API_URL must start with https:// (plain http only for a stand-in on this machine).");
-  if (url.username || url.password || url.search || url.hash) return off("BRIEFCASE_API_URL must be an origin (and a path) without credentials, a query or a #fragment.");
+  if (url.protocol !== "https:" && !loopbackHttp) return off("SILICON_BRIEFCASE_BACKEND_URL must start with https:// (plain http only for a stand-in on this machine).");
+  if (url.username || url.password || url.search || url.hash) return off("SILICON_BRIEFCASE_BACKEND_URL must be an origin (and a path) without credentials, a query or a #fragment.");
   const storage: string[] = [];
   for (const entry of (source.BRIEFCASE_STORAGE_ORIGINS ?? "").split(",").map(origin => origin.trim()).filter(Boolean)) {
     const origin = URL.canParse(entry) ? new URL(entry) : null;
@@ -540,7 +544,7 @@ async function readAnswer(response: Response): Promise<Answer> {
 async function accountsCall(env: ServerEnv, path: string, payload: unknown, idempotencyKey?: string): Promise<Answer> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const response = await fetch(`${env.accountsApiUrl}${path}`, {
+      const response = await fetch(`${env.accountsBackendUrl}${path}`, {
         method: "POST",
         headers: { Authorization: basicAuth(env), "Content-Type": "application/json", Accept: "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
         body: JSON.stringify(payload),

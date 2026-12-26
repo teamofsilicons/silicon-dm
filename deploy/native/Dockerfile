@@ -18,6 +18,8 @@ COPY migrations ./migrations
 COPY src ./src
 COPY crates ./crates
 COPY docs ./docs
+# Part of dm-migrate, which can set the rights itself.
+COPY --from=deploy runtime-grants.sql ./deploy/
 RUN cargo build --locked --release --bins
 
 FROM scratch

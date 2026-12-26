@@ -23,11 +23,10 @@ Supply these CloudFormation parameters after inspecting the target AWS account:
 | `CertificateArn` | Issued ACM certificate in the same region covering `backend.dm.teamofsilicons.com` |
 | `AppSecretArn` | DM-specific Secrets Manager secret described below |
 | `BackendImageUri` | Reviewed ARM64 ECR image, preferably pinned with `@sha256:...` |
-| `AccountsUrl` | Silicon Accounts public origin (default `https://accounts.teamofsilicons.com`) |
-| `AccountsApiUrl` | Optional server-to-server Silicon Accounts origin (default empty) |
+| `AccountsBackendUrl` | The Silicon Accounts service (default `https://backend.accounts.teamofsilicons.com`) |
 | `AppId` | DM's app id at Silicon Accounts (default `dm`) |
 | `ProofIssuers` | Apps whose User verification proofs DM accepts, per scope (default: Silicon Interface for the five DM scopes) |
-| `TingUrl` | Ting origin; empty (the default) keeps Ting delivery off |
+| `TingBackendUrl` | The Ting service; empty (the default) uses the hosted Ting beside the hosted Silicon Accounts, and none beside another |
 
 Defaults use `t4g.medium` (4 GiB) for the application, `db.t4g.small` for
 production, and `db.t4g.micro` for the retained testing instance. PostgreSQL

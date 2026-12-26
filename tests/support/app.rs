@@ -49,6 +49,8 @@ pub fn settings(
             request_timeout: Duration::from_secs(15),
             max_body_bytes: 134_217_728,
             shutdown_timeout: Duration::from_secs(5),
+            drain: Duration::ZERO,
+            worker_health_addr: None,
         },
         database: DatabaseSettings {
             url: SecretString::from(database_url.to_owned()),
@@ -56,10 +58,11 @@ pub fn settings(
             min_connections: 1,
             acquire_timeout: Duration::from_secs(10),
             statement_timeout: Duration::from_secs(30),
+            shared_listener: false,
         },
         accounts: AccountsSettings {
             api_url: issuer.parse()?,
-            issuer,
+            issuer: Some(issuer),
             app_id: APP_ID.to_owned(),
             app_secret: SecretString::from(APP_SECRET.to_owned()),
             webhook_secret: SecretString::from(WEBHOOK_SECRET.to_owned()),
@@ -143,7 +146,7 @@ impl TestApp {
         .await
     }
 
-    /// The service with Ting configured at `ting` (`DM_TING_URL`).
+    /// The service with Ting configured at `ting` (`SILICON_TING_BACKEND_URL`).
     pub async fn start_with_ting(ting: url::Url) -> Result<Self, BoxError> {
         let issuers = "dm.conversations.read=interface,dm.messages.read=interface,dm.messages.write=interface";
         Self::start_configured(TestDatabase::start().await?, issuers, move |settings| {
@@ -176,6 +179,7 @@ impl TestApp {
             contract_usage: Arc::default(),
             sync: SyncHub::default(),
             speech,
+            lifecycle: silicon_dm::shutdown::Lifecycle::default(),
         };
         let router = silicon_dm::api::build_router(state.clone());
         Ok(Self {

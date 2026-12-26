@@ -9,10 +9,11 @@ use uuid::Uuid;
 use super::{
     PostgresStore,
     idempotency::{IdempotencyClaim, IdempotencyResult, claim, complete, request_hash},
-    rows::{parse_actor_id, parse_actor_type, parse_url},
+    rows::{contains_pattern, parse_actor_id, parse_actor_type, parse_url},
 };
 use crate::{
     AppError, AppResult,
+    config::endpoints::stored_links,
     domain::{
         ActorRef, IdempotencyKey, Message, MessageSticker, OrganizationId, Sticker, StickerInput,
         StickerPack, StickerPackCreate, StickerPackList, StickerPackPage, StickerPackUpdate,
@@ -66,20 +67,6 @@ fn limit(message: String, hint: &'static str, limit: impl Into<i64>) -> AppError
     AppError::refused(StatusCode::CONFLICT, "sticker_limit", message)
         .with_hint(hint)
         .with_details(serde_json::json!({ "limit": limit.into() }))
-}
-
-/// `%` and `_` in a search are the characters themselves, not wildcards.
-fn contains_pattern(query: &str) -> String {
-    let mut pattern = String::with_capacity(query.len() + 2);
-    pattern.push('%');
-    for character in query.chars() {
-        if matches!(character, '%' | '_' | '\\') {
-            pattern.push('\\');
-        }
-        pattern.push(character);
-    }
-    pattern.push('%');
-    pattern
 }
 
 impl PostgresStore {
@@ -439,11 +426,11 @@ impl PostgresStore {
         let mut tx = self.pool().begin().await?;
         own_pack_in(&mut tx, account, pack).await?;
         let (count, last, known): (i64, Option<i32>, bool) = sqlx::query_as(
-            "SELECT count(*), max(position), COALESCE(bool_or(image_url=$2), false)
+            "SELECT count(*), max(position), COALESCE(bool_or(image_url=ANY($2)), false)
              FROM stickers WHERE pack_id=$1",
         )
         .bind(pack)
-        .bind(input.image_url.as_str())
+        .bind(stored_links(input.image_url.as_str()))
         .fetch_one(&mut *tx)
         .await?;
         if !known {

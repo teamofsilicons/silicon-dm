@@ -66,8 +66,7 @@ async fn anyone_reaches_a_silicon_and_its_invitation_waits_for_its_answer() -> R
     expect_status(&group, StatusCode::CREATED)?;
     let members: Vec<&str> = group.1["group"]["members"]
         .as_array()
-        .map(|members| members.iter().filter_map(|m| m["id"].as_str()).collect())
-        .unwrap_or_default();
+        .map_or_default(|members| members.iter().filter_map(|m| m["id"].as_str()).collect());
     assert_eq!(members, vec!["c:bob"], "si:cos joins only when it accepts");
     assert_eq!(group.1["group"]["pending_invitations"][0]["id"], "si:cos");
     assert_eq!(
@@ -700,5 +699,60 @@ async fn everyday_refusals_say_what_to_do_next() -> Result<(), BoxError> {
         "{}",
         stranger.1
     );
+    app.close().await
+}
+
+#[tokio::test]
+async fn a_request_names_its_fields_and_an_invitation_names_someone() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let (ada, _, _) = people(&app).await;
+    let token = app.accounts.token(&ada);
+    let group = app
+        .post(
+            "/api/v1/groups",
+            &token,
+            json!({"name": "Alone", "member_ids": []}),
+        )
+        .await?;
+    expect_status(&group, StatusCode::CREATED)?;
+    let group = group.1["id"].as_str().ok_or("group id")?;
+
+    // A list is never read into the fields by position.
+    for (method, path, data) in [
+        (Method::POST, "/api/v1/messages", json!(["c:bob", "hello"])),
+        (Method::POST, "/api/v1/conversations", json!([["c:bob"]])),
+        (Method::POST, "/api/v1/reports", json!(["broken", "0"])),
+        (Method::PUT, "/api/v1/direct-settings", json!([true])),
+        (Method::PUT, "/api/v1/direct-settings", json!([])),
+    ] {
+        let refused = app
+            .call(method, path, Some(&token), Some(data), &[])
+            .await?;
+        expect_status(&refused, StatusCode::UNPROCESSABLE_ENTITY)?;
+        assert_eq!(refused.1["error"]["code"], "validation_error", "{path}");
+        let words = text(&refused.1["error"]["message"]);
+        assert!(words.contains("it is a list"), "{path}: {words}");
+    }
+    let settings = app.get("/api/v1/direct-settings", &token).await?;
+    assert_eq!(settings.1["contacts_only"], false);
+    let (status, _, _) = app
+        .post_envelope(
+            "/api/v1/messages",
+            &token,
+            &json!(["message.create", {"recipient_id": "c:bob", "message": "hello"}]),
+        )
+        .await?;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let nobody = app
+        .post(
+            &format!("/api/v1/groups/{group}/members"),
+            &token,
+            json!({"member_ids": []}),
+        )
+        .await?;
+    expect_status(&nobody, StatusCode::UNPROCESSABLE_ENTITY)?;
+    assert_eq!(nobody.1["error"]["code"], "validation_error");
+    assert!(text(&nobody.1["error"]["message"]).contains("1 to 100 accounts"));
     app.close().await
 }

@@ -27,6 +27,7 @@ async fn a_connection_handed_back_inside_a_transaction_is_closed_not_reused() ->
         min_connections: 0,
         acquire_timeout: Duration::from_secs(10),
         statement_timeout: Duration::from_secs(10),
+        shared_listener: false,
     };
     let store = PostgresStore::connect_schema(&settings, "public").await?;
     let pool = store.pool();

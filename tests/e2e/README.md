@@ -65,8 +65,8 @@ runner exits 1 when a check failed.
 
 The stack has no `ting` app, so scenario 6 runs `dm-api` with `DM_TING_APP_ID=interface` and the
 stand-in verifies DM's proofs with `interface`'s credentials (`DM_DEV_TING_APP` picks another app).
-In production `DM_TING_APP_ID` stays at its default, `ting`, and Ting is off unless `DM_TING_URL`
-is set.
+In production `DM_TING_APP_ID` stays at its default, `ting`. Beside a Silicon Accounts of your own, Ting is off
+unless `SILICON_TING_BACKEND_URL` is set.
 
 ## What the runner changes at the stack
 

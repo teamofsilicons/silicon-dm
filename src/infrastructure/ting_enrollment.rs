@@ -1,4 +1,4 @@
-//! Enrols accounts with Ting (only when `DM_TING_URL` is set).
+//! Enrols accounts with Ting (only when DM has a Ting to send to).
 //!
 //! Ting accepts a recipient only with a proof of the recipient's own agreement: a User
 //! verification proof DM obtains with the account's current DM access token (receiving
@@ -26,6 +26,8 @@ pub const SUBSCRIBE_SCOPE: &str = "subscriptions.register";
 // Preserve it so existing grants remain decryptable without a data migration.
 const GRANT_PURPOSE: &str = "tings.subscribe";
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
+/// How long one copy's claim on re-enrolling an account outlives that copy.
+const REENROL_LEASE: std::time::Duration = std::time::Duration::from_secs(60);
 
 fn http() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -40,7 +42,7 @@ pub(crate) fn spawn_enrolment(state: &AppState, context: &AuthContext) {
     }
     let state = state.clone();
     let context = context.clone();
-    tokio::spawn(async move {
+    state.lifecycle.tasks.clone().spawn(async move {
         if let Err(error) = enrol(&state, &context).await {
             tracing::warn!(
                 code = error.code(),
@@ -227,34 +229,25 @@ fn open(
 /// the recipient's next request enrols it.
 ///
 /// A proof refresh token works once (presenting a used one revokes the proof), so one
-/// re-enrolment per account runs at a time across every DM process (a session advisory
-/// lock); a second caller returns at once.
+/// re-enrolment per account runs at a time across every DM process (a lease, so that no
+/// database connection is held while Silicon Accounts and Ting are asked); a second caller
+/// returns at once.
 pub(crate) async fn reenrol(state: &AppState, target: &crate::domain::ActorRef) -> AppResult<()> {
     if state.settings.ting.base_url.is_none() {
         return Ok(());
     }
-    let lock = format!(
-        "dm.ting.reenrol\u{1f}{}\u{1f}{}",
+    let name = format!(
+        "ting-reenrol:{}:{}",
         state.settings.accounts.app_id, target.id
     );
-    let mut connection = state.store.pool().acquire().await?;
-    let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
-        .bind(&lock)
-        .fetch_one(&mut *connection)
-        .await?;
-    if !locked {
+    let Some(holder) = state.store.take_lease(&name, REENROL_LEASE).await? else {
         return Ok(());
-    }
-    let result = reenrol_locked(state, target).await;
-    if sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1, 0))")
-        .bind(&lock)
-        .execute(&mut *connection)
-        .await
-        .is_err()
-    {
-        // Closing the session releases the lock for certain.
-        let _ = connection.close().await;
-    }
+    };
+    let result = tokio::select! {
+        result = reenrol_locked(state, target) => result,
+        never = state.store.keep_lease(&name, holder, REENROL_LEASE) => match never {},
+    };
+    state.store.release_lease(&name, holder).await?;
     result
 }
 

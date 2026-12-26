@@ -78,7 +78,8 @@ impl PostgresStore {
     ///
     /// # Errors
     /// Rejects fewer than two or more than 100 participants, a creator who is not one of
-    /// them, key reuse with different content, or a durable invariant failure.
+    /// them, key reuse with different content, a new conversation past the creator's hourly
+    /// limit (429 `first_contact_limit`), or a durable invariant failure.
     pub async fn create_conversation(
         &self,
         mut command: CreateConversationCommand,
@@ -115,6 +116,7 @@ impl PostgresStore {
         let conversation_id = match claim {
             IdempotencyClaim::Replay(resource_id) => resource_id,
             IdempotencyClaim::Acquired => {
+                keep_to_first_contacts(&mut transaction, &command).await?;
                 let id = canonical_or_insert_in(
                     &mut transaction,
                     &command.creator,
@@ -188,18 +190,8 @@ impl PostgresStore {
     /// # Errors
     /// Database failures.
     pub async fn first_contact_wait(&self, actor: &ActorRef, limit: i64) -> AppResult<Option<f64>> {
-        Ok(sqlx::query_scalar(
-            "SELECT EXTRACT(EPOCH FROM created_at + interval '1 hour' - clock_timestamp())::float8
-             FROM conversations
-             WHERE created_by_kind = $1::text::actor_kind AND created_by_id = $2
-               AND NOT is_group AND created_at > clock_timestamp() - interval '1 hour'
-             ORDER BY created_at DESC OFFSET $3 LIMIT 1",
-        )
-        .bind(actor.actor_type.as_str())
-        .bind(actor.id.as_str())
-        .bind(limit - 1)
-        .fetch_optional(self.pool())
-        .await?)
+        let mut connection = self.pool().acquire().await?;
+        first_contact_wait_in(&mut connection, actor, limit).await
     }
 
     /// How `caller` may use a conversation: a participant (group: accepted member), the
@@ -322,6 +314,91 @@ impl PostgresStore {
     }
 }
 
+async fn first_contact_wait_in(
+    connection: &mut sqlx::PgConnection,
+    actor: &ActorRef,
+    limit: i64,
+) -> AppResult<Option<f64>> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXTRACT(EPOCH FROM created_at + interval '1 hour' - clock_timestamp())::float8
+         FROM conversations
+         WHERE created_by_kind = $1::text::actor_kind AND created_by_id = $2
+           AND NOT is_group AND created_at > clock_timestamp() - interval '1 hour'
+         ORDER BY created_at DESC OFFSET $3 LIMIT 1",
+    )
+    .bind(actor.actor_type.as_str())
+    .bind(actor.id.as_str())
+    .bind(limit - 1)
+    .fetch_optional(connection)
+    .await?)
+}
+
+/// Refuses a conversation that does not exist yet once its creator started this hour's most.
+/// The creator's lock lasts until the new conversation is saved, so requests at the same
+/// moment, in whichever process, count one another.
+async fn keep_to_first_contacts(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    command: &CreateConversationCommand,
+) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 56))")
+        .bind(command.creator.id.as_str())
+        .execute(&mut **transaction)
+        .await?;
+    let hash = participant_set_hash(&command.participants);
+    if canonical_in(transaction, &hash).await?.is_some() {
+        return Ok(());
+    }
+    match first_contact_wait_in(transaction, &command.creator, command.most_per_hour).await? {
+        Some(wait) => Err(first_contact_limit(command.most_per_hour, wait)),
+        None => Ok(()),
+    }
+}
+
+/// 429 for an account that started its hour's new conversations, saying when one fits.
+pub(crate) fn first_contact_limit(limit: i64, wait_seconds: f64) -> AppError {
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 1..=3600 first"
+    )]
+    let seconds = wait_seconds.ceil().clamp(1.0, 3600.0) as u64;
+    let when = if seconds < 90 {
+        format!("{seconds} seconds")
+    } else {
+        format!("{} minutes", seconds.div_ceil(60))
+    };
+    AppError::refused(
+        http::StatusCode::TOO_MANY_REQUESTS,
+        "first_contact_limit",
+        format!(
+            "You started {limit} new conversations in the last hour, the most DM allows. Existing conversations keep working; start new ones later."
+        ),
+    )
+    .with_hint(format!(
+        "The next new conversation fits in {when} (Retry-After). Messages to conversations you already have are not limited."
+    ))
+    .with_retry_after(seconds)
+    .with_details(serde_json::json!({
+        "limit": limit,
+        "window_seconds": 3600,
+        "retry_after_seconds": seconds,
+    }))
+}
+
+/// The canonical conversation of a participant set, if there is one.
+async fn canonical_in(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    participant_set_hash: &[u8; 32],
+) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM conversations
+         WHERE participant_set_hash = $1 AND NOT is_group AND superseded_by IS NULL",
+    )
+    .bind(participant_set_hash.as_slice())
+    .fetch_optional(&mut **transaction)
+    .await?)
+}
+
 /// Finds the canonical conversation of the set, or creates it in the @accounts partition.
 pub(crate) async fn canonical_or_insert_in(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -329,14 +406,7 @@ pub(crate) async fn canonical_or_insert_in(
     participants: &[ActorRef],
 ) -> AppResult<Uuid> {
     let hash = participant_set_hash(participants);
-    if let Some(id) = sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM conversations
-         WHERE participant_set_hash = $1 AND NOT is_group AND superseded_by IS NULL",
-    )
-    .bind(hash.as_slice())
-    .fetch_optional(&mut **transaction)
-    .await?
-    {
+    if let Some(id) = canonical_in(transaction, &hash).await? {
         return Ok(id);
     }
     let candidate = Uuid::now_v7();
@@ -355,14 +425,9 @@ pub(crate) async fn canonical_or_insert_in(
     .map_err(map_constraint_error)?;
     let Some(id) = inserted else {
         // A concurrent creator won; its row is visible once it commits.
-        return sqlx::query_scalar(
-            "SELECT id FROM conversations
-             WHERE participant_set_hash = $1 AND NOT is_group AND superseded_by IS NULL",
-        )
-        .bind(hash.as_slice())
-        .fetch_optional(&mut **transaction)
-        .await?
-        .ok_or_else(|| AppError::conflict("the conversation is being created; retry"));
+        return canonical_in(transaction, &hash)
+            .await?
+            .ok_or_else(|| AppError::conflict("the conversation is being created; retry"));
     };
     for participant in participants {
         sqlx::query(
