@@ -66,20 +66,24 @@ pub async fn inbox(
 }
 
 /// Ctrl-C, or SIGTERM from a supervisor.
-async fn stopped() {
+fn stopped() -> impl std::future::Future<Output = ()> {
     #[cfg(unix)]
     {
-        let mut terminate =
-            match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        // Register before the inbox future starts, so a fast supervisor signal cannot use the
+        // default action while this branch is waiting for its first poll.
+        let terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate());
+        async move {
+            let mut terminate = match terminate {
                 Ok(signal) => signal,
                 Err(_) => {
                     let _ = tokio::signal::ctrl_c().await;
                     return;
                 }
             };
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            _ = terminate.recv() => {}
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = terminate.recv() => {}
+            }
         }
     }
     #[cfg(not(unix))]
