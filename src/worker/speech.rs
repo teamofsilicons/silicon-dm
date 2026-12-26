@@ -134,7 +134,7 @@ impl SpeechWorker {
             RENDER_LEASE,
         );
         tokio::select! {
-            rendered = self.render_claimed(&claim) => rendered,
+            rendered = Box::pin(self.render_claimed(&claim)) => rendered,
             never = keeping => match never {},
         }
     }

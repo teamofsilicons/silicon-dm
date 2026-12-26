@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+  # Not for next/pods, whose pull request pod.yml checks (the condition on every job).
   pull_request:
 
 permissions:
@@ -18,6 +19,7 @@ env:
 jobs:
   deploy-config:
     name: Deployment configuration
+    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -33,6 +35,7 @@ jobs:
 
   packaging:
     name: Silicon Apps packaging
+    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -48,6 +51,7 @@ jobs:
 
   rust:
     name: Rust quality gate
+    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -103,6 +107,7 @@ jobs:
 
   docs:
     name: Documentation site
+    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -118,6 +123,7 @@ jobs:
 
   dependency-policy:
     name: Dependency policy
+    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -131,6 +137,7 @@ jobs:
 
   container-smoke:
     name: Release image smoke test
+    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -229,6 +236,7 @@ jobs:
           docker network rm silicon-dm-ci || true
 
   web:
+    if: github.head_ref != 'next/pods'
     runs-on: ubuntu-24.04
     defaults: {run: {working-directory: web}}
     steps:

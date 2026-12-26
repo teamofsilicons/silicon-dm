@@ -469,7 +469,7 @@ async fn a_pass_that_fails_on_the_database_does_not_stop_delivery() -> Result<()
     let cancellation = tokio_util::sync::CancellationToken::new();
     let running = tokio::spawn({
         let (worker, cancellation) = (worker.clone(), cancellation.clone());
-        async move { worker.run(cancellation).await }
+        async move { Box::pin(worker.run(cancellation)).await }
     });
     // Several 50 ms passes fail meanwhile.
     tokio::time::sleep(Duration::from_millis(400)).await;

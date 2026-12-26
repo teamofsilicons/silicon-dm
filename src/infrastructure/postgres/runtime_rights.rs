@@ -53,11 +53,11 @@ impl PostgresStore {
             "SELECT thing FROM (
                 SELECT nspname::text AS thing, nspowner AS owner FROM pg_catalog.pg_namespace
                     WHERE nspname IN ('dm', 'dm_private')
-                UNION ALL SELECT c.oid::pg_catalog.regclass::text, c.relowner
+                UNION ALL SELECT pg_catalog.format('%I.%I', n.nspname, c.relname), c.relowner
                     FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
                     WHERE c.relkind IN ('r', 'p', 'v', 'm')
                         AND (n.nspname = 'dm' OR (n.nspname = 'public' AND c.relname = '_sqlx_migrations'))
-                UNION ALL SELECT p.oid::pg_catalog.regprocedure::text, p.proowner
+                UNION ALL SELECT pg_catalog.format('%I.%I()', n.nspname, p.proname), p.proowner
                     FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
                     WHERE n.nspname IN ('dm', 'dm_private')
              ) AS things WHERE NOT pg_catalog.pg_has_role(owner, 'USAGE') ORDER BY thing LIMIT 5",

@@ -75,8 +75,18 @@ jobs:
 
       - name: Every test of the finished image
         if: ${{ !cancelled() }}
-        run: deploy/pods/test.sh silicon-dm-pod
+        run: |
+          deploy/pods/test.sh silicon-dm-pod 2>&1 | tee image-tests.log
+          exit "${PIPESTATUS[0]}"
 
       - name: Every Rust test
         if: ${{ !cancelled() }}
-        run: cargo test --locked --workspace --all-targets --all-features --no-fail-fast
+        run: |
+          cargo test --locked --workspace --all-targets --all-features --no-fail-fast 2>&1 | tee rust-tests.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: Name what failed
+        if: ${{ failure() }}
+        run: |
+          cat image-tests.log rust-tests.log | grep -E '^FAIL |^test .* FAILED$|panicked at|^Error: |^error' \
+            | cut -c1-300 | head -9 | sed 's/^/::error::/'

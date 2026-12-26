@@ -618,7 +618,7 @@ async fn spoken_audio(
             SpeechLease::Busy => {}
             lease => {
                 let store = &state.store;
-                let rendering = render(
+                let rendering = Box::pin(render(
                     state,
                     None,
                     key,
@@ -626,7 +626,7 @@ async fn spoken_audio(
                     &pinned.voice_id,
                     &pinned.model,
                     Some(RENDER_QUEUE_WAIT),
-                );
+                ));
                 let rendered = if let SpeechLease::Taken(lease_id) = lease {
                     tokio::select! {
                         rendered = rendering => rendered,
