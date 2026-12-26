@@ -197,15 +197,12 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
         assert_eq!(listed.1["items"].as_array().map(Vec::len), Some(3));
     }
     let feed = sync(&app, &bob, &format!("cursor={bob_cursor}")).await?;
-    let messages: Vec<&Value> = feed["events"]
-        .as_array()
-        .map(|events| {
-            events
-                .iter()
-                .filter(|event| event["type"] == "message")
-                .collect()
-        })
-        .unwrap_or_default();
+    let messages: Vec<&Value> = feed["events"].as_array().map_or_default(|events| {
+        events
+            .iter()
+            .filter(|event| event["type"] == "message")
+            .collect()
+    });
     assert_eq!(messages.len(), 3, "{feed}");
     assert!(
         messages
@@ -317,11 +314,7 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
     TingDeliveryWorker::new(app.state.clone(), Some(recording.clone()))
         .process_once()
         .await?;
-    let sent = recording
-        .sent
-        .lock()
-        .map(|sent| sent.clone())
-        .unwrap_or_default();
+    let sent = recording.sent.lock().map_or_default(|sent| sent.clone());
     let created: Vec<&(String, Value)> = sent
         .iter()
         .filter(|(_, body)| {
@@ -341,8 +334,7 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
     let routed = sent
         .iter()
         .find(|(target, body)| target == "Sc0" && body["data"]["message_id"] == codes[2].as_str())
-        .map(|(_, body)| body.clone())
-        .unwrap_or_default();
+        .map_or_default(|(_, body)| body.clone());
     assert_eq!(routed["metadata"], json!({"isi": "deliberate"}), "{routed}");
     app.close().await
 }
@@ -410,8 +402,7 @@ async fn speech_and_bundles_work_in_a_conversation_of_several() -> Result<(), Bo
         .await?;
     let texts: Vec<&str> = listed.1["items"]
         .as_array()
-        .map(|items| items.iter().filter_map(|m| m["message"].as_str()).collect())
-        .unwrap_or_default();
+        .map_or_default(|items| items.iter().filter_map(|m| m["message"].as_str()).collect());
     assert!(
         texts.contains(&"both parts") && !texts.contains(&"first part"),
         "{texts:?}"

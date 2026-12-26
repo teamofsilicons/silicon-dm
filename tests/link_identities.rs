@@ -137,8 +137,7 @@ async fn mappings_are_validated_line_by_line() {
     ] {
         let error = parse_mapping(text)
             .err()
-            .map(|error| error.to_string())
-            .unwrap_or_default();
+            .map_or_default(|error| error.to_string());
         assert!(error.contains(message), "{text}: {error}");
     }
     let rows = parse_mapping(MAPPING).unwrap_or_default();
@@ -457,8 +456,7 @@ async fn the_service_serves_legacy_data_by_account_after_the_rekey() -> Result<(
     expect_status(&listed, StatusCode::OK)?;
     let ids: Vec<&str> = listed.1["items"]
         .as_array()
-        .map(|items| items.iter().filter_map(|c| c["id"].as_str()).collect())
-        .unwrap_or_default();
+        .map_or_default(|items| items.iter().filter_map(|c| c["id"].as_str()).collect());
     for expected in [
         "c:ada::c:saket",
         "c:saket::si:chief-of-staff",

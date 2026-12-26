@@ -43,7 +43,6 @@ DM_RUNTIME_DATABASE_ROLE (unset: rights are left alone), DM_ENVIRONMENT, DM_LOG_
 ";
 
 /// `dm-api`: what its arguments name, the API without any.
-#[must_use]
 pub fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
     let command = arguments.next();
@@ -67,19 +66,16 @@ pub fn main() -> ExitCode {
 }
 
 /// Serves the HTTP API.
-#[must_use]
 pub fn api() -> ExitCode {
     run(serve())
 }
 
 /// Runs the durable delivery worker.
-#[must_use]
 pub fn worker() -> ExitCode {
     run(deliver())
 }
 
 /// Applies the schema migrations, or runs an operator command, by its arguments.
-#[must_use]
 pub fn migrate(arguments: Vec<OsString>) -> ExitCode {
     let arguments = arguments
         .into_iter()

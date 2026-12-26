@@ -47,8 +47,7 @@ fn default_voice(uuid: &str) -> String {
 fn voice_id(key: &str) -> String {
     VoiceCatalog::default()
         .get(key)
-        .map(|voice| voice.voice_id.clone())
-        .unwrap_or_default()
+        .map_or_default(|voice| voice.voice_id.clone())
 }
 
 async fn render_queue(app: &TestApp) -> Result<usize, BoxError> {
@@ -62,15 +61,12 @@ async fn sync(app: &TestApp, token: &str, query: &str) -> Result<Value, BoxError
 }
 
 fn events_for(page: &Value, message: &str) -> usize {
-    page["events"]
-        .as_array()
-        .map(|events| {
-            events
-                .iter()
-                .filter(|event| event["message_id"] == message && event["type"] == "message")
-                .count()
-        })
-        .unwrap_or_default()
+    page["events"].as_array().map_or_default(|events| {
+        events
+            .iter()
+            .filter(|event| event["message_id"] == message && event["type"] == "message")
+            .count()
+    })
 }
 
 #[tokio::test]

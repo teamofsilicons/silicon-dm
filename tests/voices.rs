@@ -35,15 +35,12 @@ async fn people(app: &TestApp) -> People {
 }
 
 fn keys(catalog: &Value) -> Vec<String> {
-    catalog["items"]
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item["key"].as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
+    catalog["items"].as_array().map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(|item| item["key"].as_str().map(str::to_owned))
+            .collect()
+    })
 }
 
 #[tokio::test]

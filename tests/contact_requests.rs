@@ -157,7 +157,7 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
 async fn a_request_between_two_accounts_new_to_dm_can_be_accepted() -> Result<(), BoxError> {
     let app = TestApp::start().await?;
     let ada = TestAccount::carbon("Ada", "c:ada");
-    let bo = TestAccount::carbon("Bob", "c:bo");
+    let bo = TestAccount::carbon("Bob", "c:bob");
     app.accounts.add_accounts(&[&ada, &bo]).await;
     app.accounts.issue_proofs().await;
     let (a, b) = (app.accounts.token(&ada), app.accounts.token(&bo));
@@ -168,7 +168,7 @@ async fn a_request_between_two_accounts_new_to_dm_can_be_accepted() -> Result<()
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"saved":false})))
         .mount(&app.accounts.server)
         .await;
-    let hello = json!({"recipient_id":"c:bo","message":"hello"});
+    let hello = json!({"recipient_id":"c:bob","message":"hello"});
     let asked = app.post("/api/v1/messages", &a, hello.clone()).await?;
     expect_status(&asked, StatusCode::CONFLICT)?;
     let inbox = pending(&app, &b).await?;

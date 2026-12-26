@@ -66,8 +66,7 @@ async fn anyone_reaches_a_silicon_and_its_invitation_waits_for_its_answer() -> R
     expect_status(&group, StatusCode::CREATED)?;
     let members: Vec<&str> = group.1["group"]["members"]
         .as_array()
-        .map(|members| members.iter().filter_map(|m| m["id"].as_str()).collect())
-        .unwrap_or_default();
+        .map_or_default(|members| members.iter().filter_map(|m| m["id"].as_str()).collect());
     assert_eq!(members, vec!["c:bob"], "si:cos joins only when it accepts");
     assert_eq!(group.1["group"]["pending_invitations"][0]["id"], "si:cos");
     assert_eq!(

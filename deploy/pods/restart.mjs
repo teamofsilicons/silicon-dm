@@ -14,8 +14,9 @@ const control = async (method, path, data) =>
   (await fetch(NEIGHBOURS + path, { method, headers: { 'content-type': 'application/json' }, body: data && JSON.stringify(data) })).json();
 
 let stopping = false; // no new work
-let gone = null; // when DM stopped answering
+let gone = null; // when DM was killed
 let asked_again = 0;
+process.on('SIGUSR2', () => { gone = Date.now(); });
 process.on('SIGTERM', () => { stopping = true; });
 
 /** One change or question, asked until DM answers, always with the same key and body. */
@@ -30,7 +31,7 @@ async function ask(token, method, path, body, key = randomUUID()) {
       const answer = await response.json();
       if (response.status < 500) return { status: response.status, data: answer.data, key, body };
     } catch {
-      gone ??= Date.now();
+      // No answer: DM may have done it or not, and only the same key makes asking again safe.
     }
     if (method !== 'GET') asked_again += 1;
     if (tries > 300) throw new Error(`${method} ${path} got no answer for a minute`);
@@ -78,7 +79,7 @@ async function write(from, to) {
         if (message.read >= 300) wrong.push(`receipt: ${message.read}`);
       }
     }
-    await sleep(400);
+    await sleep(50);
   }
 }
 async function speak() {
@@ -91,7 +92,7 @@ async function speak() {
 }
 await Promise.all([write('c:ada', 'c:ben'), write('c:ben', 'c:ada'), speak(), speak()]);
 const spoken = sent.filter((message) => message.spoken);
-check('DM was gone for a moment, and what got no answer was asked again', gone !== null && asked_again > 0, `${sent.length} messages answered, ${spoken.length} of them spoken; ${asked_again} questions repeated`);
+check('DM was gone, and what got no answer was asked again', gone !== null && asked_again > 0, `${sent.length} messages answered, ${spoken.length} of them spoken; ${asked_again} questions repeated`);
 check('nothing was refused', wrong.length === 0, wrong.slice(0, 3).join('; '));
 
 const all = {};

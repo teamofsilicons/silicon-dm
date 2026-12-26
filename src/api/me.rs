@@ -100,14 +100,11 @@ pub(super) async fn delivery_status(
 }
 
 async fn delivery(state: &AppState, auth: &AuthContext) -> AppResult<Value> {
-    let enrolled = if state.ting_enabled() {
-        state
+    let enrolled = state.ting_enabled()
+        && state
             .store
             .ting_enrolled(&state.settings.accounts.app_id, auth.actor.id.as_str())
-            .await?
-    } else {
-        false
-    };
+            .await?;
     let mut value = super::contracts::delivery(state);
     value["enrolled"] = json!(enrolled);
     Ok(value)

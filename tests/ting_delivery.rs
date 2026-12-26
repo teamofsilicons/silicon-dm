@@ -56,10 +56,7 @@ impl Recording {
     }
 
     fn sent(&self) -> Vec<(String, Value)> {
-        self.sent
-            .lock()
-            .map(|sent| sent.clone())
-            .unwrap_or_default()
+        self.sent.lock().map_or_default(|sent| sent.clone())
     }
 }
 
@@ -183,8 +180,7 @@ async fn with_ting_outbound_acceptance_advances_delivered_without_device_receipt
     let to_bob = sent
         .iter()
         .find(|(target, _)| target == "Bb2")
-        .map(|(_, body)| body.clone())
-        .unwrap_or_default();
+        .map_or_default(|(_, body)| body.clone());
     assert_eq!(to_bob["type"], "dm.syncChanged");
     assert!(
         to_bob.get("session_id").is_none(),
@@ -200,8 +196,7 @@ async fn with_ting_outbound_acceptance_advances_delivered_without_device_receipt
     let to_cos = sent
         .iter()
         .find(|(target, _)| target == "K1E")
-        .map(|(_, body)| body.clone())
-        .unwrap_or_default();
+        .map_or_default(|(_, body)| body.clone());
     assert_eq!(to_cos["metadata"], json!({"isi": "deliberate"}), "{to_cos}");
     assert_eq!(
         count(

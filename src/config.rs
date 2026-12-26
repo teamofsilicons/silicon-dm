@@ -1108,10 +1108,7 @@ mod tests {
                     assert_eq!(settings.reports_per_hour, 5000);
                 }
                 "no_reports" => {
-                    let error = loaded
-                        .err()
-                        .map(|error| error.to_string())
-                        .unwrap_or_default();
+                    let error = loaded.err().map_or_default(|error| error.to_string());
                     assert_eq!(
                         error,
                         "invalid environment variable DM_REPORTS_PER_HOUR: must be 1 to 100000 reports"
@@ -1139,20 +1136,14 @@ mod tests {
                     );
                 }
                 "bad_voices" => {
-                    let error = loaded
-                        .err()
-                        .map(|error| error.to_string())
-                        .unwrap_or_default();
+                    let error = loaded.err().map_or_default(|error| error.to_string());
                     assert!(
                         error.starts_with("invalid environment variable DM_VOICES:"),
                         "{error}"
                     );
                 }
                 "public_ws_agent" => {
-                    let error = loaded
-                        .err()
-                        .map(|error| error.to_string())
-                        .unwrap_or_default();
+                    let error = loaded.err().map_or_default(|error| error.to_string());
                     assert!(
                         error.starts_with(
                             "invalid environment variable DM_DEEPGRAM_AGENT_URL: must use wss"
@@ -1161,10 +1152,7 @@ mod tests {
                     );
                 }
                 "deepgram_url_with_path" => {
-                    let error = loaded
-                        .err()
-                        .map(|error| error.to_string())
-                        .unwrap_or_default();
+                    let error = loaded.err().map_or_default(|error| error.to_string());
                     assert!(
                         error.starts_with("invalid environment variable DM_DEEPGRAM_URL"),
                         "{error}"
@@ -1208,10 +1196,7 @@ mod tests {
                     );
                 }
                 "public_http_accounts" => {
-                    let error = loaded
-                        .err()
-                        .map(|error| error.to_string())
-                        .unwrap_or_default();
+                    let error = loaded.err().map_or_default(|error| error.to_string());
                     assert!(
                         error.starts_with(
                             "invalid environment variable SILICON_ACCOUNTS_BACKEND_URL: must use HTTPS"
@@ -1220,40 +1205,28 @@ mod tests {
                     );
                 }
                 "bad_webhook_secret" => {
-                    let error = loaded
-                        .err()
-                        .map(|error| error.to_string())
-                        .unwrap_or_default();
+                    let error = loaded.err().map_or_default(|error| error.to_string());
                     assert_eq!(
                         error,
                         "invalid environment variable DM_ACCOUNTS_WEBHOOK_SECRET: must be the app's webhook secret from Silicon Accounts (it starts with whsec_)"
                     );
                 }
                 "bad_data_key" => {
-                    let error = loaded
-                        .err()
-                        .map(|error| error.to_string())
-                        .unwrap_or_default();
+                    let error = loaded.err().map_or_default(|error| error.to_string());
                     assert_eq!(
                         error,
                         "invalid environment variable DM_DATA_KEY: must decode to exactly 32 bytes, got 3"
                     );
                 }
                 "ting_app_is_dm" => {
-                    let error = loaded
-                        .err()
-                        .map(|error| error.to_string())
-                        .unwrap_or_default();
+                    let error = loaded.err().map_or_default(|error| error.to_string());
                     assert!(
                         error.starts_with("invalid environment variable DM_TING_APP_ID: must be Ting's app id, not DM's own"),
                         "{error}"
                     );
                 }
                 "bad_proof_issuers" => {
-                    let error = loaded
-                        .err()
-                        .map(|error| error.to_string())
-                        .unwrap_or_default();
+                    let error = loaded.err().map_or_default(|error| error.to_string());
                     assert!(
                         error.contains("scope `dm.everything` is not one DM honours"),
                         "{error}"

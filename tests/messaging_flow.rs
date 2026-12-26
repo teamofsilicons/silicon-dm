@@ -477,8 +477,7 @@ async fn bundles_are_for_silicons_and_keep_their_originals() -> Result<(), BoxEr
         .await?;
     let texts: Vec<&str> = listed.1["items"]
         .as_array()
-        .map(|items| items.iter().filter_map(|m| m["message"].as_str()).collect())
-        .unwrap_or_default();
+        .map_or_default(|items| items.iter().filter_map(|m| m["message"].as_str()).collect());
     assert!(
         texts.contains(&"parts one and two") && !texts.contains(&"part one"),
         "{texts:?}"

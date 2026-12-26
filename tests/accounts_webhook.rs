@@ -59,8 +59,7 @@ fn event_id(headers: &[(&'static str, String)]) -> String {
     headers
         .iter()
         .find(|(name, _)| *name == "x-accounts-event-id")
-        .map(|(_, value)| value.clone())
-        .unwrap_or_default()
+        .map_or_default(|(_, value)| value.clone())
 }
 
 #[tokio::test]
@@ -316,8 +315,7 @@ async fn a_custodian_change_hands_the_silicon_to_its_new_custodian() -> Result<(
     expect_status(&looked_after, StatusCode::OK)?;
     let ids: Vec<&str> = looked_after.1["items"]
         .as_array()
-        .map(|items| items.iter().filter_map(|c| c["id"].as_str()).collect())
-        .unwrap_or_default();
+        .map_or_default(|items| items.iter().filter_map(|c| c["id"].as_str()).collect());
     assert!(ids.contains(&"c:bob::si:cos"), "{ids:?}");
     let former = app
         .get(

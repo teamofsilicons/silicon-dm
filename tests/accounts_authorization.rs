@@ -389,13 +389,11 @@ async fn groups_have_co_equal_owners_and_invitations_that_must_be_accepted() -> 
     assert_eq!(created.1["group"]["owners"][0]["id"], "c:ada");
     let members: Vec<&str> = created.1["group"]["members"]
         .as_array()
-        .map(|members| members.iter().filter_map(|m| m["id"].as_str()).collect())
-        .unwrap_or_default();
+        .map_or_default(|members| members.iter().filter_map(|m| m["id"].as_str()).collect());
     assert_eq!(members, vec!["c:ada", "si:cos"]);
     let mut pending: Vec<&str> = created.1["group"]["pending_invitations"]
         .as_array()
-        .map(|invitees| invitees.iter().filter_map(|i| i["id"].as_str()).collect())
-        .unwrap_or_default();
+        .map_or_default(|invitees| invitees.iter().filter_map(|i| i["id"].as_str()).collect());
     pending.sort_unstable();
     assert_eq!(pending, vec!["c:bob", "si:eve"]);
     // Same name again: a suffix keeps ids unique.
@@ -508,8 +506,7 @@ async fn groups_have_co_equal_owners_and_invitations_that_must_be_accepted() -> 
     expect_status(&removed, StatusCode::OK)?;
     let members: Vec<&str> = removed.1["members"]
         .as_array()
-        .map(|members| members.iter().filter_map(|m| m["id"].as_str()).collect())
-        .unwrap_or_default();
+        .map_or_default(|members| members.iter().filter_map(|m| m["id"].as_str()).collect());
     assert_eq!(members, vec!["c:bob"]);
     // An invitee declines; a custodian may decline for its Silicon.
     app.post(
