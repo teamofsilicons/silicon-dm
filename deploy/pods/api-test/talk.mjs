@@ -242,6 +242,12 @@ export async function messages(s) {
   good('a deleted file is not listed', await get(at(talk, '/media'), oli), 200, (data) => data.items.every((one) => one['message-id'] !== idOf(everything)));
   good('a deleted pin is not listed', await get(at(talk, '/pinned-messages'), oli), 200, (data) => data.items.length === 0);
 
+  begin('fields given as lists');
+  // After the rest, because a message that is taken after all would shift the codes above.
+  const listed = (data) => call('POST', at(talk, '/messages'), { as: nia, type: 'message.create', data });
+  refused('input', 'speech given as a list', await listed({ speech: [words('Hi')] }), 422, 'validation_error');
+  refused('input', 'a GIF given as a list', await listed({ gif: [full.gif.provider_id, full.gif.url] }), 422, 'validation_error');
+
   begin('apps that act for somebody');
   const proof = await proofFor(nia.id, SCOPES);
   const byApp = await send(proof, oli.id, words('By an app'));

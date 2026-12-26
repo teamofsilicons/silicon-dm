@@ -83,7 +83,7 @@ export function table(s) {
         { gif: { url: 'https://media.giphy.com/media/a/giphy.gif' } }, { gif: { provider_id: 'a', url: 'http://media.giphy.com/a.gif' } },
         { message: 'x', interface: 'i'.repeat(201) }, { message: 'x', interface_url: 'http://ops.example' }, { message: 'x', interface_url: 'https://a:b@ops.example' },
         { message: 'x', reply: { 'message-id': 'zzz9' } }, { message: 'x', sticker: { id: s.pack.stickers[0].id } }, { sticker: { id: 'none' } },
-        { speech: ['Hi'] }, { gif: ['a', 'https://media.giphy.com/media/a/giphy.gif'] }, { message: 'x', reply: ['000'] }, { speech: { script: 'Hi' }, voice: { permanent_url: 'https://files.example/a.webm', duration_milliseconds: 5 } },
+        { message: 'x', reply: ['000'] }, { speech: { script: 'Hi' }, voice: { permanent_url: 'https://files.example/a.webm', duration_milliseconds: 5 } },
       ],
     },
     'GET /conversations/{}/media': { path: talk('/media'), scope: MESSAGES, hidden: true },
