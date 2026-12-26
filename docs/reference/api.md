@@ -647,7 +647,8 @@ tabs opened before that, the website serves them from its own origin. It is not 
   never a link with credentials, an empty, dot or encoded-slash path segment, or another host; a redirect is followed
   only to another public file of the same Briefcase (otherwise 502 `file_moved`).
 - `Range`, `If-Range`, `If-None-Match` and `If-Modified-Since` go up; `206`, `304`, `416`, `Content-Range`,
-  `Content-Length`, `Accept-Ranges` and `ETag` come back, so audio and video seek. `HEAD` works the same.
+  `Accept-Ranges` and `ETag` come back, so audio and video seek. `HEAD` works the same. The website's answers have no
+  `Content-Length`: for a file's size, ask for `Range: bytes=0-0` and read the end of `Content-Range` (`bytes 0-0/182044`).
 - Uploaded bytes never act as the website: every answer has `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
   sandbox; default-src 'none'`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private`. Only raster
   images, audio, video and PDF open inline; everything else, SVG and HTML included, is a download (`attachment`), and

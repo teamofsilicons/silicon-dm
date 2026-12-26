@@ -1,14 +1,15 @@
 /**
  * What the player says when audio cannot be had (lib/voice/player.ts `playbackError`, in lib/voice/words.ts's words,
  * as transcription and dictation failures are), and where a voice note is read from (lib/voice/sources.ts
- * `noteSource`): the page reads bytes only from this site, anything else plays as it is. A busy voice is asked again
- * quietly (`whileBusy`) before a failure shows.
+ * `noteSource`): the page reads bytes only from this site, anything else plays as it is. A voice note too long to hold
+ * is given up as its bytes arrive (`bytesWithin`). A busy voice is asked again quietly (`whileBusy`) before a failure
+ * shows.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiError } from "../lib/errors";
 import { playbackError } from "../lib/voice/player";
-import { BUSY_RETRIES, busyWait, noteSource, voiceBusy, whileBusy } from "../lib/voice/sources";
+import { BUSY_RETRIES, busyWait, bytesWithin, noteSource, voiceBusy, whileBusy } from "../lib/voice/sources";
 import { voiceWords } from "../lib/voice/words";
 
 test("a request that never got an answer is told in plain words, not as the request", () => {
@@ -107,6 +108,22 @@ test("a voice note is read through this site when it is a Briefcase file; other 
   assert.equal(noteSource("https://user:secret@cdn.example.com/note.ogg"), null, "never with credentials in the link");
   assert.equal(noteSource("javascript:alert(1)"), null);
   assert.equal(noteSource("not a url"), null);
+});
+
+test("a voice note's bytes are counted as they arrive, and given up once they are too many to hold", async () => {
+  let sent = 0;
+  const parts = (count: number) => new Response(new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent >= count) return controller.close();
+      controller.enqueue(new Uint8Array(4).fill(++sent));
+    },
+  }));
+  const whole = await bytesWithin(parts(3), 12);
+  assert.deepEqual([...new Uint8Array(whole!)], [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3], "exactly the limit is kept, in order");
+  sent = 0;
+  assert.equal(await bytesWithin(parts(1000), 12), null, "no Content-Length said it was too long");
+  assert.ok(sent < 10, "the rest was never read");
+  assert.equal((await bytesWithin(new Response(null), 12))!.byteLength, 0);
 });
 
 test("a busy voice (503 speech_unavailable) is asked again after the wait it asks for, a few times, before it fails", async () => {
