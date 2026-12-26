@@ -384,8 +384,8 @@ const DECODE_LIMIT_BYTES = 12 * 1024 * 1024;
 
 /**
  * Whether a voice note of `size` bytes is fetched and decoded in the browser (its waveform, an exact length, a WAV that
- * seeks anywhere). A longer one streams instead. An unknown size is tried: the download stops as soon as its length
- * says it is too long (prepareNote).
+ * seeks anywhere). A longer one streams instead. An unknown size is tried: the download stops as soon as its length, or
+ * the bytes that arrived, say it is too long (prepareNote).
  */
 export function noteDecodable(size: number | null | undefined): boolean {
   return !(typeof size === "number" && Number.isFinite(size) && size > DECODE_LIMIT_BYTES);
@@ -398,6 +398,23 @@ const preparing = new Map<string, Promise<CachedAudio>>();
 const noteListeners = new Set<() => void>();
 let running = 0;
 const waitingTurns: Array<() => void> = [];
+
+/**
+ * An answer's bytes, or null once more than `limit` arrived (the caller then stops the download). Counted as they come:
+ * a file read through this website has no Content-Length (Next leaves it out of every route's answer).
+ */
+export async function bytesWithin(response: Response, limit: number): Promise<ArrayBuffer | null> {
+  if (!response.body) return response.arrayBuffer();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  const reader = response.body.getReader();
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    size += read.value.byteLength;
+    if (size > limit) return null;
+    chunks.push(read.value);
+  }
+  return new Blob(chunks).arrayBuffer();
+}
 
 /** At most two voice notes are fetched and decoded at a time (a long thread of them scrolls into view at once). */
 async function turn<T>(work: () => Promise<T>): Promise<T> {
@@ -503,13 +520,14 @@ export function prepareNote(url: string): Promise<CachedAudio> {
     }
     // Too long to hold and decode here (an older message may not say its size): stop the download at once and let it
     // stream when played, with the flat waveform and the length the message gives.
-    const length = Number(response.headers.get("content-length"));
-    if (response.ok && !noteDecodable(Number.isFinite(length) && length > 0 ? length : null)) {
+    const tooLong = () => {
       download.abort();
       noteInfo.set(url, { peaks: null, durationMs: null });
       for (const listener of noteListeners) listener();
-      throw new ApiError({ status: 0, code: STREAMS, message: "This voice message is long, so it plays as it streams.", hint: "" });
-    }
+      return new ApiError({ status: 0, code: STREAMS, message: "This voice message is long, so it plays as it streams.", hint: "" });
+    };
+    const length = Number(response.headers.get("content-length"));
+    if (response.ok && !noteDecodable(Number.isFinite(length) && length > 0 ? length : null)) throw tooLong();
     if (!response.ok) {
       const text = await response.text().catch(() => "");
       let body: unknown = null;
@@ -524,7 +542,9 @@ export function prepareNote(url: string): Promise<CachedAudio> {
         ? new ApiError({ status: response.status, code: "voice_note_unavailable", message: response.status === 404 ? "The voice message is not there any more." : "The voice message could not be loaded.", hint: response.status === 404 ? "Its sender may have removed it from their Briefcase." : "Try again in a moment." })
         : error;
     }
-    return prepareFromBytes(url, await response.arrayBuffer(), response.headers.get("content-type")?.split(";")[0]?.trim() || "audio/webm");
+    const bytes = await bytesWithin(response, DECODE_LIMIT_BYTES);
+    if (!bytes) throw tooLong();
+    return prepareFromBytes(url, bytes, response.headers.get("content-type")?.split(";")[0]?.trim() || "audio/webm");
   }).finally(() => preparing.delete(key));
   preparing.set(key, work);
   return work;

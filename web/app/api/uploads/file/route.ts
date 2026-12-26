@@ -5,9 +5,10 @@
  *
  * It is not an open proxy: only the configured Briefcase's public files (/api/v1/public/{owner}/{path}), by their own
  * path, for a signed-in browser; a redirect is followed only to another public file of the same Briefcase. Range,
- * If-Range and If-None-Match go up; Content-Range, Content-Length, Accept-Ranges and ETag come back, so audio and video
- * seek. Uploaded bytes never run as DM: nosniff, a sandbox CSP, and inline only for raster images, audio, video and
- * PDF (everything else, SVG and HTML included, is a download).
+ * If-Range and If-None-Match go up; Content-Range, Accept-Ranges and ETag come back, so audio and video seek (not
+ * Content-Length: Next leaves it out of every route's answer since 16.4.5). Uploaded bytes never run as DM: nosniff, a
+ * sandbox CSP, and inline only for raster images, audio, video and PDF (everything else, SVG and HTML included, is a
+ * download).
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { fileResponseHeaders, publicFileTarget, sameBriefcaseFile, uploadsSettings } from "@/lib/server/briefcase";
