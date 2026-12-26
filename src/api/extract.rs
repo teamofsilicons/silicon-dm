@@ -9,7 +9,10 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use secrecy::SecretString;
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{DeserializeOwned, MapAccess, Visitor, value::MapAccessDeserializer},
+};
 
 use crate::{
     AppError, AppResult,
@@ -406,6 +409,45 @@ where
     }
 }
 
+/// Reads a request's envelope, for every route that takes one. The envelope and its data name
+/// their fields: a JSON list would otherwise be read into the fields by position.
+async fn read_envelope<S: Send + Sync>(
+    request: Request,
+    state: &S,
+) -> Result<silicon_dm_protocol::Envelope<serde_json::Value>, ApiInputRejection> {
+    let Json(Named(envelope)) = Json::<Named>::from_request(request, state)
+        .await
+        .map_err(|rejection| ApiInputRejection::from_json(&rejection))?;
+    if envelope.data.is_array() {
+        return Err(ApiInputRejection::validation(
+            "The request's data does not fit this route: it is a list, but must be an object with named fields.",
+        )
+        .with_hint(SHAPE_HINT));
+    }
+    Ok(envelope)
+}
+
+/// An envelope that was a JSON object.
+struct Named(silicon_dm_protocol::Envelope<serde_json::Value>);
+
+impl<'de> Deserialize<'de> for Named {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Fields;
+        impl<'de> Visitor<'de> for Fields {
+            type Value = Named;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("an object with type and data")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Named, A::Error> {
+                Deserialize::deserialize(MapAccessDeserializer::new(map)).map(Named)
+            }
+        }
+        deserializer.deserialize_map(Fields)
+    }
+}
+
 impl<S, T> FromRequest<S> for ApiJson<T>
 where
     S: Send + Sync,
@@ -426,10 +468,7 @@ where
             .get::<ResolvedPath>()
             .and_then(|p| p.0.get("conversation_id"))
             .and_then(|v| v.parse().ok());
-        let Json(mut envelope) =
-            Json::<silicon_dm_protocol::Envelope<serde_json::Value>>::from_request(request, state)
-                .await
-                .map_err(|rejection| ApiInputRejection::from_json(&rejection))?;
+        let mut envelope = read_envelope(request, state).await?;
         if envelope.kind != expected
             && !(expected == "message.create" && envelope.kind == "message.created")
         {
@@ -473,10 +512,7 @@ where
     type Rejection = ApiInputRejection;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let Json(envelope) =
-            Json::<silicon_dm_protocol::Envelope<serde_json::Value>>::from_request(request, state)
-                .await
-                .map_err(|rejection| ApiInputRejection::from_json(&rejection))?;
+        let envelope = read_envelope(request, state).await?;
         let data = serde_json::from_value(envelope.data).map_err(|error| invalid_data(&error))?;
         Ok(Self {
             kind: envelope.kind,

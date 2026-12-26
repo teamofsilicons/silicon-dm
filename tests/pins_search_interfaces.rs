@@ -334,3 +334,32 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
 
     app.close().await
 }
+
+#[tokio::test]
+async fn a_search_takes_every_character_as_it_is() -> Result<(), BoxError> {
+    let People { app, ada, .. } = people().await?;
+    for words in [
+        r"in C:\new",
+        "in C:new",
+        "100% done",
+        "100 done",
+        "a_b",
+        "axb",
+    ] {
+        send(&app, &ada, "c:bob", json!({"message": words})).await?;
+    }
+    for (query, found) in [
+        ("C%3A%5Cnew", r"in C:\new"),
+        ("C%3Anew", "in C:new"),
+        ("%5C", r"in C:\new"),
+        ("0%25", "100% done"),
+        ("a_b", "a_b"),
+    ] {
+        let page = app.get(&format!("/api/v1/search?q={query}"), &ada).await?;
+        expect_status(&page, StatusCode::OK)?;
+        let items = page.1["items"].as_array().ok_or("items")?;
+        assert_eq!(items.len(), 1, "{query}: {}", page.1);
+        assert_eq!(items[0]["message"], found, "{query}");
+    }
+    app.close().await
+}

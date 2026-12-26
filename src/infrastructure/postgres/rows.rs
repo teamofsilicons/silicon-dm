@@ -23,6 +23,21 @@ use super::PostgresStore;
 /// message is always allowed, so every valid message remains retrievable.
 pub(crate) const MESSAGE_PAGE_BYTE_BUDGET: usize = 16 * 1024 * 1024;
 
+/// An `ILIKE … ESCAPE '\'` pattern for text that contains `query`, whose `%`, `_` and `\` are
+/// the characters themselves.
+pub(super) fn contains_pattern(query: &str) -> String {
+    let mut pattern = String::with_capacity(query.len() + 2);
+    pattern.push('%');
+    for character in query.chars() {
+        if matches!(character, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push('%');
+    pattern
+}
+
 /// Counts the full wire payload without allocating a second JSON buffer.
 pub(crate) fn message_payload_bytes(message: &Message) -> AppResult<usize> {
     struct ByteCounter(usize);

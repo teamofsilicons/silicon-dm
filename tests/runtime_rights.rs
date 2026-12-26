@@ -13,7 +13,7 @@ use sqlx::{AssertSqlSafe, Connection as _, PgConnection, PgPool};
 use support::{BoxError, TestDatabase};
 
 /// A database that belongs to a plain user, and a second plain user for the programs.
-struct Database {
+struct TwoUsers {
     database: TestDatabase,
     admin: PgPool,
     owner: String,
@@ -26,7 +26,7 @@ fn quoted(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-impl Database {
+impl TwoUsers {
     async fn start() -> Result<Self, BoxError> {
         let database = TestDatabase::start().await?;
         let admin = PgPool::connect(&database.url).await?;
@@ -111,13 +111,13 @@ async fn refused(connection: &mut PgConnection, statement: &'static str) -> Opti
         error
             .as_database_error()
             .and_then(|error| error.code())
-            .map_or_else(|| error.to_string(), |code| code.into_owned()),
+            .map_or_else(|| error.to_string(), std::borrow::Cow::into_owned),
     )
 }
 
 #[tokio::test]
 async fn migrate_gives_the_runtime_user_its_rights_and_no_more() -> Result<(), BoxError> {
-    let database = Database::start().await?;
+    let database = TwoUsers::start().await?;
     let settings = || database.settings(Some(&database.runtime));
     run_migrations(settings()?).await?;
     run_migrations(settings()?).await?;
@@ -185,7 +185,7 @@ async fn migrate_gives_the_runtime_user_its_rights_and_no_more() -> Result<(), B
 
 #[tokio::test]
 async fn migrate_stops_loudly_when_it_cannot_set_the_rights() -> Result<(), BoxError> {
-    let database = Database::start().await?;
+    let database = TwoUsers::start().await?;
     let whole = |error: silicon_dm::AppError| {
         let mut text = error.to_string();
         let mut cause = std::error::Error::source(&error);

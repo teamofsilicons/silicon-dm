@@ -19,6 +19,8 @@ pub struct CreateConversationCommand {
     pub participants: Vec<ActorRef>,
     /// Retry-safe client key.
     pub idempotency_key: IdempotencyKey,
+    /// Most conversations the creator may start within an hour.
+    pub most_per_hour: i64,
 }
 
 /// Accept one durable message and enqueue recipient deliveries atomically.

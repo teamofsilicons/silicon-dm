@@ -1,21 +1,42 @@
 name: Pod
 
-# The proof for the branch that prepares DM to run as pods: every Rust test on ARM against
-# PostgreSQL 18, and every test of the finished image (deploy/pods/test.sh).
+# Every change of the service, as it runs in a pod: every Rust test on ARM against PostgreSQL 18, and every test of
+# the finished image (deploy/pods/test.sh). A change of only text or the website runs nothing.
 on:
+  pull_request:
+    paths: &service
+      - src/**
+      - crates/**
+      - "!crates/cli/docs/**"
+      - migrations/**
+      - tests/**
+      - Cargo.*
+      - build.rs
+      - rust-toolchain.toml
+      - openapi.yaml
+      - Dockerfile
+      - .dockerignore
+      - deploy/pod.yaml
+      - deploy/pods/**
+      - "!deploy/pods/*.md"
+      - deploy/runtime-grants.sql
+      - scripts/chat-stack/*-standin.mjs
+      - scripts/chat-stack/lib/**
+      - .github/workflows/pod.yml
   push:
-    branches: [next/pods]
+    branches: [main]
+    paths: *service
 
 permissions:
   contents: read
 
 concurrency:
   group: pod-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pod:
-    name: Tests and two copies on ARM
+    name: Tests on ARM
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     services:
@@ -35,14 +56,15 @@ jobs:
       CARGO_INCREMENTAL: 0
       DM_TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       # Installs the pinned toolchain and caches the build with Swatinem/rust-cache.
-      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
         with:
-          cache: true
+          toolchain: 1.101.0 # as in the Dockerfile
+          components: clippy
 
       - name: Compile everything
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
@@ -53,8 +75,18 @@ jobs:
 
       - name: Every test of the finished image
         if: ${{ !cancelled() }}
-        run: deploy/pods/test.sh silicon-dm-pod
+        run: |
+          deploy/pods/test.sh silicon-dm-pod 2>&1 | tee image-tests.log
+          exit "${PIPESTATUS[0]}"
 
       - name: Every Rust test
         if: ${{ !cancelled() }}
-        run: cargo test --locked --workspace --all-targets --all-features --no-fail-fast
+        run: |
+          cargo test --locked --workspace --all-targets --all-features --no-fail-fast 2>&1 | tee rust-tests.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: Name what failed
+        if: ${{ failure() }}
+        run: |
+          cat image-tests.log rust-tests.log | grep -E '^FAIL |^test .* FAILED$|panicked at|^Error: |^error' \
+            | cut -c1-300 | head -9 | sed 's/^/::error::/'

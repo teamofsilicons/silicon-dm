@@ -9,6 +9,7 @@ cd "$(dirname "$0")"
 
 parts=(
   two-copies.sh   # two copies and a worker against PostgreSQL, also while copies are replaced under load
+  restart.sh      # the server and the worker are killed in the middle of their work, and started again
 )
 
 image="${1:?the image to test is missing: deploy/pods/test.sh IMAGE}"

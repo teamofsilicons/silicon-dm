@@ -21,7 +21,7 @@
 //   POST /control/end-proof  {proof}                           this proof has ended
 //   POST /control/webhook    {type, data, occurred_at?, event_id?, age_seconds?}   {headers, body}, signed for DM
 //   POST /control/refuse     {service: "accounts"|"ting"|"contacts"|"postmark", path?, status?, code?, count?, delay_ms?}
-//   GET|DELETE /control/log  what DM asked: service, method, path, status; Ting's sends with key, type, event and for
+//   GET|DELETE /control/log  what DM asked: service, method, path, status; Ting's sends with key, type, event, message and for
 import { createHash, createHmac, createPrivateKey, createPublicKey, randomUUID, sign } from 'node:crypto';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -280,7 +280,7 @@ const accepted = new Map(); // key -> acceptance: Ting stores a key once and ans
 function tingSend(frame) {
   const answer = (value) => ({ request_id: frame.request_id, ...value });
   const body = JSON.parse(frame.body || '{}');
-  const entry = { service: 'ting', op: 'send', key: body.key, type: body.type, event: body.data?.event, for: body.for?.uuid ?? body.for };
+  const entry = { service: 'ting', op: 'send', key: body.key, type: body.type, event: body.data?.event, message: body.data?.message_id, for: body.for?.uuid ?? body.for };
   if (!acceptable(verifyProof(frame.proof_token, 'ting'), 'app_verification', 'tings.send')) {
     log.push({ ...entry, status: 'invalid_proof' });
     return answer({ op: 'error', error: { code: 'invalid_proof' } });

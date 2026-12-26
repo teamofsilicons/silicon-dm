@@ -42,8 +42,11 @@ use crate::{
 
 pub use accounts::{Applied, StoredAccount, valid_public_id};
 pub use allow_list::AllowListEntry;
-pub(crate) use conversations::{canonical_or_insert_in, canonicalize_participants};
+pub(crate) use conversations::{
+    canonical_or_insert_in, canonicalize_participants, first_contact_limit,
+};
 pub use delivery::{Pruned, SYNC_RETENTION};
+pub(crate) use directory::refresh_directory_in;
 pub use http_presence::PresenceLease;
 pub(crate) use listener::Listener;
 pub use presence::ActivityView;
