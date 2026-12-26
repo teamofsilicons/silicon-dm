@@ -3,9 +3,15 @@
 # docker build .                    the pod: one small program and nothing else (deploy/pods/README.md)
 # docker build --target runtime .   the image of the AWS container stack (.github/workflows/deployment-images.yml)
 
-ARG RUST_VERSION=1.98.0
+ARG RUST_VERSION=1.101.0
 
-FROM rust:${RUST_VERSION}-bookworm AS source
+FROM rust:1-trixie AS source
+
+# The image of a new Rust version comes days after the version. rust-toolchain.toml names the older one that
+# deploy/native/Dockerfile builds today's release with.
+ARG RUST_VERSION
+RUN rustup toolchain install "$RUST_VERSION" --profile minimal
+ENV RUSTUP_TOOLCHAIN=$RUST_VERSION
 
 WORKDIR /build
 
@@ -29,7 +35,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     && install -D -m 0755 target/release/dm-worker /out/dm-worker \
     && install -D -m 0755 target/release/dm-migrate /out/dm-migrate
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:trixie-slim AS runtime
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates \
@@ -59,7 +65,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     cargo build --locked --release --package silicon-dm --bin dm-api \
     && install -D -m 0755 target/release/dm-api /out/server
 
-FROM gcr.io/distroless/cc-debian12:nonroot AS pod
+FROM gcr.io/distroless/cc-debian13:nonroot AS pod
 
 # Amazon signs its databases' certificates itself; production connects with sslmode=verify-full.
 ADD --chmod=0444 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /certificates/rds.pem
