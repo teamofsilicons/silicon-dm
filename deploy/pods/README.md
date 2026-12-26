@@ -33,6 +33,14 @@ other ([stack.sh](stack.sh); `api-test.sh` does the same itself). `KEEP=1` leave
 are stand-ins: [neighbours.mjs](neighbours.mjs), one file that other tests can start too; its first lines say what it
 can do.
 
+## How a change goes live
+
+[backend.yml](../../.github/workflows/backend.yml) runs for every pull request that changes the service: every Rust test,
+and the finished image with `test.sh`. A merge to `main` runs both again and then calls the deployment that all
+projects share, `deploy.yml` of silicon-infrastructure: it builds the image once, tests it, runs `migrate`, replaces the
+copies one after the other, watches them, and puts the last good release back by itself when something is wrong. **It is
+switched off** until the variable `SILICON_DEPLOYS` is `on`: until then it stops after the tests and pushes nothing.
+
 ## What surprises people
 
 - **The database has two users.** `dm` owns it, and only `migrate` signs in as `dm`. The server and the worker sign in as

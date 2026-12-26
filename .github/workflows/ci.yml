@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-  # Not for next/pods, whose pull request pod.yml checks (the condition on every job).
+  # Not for next/pods, whose pull request backend.yml checks (the condition on every job).
   pull_request:
 
 permissions:

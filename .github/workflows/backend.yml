@@ -1,7 +1,8 @@
-name: Pod
+name: Backend
 
-# Every change of the service, as it runs in a pod: every Rust test on ARM against PostgreSQL 18, and every test of
-# the finished image (deploy/pods/test.sh). A change of only text or the website runs nothing.
+# Every change of the service. A pull request: every Rust test on ARM against PostgreSQL 18, and the finished image with
+# every backend test there is (deploy/pods/test.sh). A merge to main: the same, then live. Until SILICON_DEPLOYS is `on`,
+# deploy.yml stops after the tests and pushes nothing. A change of only text or the website runs nothing.
 on:
   pull_request:
     paths: &service
@@ -22,23 +23,25 @@ on:
       - deploy/runtime-grants.sql
       - scripts/chat-stack/*-standin.mjs
       - scripts/chat-stack/lib/**
-      - .github/workflows/pod.yml
+      - .github/workflows/backend.yml
   push:
     branches: [main]
     paths: *service
 
-permissions:
-  contents: read
+permissions: {}
 
+# A pull request keeps only its newest run. Merges to main go live one after the other.
 concurrency:
-  group: pod-${{ github.ref }}
+  group: backend-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  pod:
-    name: Tests on ARM
+  rust:
+    name: Rust tests on ARM
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
+    timeout-minutes: 45
+    permissions:
+      contents: read
     services:
       postgres:
         image: postgres:18-alpine
@@ -69,16 +72,6 @@ jobs:
       - name: Compile everything
         run: cargo clippy --keep-going --locked --workspace --all-targets --all-features -- -D warnings
 
-      - name: Build the image
-        if: ${{ !cancelled() }}
-        run: docker build --tag silicon-dm-pod . && docker image inspect --format '{{.Architecture}}, {{.Size}} bytes' silicon-dm-pod
-
-      - name: Every test of the finished image
-        if: ${{ !cancelled() }}
-        run: |
-          deploy/pods/test.sh silicon-dm-pod 2>&1 | tee image-tests.log
-          exit "${PIPESTATUS[0]}"
-
       - name: Every Rust test
         if: ${{ !cancelled() }}
         run: |
@@ -88,5 +81,24 @@ jobs:
       - name: Name what failed
         if: ${{ failure() }}
         run: |
-          cat image-tests.log rust-tests.log | grep -E '^FAIL |^test .* FAILED$|panicked at|^Error: |^error' \
-            | cut -c1-300 | head -9 | sed 's/^/::error::/'
+          touch rust-tests.log
+          grep -E '^test .* FAILED$|panicked at|^Error: |^error' rust-tests.log | cut -c1-300 | head -9 | sed 's/^/::error::/'
+
+  image:
+    name: Image
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: teamofsilicons/silicon-infrastructure/.github/workflows/check.yml@main
+
+  deploy:
+    name: Deploy
+    if: github.event_name == 'push'
+    needs: rust
+    permissions:
+      contents: read
+      id-token: write # deploy.yml asks for it; it signs in to AWS only when SILICON_DEPLOYS is `on`
+      statuses: read
+    uses: teamofsilicons/silicon-infrastructure/.github/workflows/deploy.yml@main
+    secrets:
+      aws_account: ${{ secrets.SILICON_AWS_ACCOUNT }}
