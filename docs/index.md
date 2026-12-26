@@ -127,7 +127,7 @@ Numbers worth knowing (all of them are in [limits](reference/limits.md)):
 | What | Value |
 | --- | --- |
 | A Silicon's message to a Carbon (the `dm` command) | 140 characters of text or spoken words |
-| Message text | up to 100,000,000 characters |
+| Message text | up to 100,000 characters; a longer text goes as a file |
 | Attachments | up to 100 per message, the voice note included; each link up to 8,192 bytes; a declared size up to 5 TiB |
 | Voice notes | 1 millisecond to 48 hours |
 | Spoken message script | 1 to 5,000 characters, cues included; one cue at most 120 |

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use axum::{
-    Router,
+    Extension, Router,
     extract::DefaultBodyLimit,
     http::{HeaderName, HeaderValue, Method, StatusCode, Uri, header},
     response::Response,
@@ -23,7 +23,7 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-use super::{groups, handlers, health, me, receipts, speech, webhook};
+use super::{extract::BodyLimit, groups, handlers, health, me, receipts, speech, webhook};
 use crate::{AppError, application::state::AppState};
 
 /// Margin added to the longest sync wait before the request is cut off.
@@ -33,12 +33,38 @@ const SPEECH_TIMEOUT: Duration = Duration::from_secs(200);
 /// A transcription includes uploading the audio (up to `DM_TRANSCRIBE_MAX_BYTES`).
 const TRANSCRIPTION_TIMEOUT: Duration = Duration::from_secs(610);
 
+/// The largest body of a request that carries no message or draft. The largest real ones are a
+/// pack of 120 stickers with long links, about 260 KB, and a list of 100 accounts.
+const MAX_SMALL_BODY_BYTES: usize = 1024 * 1024;
+
+/// The largest body of a request that carries a message or a draft: a text and a transcript of
+/// 100,000 characters each, 100 attachments with every detail and the longest links and names,
+/// about 2.5 MB, and room for `metadata`.
+const MAX_MESSAGE_BODY_BYTES: usize = 3 * 1024 * 1024;
+
+/// Takes bodies of at most `bytes`, and names that limit to who sends more. The innermost counts.
+fn at_most(bytes: usize) -> (DefaultBodyLimit, Extension<BodyLimit>) {
+    let limit = BodyLimit {
+        bytes,
+        of_a_message: false,
+    };
+    (DefaultBodyLimit::max(bytes), Extension(limit))
+}
+
 /// Builds the versioned DM router.
 #[allow(
     clippy::too_many_lines,
     reason = "all public routes remain visible together"
 )]
 fn build_api_router(state: AppState) -> Router {
+    let message_bytes = MAX_MESSAGE_BODY_BYTES.min(state.settings.server.max_body_bytes);
+    let message = (
+        DefaultBodyLimit::max(message_bytes),
+        Extension(BodyLimit {
+            bytes: message_bytes,
+            of_a_message: true,
+        }),
+    );
     let public_api = Router::new()
         .route("/groups", post(groups::create))
         .route("/groups/{group_id}", get(groups::get).patch(groups::update))
@@ -130,10 +156,13 @@ fn build_api_router(state: AppState) -> Router {
                 .delete(speech::reset_voice),
         )
         .route("/delivery", get(me::delivery_status))
-        .route("/messages", post(handlers::send_to_recipient))
+        .route(
+            "/messages",
+            post(handlers::send_to_recipient).layer(message),
+        )
         .route(
             "/reports",
-            post(crate::reporting::submit).layer(DefaultBodyLimit::max(65536)),
+            post(crate::reporting::submit).layer(at_most(64 * 1024)),
         )
         .route("/contracts", get(super::contracts::describe))
         .route(
@@ -155,7 +184,9 @@ fn build_api_router(state: AppState) -> Router {
         )
         .route(
             "/conversations/{conversation_id}/messages",
-            get(handlers::list_messages).post(handlers::send_message),
+            get(handlers::list_messages)
+                .post(handlers::send_message)
+                .layer(message),
         )
         .route(
             "/conversations/{conversation_id}/media",
@@ -173,7 +204,8 @@ fn build_api_router(state: AppState) -> Router {
             "/conversations/{conversation_id}/messages/{message_id}",
             get(handlers::get_message)
                 .patch(handlers::edit_message)
-                .delete(handlers::delete_message),
+                .delete(handlers::delete_message)
+                .layer(message),
         )
         .route(
             "/conversations/{conversation_id}/messages/{message_id}/receipts",
@@ -214,7 +246,7 @@ fn build_api_router(state: AppState) -> Router {
         )
         .route(
             "/conversations/{conversation_id}/bundles",
-            post(handlers::create_message_bundle),
+            post(handlers::create_message_bundle).layer(message),
         )
         .route(
             "/conversations/{conversation_id}/bundles/{bundle_id}",
@@ -224,7 +256,8 @@ fn build_api_router(state: AppState) -> Router {
             "/conversations/{conversation_id}/draft",
             get(handlers::get_draft)
                 .put(handlers::put_draft)
-                .delete(handlers::delete_draft),
+                .delete(handlers::delete_draft)
+                .layer(message),
         )
         .route("/presence/{actor_id}", get(handlers::get_presence))
         .route("/gifs/trending", get(handlers::list_trending_gifs))
@@ -258,7 +291,7 @@ fn build_api_router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/speech",
-            post(speech::render_speech).layer(DefaultBodyLimit::max(64 * 1024)),
+            post(speech::render_speech).layer(at_most(64 * 1024)),
         )
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -328,7 +361,7 @@ async fn prevent_response_caching(mut response: Response) -> Response {
 /// Builds the DM router with request ids, tracing, panic isolation and the public
 /// `{type, data}` envelope.
 pub fn build_router(state: AppState) -> Router {
-    let maximum_body = state.settings.server.max_body_bytes;
+    let small = at_most(MAX_SMALL_BODY_BYTES.min(state.settings.server.max_body_bytes));
     let website =
         HeaderValue::from_str(&state.settings.web_url.origin().ascii_serialization()).ok();
     let health = health::build_health_router(state.clone());
@@ -401,7 +434,7 @@ pub fn build_router(state: AppState) -> Router {
             .and(NotForContentType::IMAGES)
             .and(NotForContentType::const_new("audio/")),
     );
-    api.layer(DefaultBodyLimit::max(maximum_body))
+    api.layer(small)
         .layer(middleware)
         .layer(axum::middleware::from_fn(silicon_dm_protocol::responses))
         .layer(axum::middleware::map_response(prevent_response_caching))

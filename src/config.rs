@@ -309,7 +309,8 @@ pub struct ServerSettings {
     pub public_base_url: Url,
     /// Maximum ordinary REST request duration.
     pub request_timeout: Duration,
-    /// Maximum accepted HTTP body size.
+    /// Largest JSON body. It can only lower the limits of the routes (`api::router`): 3 MiB for
+    /// what carries a message or a draft, 1 MiB for the rest.
     pub max_body_bytes: usize,
     /// Graceful-shutdown deadline, for everything a stopping process still finishes.
     pub shutdown_timeout: Duration,
@@ -594,7 +595,7 @@ impl Settings {
                 environment,
             )?),
             request_timeout: duration_seconds("DM_REQUEST_TIMEOUT_SECONDS", 15)?,
-            max_body_bytes: parse_or("DM_MAX_HTTP_BODY_BYTES", "134217728")?,
+            max_body_bytes: parse_or("DM_MAX_HTTP_BODY_BYTES", "3145728")?,
             shutdown_timeout: duration_seconds("DM_SHUTDOWN_TIMEOUT_SECONDS", 30)?,
             drain: Duration::from_secs(parse_or("DM_SHUTDOWN_DRAIN_SECONDS", "0")?),
             worker_health_addr: optional("DM_WORKER_HEALTH_ADDR")

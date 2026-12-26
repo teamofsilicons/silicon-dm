@@ -53,7 +53,7 @@ Ensure prewarming of the websocket between DM and Ting. Ting handles prewarming 
 
 # Message Types
 
-We are gonna support normal text messages, attachment(s) - (any kind), voice messages, gif. And there could be any combination, text message with multiple attachments, voice message with text, gif with a voice message, etc. So any PnC is possible. Currently for text messages keep an upper limit of 100 million characters, for attachment size an upper limit of 5 gb upload, for voice message an upper limit of voice message of 48 hours.
+We are gonna support normal text messages, attachment(s) - (any kind), voice messages, gif. And there could be any combination, text message with multiple attachments, voice message with text, gif with a voice message, etc. So any PnC is possible. Currently for text messages keep an upper limit of 100,000 characters (a longer text is sent as a file), for attachment size an upper limit of 5 gb upload, for voice message an upper limit of voice message of 48 hours.
 
 
 # Attachment Handling

@@ -105,7 +105,14 @@ JSON (--data FILE, or - for standard input): {\"message\":\"hey\"} plus any of
            \"duration_milliseconds\":4200}, with \"voice_transcript\":\"what was said\"
   \"gif\":{…} exactly as dm gifs search prints an item
   \"speech\":{\"script\":\"...\",\"voice\":\"mark\"}, \"metadata\":{…} (kept exactly), \"reply_to_message_id\":\"00a\"
-A voice note and a GIF go in their own fields, not in attachments. Returns as soon as the message is
+A voice note and a GIF go in their own fields, not in attachments.
+
+LONG TEXTS
+  A message has at most 100,000 characters. Send a longer text as a file, for example:
+  briefcase put log.txt / && briefcase link log.txt --enabled true && briefcase stat log.txt
+  dm messages send c:ada --text 'The whole log' --attachment LINK    the url that stat prints
+
+Returns as soon as the message is
 durably queued on this machine (state waiting); --wait waits for the service and prints the message
 with its code.
 NEXT: dm messages list c:ada; dm messages listen c:ada CODE";

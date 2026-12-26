@@ -972,6 +972,7 @@ async fn relay_command(
                 if em_dash::replace(&actor, &mut message, dangerously_use_em_dash) {
                     eprintln!("{}", em_dash::NOTICE);
                 }
+                message_length::within_limit(&message)?;
                 if let Some(spoken) = &message.speech {
                     speech::print_notes(&spoken.script);
                     speech::check_spoken_send(
@@ -1003,6 +1004,7 @@ async fn relay_command(
                 // Edits keep the documented exemption from the 140-character and em-dash rules;
                 // a spoken edit's cues and voice are still checked before it is queued.
                 let content = content(input, None)?;
+                message_length::within_limit(&content)?;
                 if let Some(spoken) = &content.speech {
                     speech::print_notes(&spoken.script);
                     speech::check_spoken_send(
@@ -1126,29 +1128,37 @@ async fn relay_command(
                 conversation,
                 data,
                 version,
-            } => Operation::PutDraft {
-                conversation_id: conversation,
-                draft: read_json(
+            } => {
+                let draft = read_json(
                     &data,
                     "a draft",
                     "Send a DraftInput: {\"message_content\":\"text\"} plus any of attachments, voice, voice_transcript, gif, metadata and reply_to_message_id (dm drafts put --help).",
-                )?,
-                version,
-            },
+                )?;
+                message_length::draft_within_limit(&draft)?;
+                Operation::PutDraft {
+                    conversation_id: conversation,
+                    draft,
+                    version,
+                }
+            }
             Drafts::Delete { conversation } => Operation::DeleteDraft {
                 conversation_id: conversation,
             },
         },
         Command::Bundles { command } => match command {
-            Bundles::Create { conversation, data } => Operation::CreateBundle {
-                conversation_id: conversation,
-                bundle: read_json(
+            Bundles::Create { conversation, data } => {
+                let bundle: models::BundleCreate = read_json(
                     &data,
                     "a bundle",
                     "Send {\"message_ids\":[\"001\",\"002\"],\"display_message\":{\"message\":\"Checklist: two of three done\"}}: 1 to 100 codes of your own messages, and the message shown in their place (any message content). dm bundles create --help has an example.",
-                )?,
-                idempotency_key: key,
-            },
+                )?;
+                message_length::within_limit(&bundle.display_message)?;
+                Operation::CreateBundle {
+                    conversation_id: conversation,
+                    bundle,
+                    idempotency_key: key,
+                }
+            }
             Bundles::Show {
                 conversation,
                 bundle,

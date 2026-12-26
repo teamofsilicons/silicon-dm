@@ -15,6 +15,8 @@
  * Tabs of one browser share the stored drafts: each follows the others' writes (the `storage` event, and a fresh read
  * when a composer mounts or the tab comes back), so a message sent in one tab leaves the others' fields too, and a tab
  * that was open all along never answers a long draft typed elsewhere with one stale keystroke (drafts.ts adoptStored).
+ * Words over the limit of a message (text-limit.ts) stay in this browser only: the service would refuse them, so they
+ * are saved there again once they are shorter, and what it had before stays until then.
  * A message sent while its draft's save is on its way would leave that save as the service's draft (the words came
  * back on every device): its draft is deleted once that save has answered.
  */
@@ -23,6 +25,7 @@ import { ApiError } from "@/lib/errors";
 import { deleteDraft, getDraft, putDraft } from "./api";
 import { adoptStored, draftCheck, editDraft, hasContent, mergeDraft, savedDraft, type DraftHint, type LocalDraft, type ServerDraft } from "./drafts";
 import { readJson, writeJson } from "./storage";
+import { isTooLong } from "./text-limit";
 import type { Draft } from "./types";
 
 const SAVE_AFTER_MS = 1500;
@@ -91,7 +94,9 @@ interface Entry {
   /** Counts the times the draft was sent or discarded: a save's late answer for an older one leaves the new one alone. */
   cleared: number;
   listeners: Set<() => void>;
-  snapshot: { draft: LocalDraft | null; save: DraftSaveState; canRestore: boolean; canRedo: boolean };
+  /** Whether this browser's storage took the draft as it is now (a full or blocked one refuses it). */
+  kept: boolean;
+  snapshot: { draft: LocalDraft | null; save: DraftSaveState; kept: boolean; canRestore: boolean; canRedo: boolean };
 }
 
 const entries = new Map<string, Entry>();
@@ -105,7 +110,7 @@ function entryFor(account: string, address: string): Entry {
   let entry = entries.get(key);
   if (!entry) {
     const draft = readJson<LocalDraft | null>(key, null);
-    entry = { account, address, draft, save: "idle", timer: null, saving: null, loaded: false, looking: null, lookedAt: 0, hint: "unknown", cleared: 0, listeners: new Set(), snapshot: { draft, save: "idle", canRestore: backupsFor(account, address).length > 0, canRedo: redoFor(account, address).length > 0 } };
+    entry = { account, address, draft, save: "idle", timer: null, saving: null, loaded: false, looking: null, lookedAt: 0, hint: "unknown", cleared: 0, listeners: new Set(), kept: true, snapshot: { draft, save: "idle", kept: true, canRestore: backupsFor(account, address).length > 0, canRedo: redoFor(account, address).length > 0 } };
     entries.set(key, entry);
     followOtherTabs();
     if (draft?.dirty) schedule(account, address, entry);
@@ -129,8 +134,8 @@ function commit(account: string, address: string, entry: Entry, draft: LocalDraf
   }
   entry.draft = draft && (hasContent(draft) || draft.version > 0 || draft.dirty) ? draft : null;
   entry.save = save;
-  entry.snapshot = { draft: entry.draft, save, canRestore: backupsFor(account, address).length > 0, canRedo: redoFor(account, address).length > 0 };
-  writeJson(keyFor(account, address), storedForm(entry.draft));
+  entry.kept = writeJson(keyFor(account, address), storedForm(entry.draft));
+  entry.snapshot = { draft: entry.draft, save, kept: entry.kept, canRestore: backupsFor(account, address).length > 0, canRedo: redoFor(account, address).length > 0 };
   notify(entry);
 }
 
@@ -141,7 +146,7 @@ function adopt(entry: Entry, stored: LocalDraft | null) {
   // Another tab removing the key means it sent or discarded the draft. Do not resurrect its words as a backup.
   if (stored) rememberReplacement(entry.account, entry.address, entry.draft, next);
   entry.draft = next;
-  entry.snapshot = { draft: next, save: entry.save, canRestore: backupsFor(entry.account, entry.address).length > 0, canRedo: redoFor(entry.account, entry.address).length > 0 };
+  entry.snapshot = { draft: next, save: entry.save, kept: entry.kept, canRestore: backupsFor(entry.account, entry.address).length > 0, canRedo: redoFor(entry.account, entry.address).length > 0 };
   notify(entry);
   if (next?.dirty && !entry.saving) schedule(entry.account, entry.address, entry);
 }
@@ -201,6 +206,10 @@ async function save(account: string, address: string, entry: Entry): Promise<voi
       readStored(account, address, entry);
       const draft = entry.draft;
       if (!draft || !draft.dirty) return;
+      if (isTooLong(draft.text)) {
+        if (entry.save !== "idle") commit(account, address, entry, draft, "idle");
+        return;
+      }
       const sent = { text: draft.text, replyTo: draft.replyTo };
       // Sent or discarded while this was on its way: the answer is about that draft, not what is typed now (clearDraft
       // deletes the service's copy once this has answered).
@@ -263,7 +272,7 @@ async function save(account: string, address: string, entry: Entry): Promise<voi
     // A send meanwhile may have put a delete behind this save (clearDraft): that one is the save under way now.
     if (entry.saving === saving) entry.saving = null;
     // Typing during the save left more to save.
-    if (entry.draft?.dirty && !entry.timer && !entry.saving) schedule(account, address, entry);
+    if (entry.draft?.dirty && !isTooLong(entry.draft.text) && !entry.timer && !entry.saving) schedule(account, address, entry);
   });
   entry.saving = saving;
   return saving;
@@ -321,6 +330,8 @@ export interface DraftHandle {
   text: string;
   replyTo: string | null;
   save: DraftSaveState;
+  /** Whether this browser's storage holds the draft: what is over the limit of a message is nowhere else. */
+  kept: boolean;
   canRestore: boolean;
   restore: () => void;
   canRedo: boolean;
@@ -456,16 +467,19 @@ export function useDraft(account: string, address: string, enabled = true, hint:
     if (enabled) changeDraft(account, address, { replyTo });
   }, [account, address, enabled]);
   const clear = useCallback(() => clearDraft(account, address, enabled), [account, address, enabled]);
-  return { text: snapshot.draft?.text ?? "", replyTo: snapshot.draft?.replyTo ?? null, save: snapshot.save, canRestore: snapshot.canRestore, restore: () => restoreDraft(account, address), canRedo: snapshot.canRedo, redo: () => redoDraft(account, address), setText, setReplyTo, clear };
+  return { text: snapshot.draft?.text ?? "", replyTo: snapshot.draft?.replyTo ?? null, save: snapshot.save, kept: snapshot.kept, canRestore: snapshot.canRestore, restore: () => restoreDraft(account, address), canRedo: snapshot.canRedo, redo: () => redoDraft(account, address), setText, setReplyTo, clear };
 }
 
-const EMPTY_SNAPSHOT: { draft: LocalDraft | null; save: DraftSaveState; canRestore: boolean; canRedo: boolean } = { draft: null, save: "idle", canRestore: false, canRedo: false };
+const EMPTY_SNAPSHOT: Entry["snapshot"] = { draft: null, save: "idle", kept: true, canRestore: false, canRedo: false };
 
 /** A conversation's draft as this tab holds it (what the composer shows). */
 export function draftOf(account: string, address: string): { text: string; replyTo: string | null; version: number } | null {
   const draft = entryFor(account, address).draft;
   return draft ? { text: draft.text, replyTo: draft.replyTo, version: draft.version } : null;
 }
+
+/** Whether this browser's storage holds a conversation's draft as it is now. */
+export const draftKept = (account: string, address: string): boolean => entryFor(account, address).kept;
 
 /** The local draft text of a conversation, for a row's "Draft:" preview (no network). */
 export function localDraftText(account: string, address: string): string {

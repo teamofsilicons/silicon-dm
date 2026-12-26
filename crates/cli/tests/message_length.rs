@@ -142,3 +142,107 @@ async fn send_guard_precedes_queue_and_override_warns_only_after_delivery() -> R
     }
     Ok(())
 }
+
+/// Over 100,000 characters nothing is queued, whoever sends it and whatever carries it, and the
+/// words name the commands that send a file instead. 100,000 characters go.
+#[tokio::test]
+async fn a_text_over_the_limit_goes_as_a_file() -> Result<()> {
+    const COMMANDS: [(&[&str], &str); 4] = [
+        (
+            &[
+                "messages",
+                "send",
+                "c:ada",
+                "--dangerously-send-long-message",
+            ],
+            r#"{"message":TEXT}"#,
+        ),
+        (&["messages", "edit", "c:ada", "000"], r#"{"message":TEXT}"#),
+        (
+            &["bundles", "create", "c:ada"],
+            r#"{"message_ids":["000"],"display_message":{"message":TEXT}}"#,
+        ),
+        (
+            &["drafts", "put", "c:ada", "--version", "0"],
+            r#"{"message_content":TEXT}"#,
+        ),
+    ];
+    let server = MockServer::start().await;
+    let directory = tempfile::tempdir()?;
+    let store = Store::new(directory.path())?;
+    let profile: Profile = serde_json::from_value(json!({
+        "format":3, "name":"default", "base_url":server.uri(), "accounts_url":"http://127.0.0.1:9",
+        "app_id":"dm", "device_id":"test", "expires_at":4102444800u64, "enabled":true,
+        "account":{"uuid":"S3n","kind":"silicon","id":"si:sender"},
+        "tokens":{"access_token":"test-access", "refresh_token":"sar_test-refresh", "expires_in":1800}
+    }))?;
+    store.update(|config| {
+        config.relay_port = server.address().port();
+        config.profiles.insert(session_key("default"), profile);
+        Ok(())
+    })?;
+    Mock::given(path("/status"))
+        .respond_with(response(json!({"running":true,"incoming_delivery":{"code":"delivery_moved_to_ting","provider":"ting","forwarding":false},"host":{"shared":true}})))
+        .mount(&server)
+        .await;
+    let submitted = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let capture = submitted.clone();
+    Mock::given(method("POST"))
+        .and(path("/requests"))
+        .respond_with(move |request: &Request| {
+            let body: Value = serde_json::from_slice(&request.body).unwrap();
+            capture.lock().unwrap().push(body.clone());
+            response(
+                json!({"acknowledged":true,"request_id":body["data"]["request_id"],"request":body}),
+            )
+        })
+        .mount(&server)
+        .await;
+    let capture = submitted.clone();
+    Mock::given(method("GET"))
+        .and(path_regex("^/requests/"))
+        .respond_with(move |_: &Request| {
+            let body = capture.lock().unwrap().last().cloned().unwrap();
+            response(json!({"request_id":body["data"]["request_id"],"state":"completed","request":body,"result":{},"error":null}))
+        })
+        .mount(&server)
+        .await;
+    for (index, (arguments, data)) in COMMANDS.into_iter().enumerate() {
+        for (length, taken) in [(100_001, false), (100_000, true)] {
+            let file = directory.path().join("data.json");
+            let text = json!("🙂".repeat(length)).to_string();
+            std::fs::write(&file, data.replace("TEXT", &text))?;
+            let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_dm"))
+                .env("SILICON_DM_HOME", directory.path())
+                .env(
+                    "SILICON_DM_RELAY_HOME",
+                    directory.path().join("shared-relay"),
+                )
+                .env_remove("SILICON_DM_TEST")
+                .args(["--wait-seconds", "0"])
+                .args(arguments)
+                .arg("--data")
+                .arg(&file)
+                .output()
+                .await?;
+            let stderr = String::from_utf8(output.stderr)?;
+            assert_eq!(output.status.success(), taken, "{arguments:?}: {stderr}");
+            let queued = submitted.lock().unwrap().len();
+            assert_eq!(queued, index + usize::from(taken), "{arguments:?}");
+            if !taken {
+                let error: Value = serde_json::from_str(&stderr)?;
+                let error = &error["error"];
+                assert_eq!(error["code"], "text_too_long");
+                assert_eq!(
+                    error["message"],
+                    "This message is too long (over 100,000 characters). Please send it as a file instead."
+                );
+                let hint = error["hint"].as_str().unwrap_or_default();
+                for part in ["100001 characters", "briefcase put", "--attachment LINK"] {
+                    assert!(hint.contains(part), "{hint}");
+                }
+            }
+        }
+    }
+    Ok(())
+}

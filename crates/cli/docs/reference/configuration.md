@@ -82,7 +82,7 @@ requires no account details (email and timezone are optional).
 | `DM_SHUTDOWN_DRAIN_SECONDS` | `0` | The first part of that time, in which a finishing `dm-api` says 503 on `/readyz` and still takes requests, so a load balancer can turn away first. Must be shorter than the whole |
 | `DM_WORKER_HEALTH_ADDR` | unset | Where `dm-worker` answers `/healthz` and `/readyz`; unset, it listens nowhere |
 | `DM_RUNTIME_THREADS` | one per processor | Threads that serve requests |
-| `DM_MAX_HTTP_BODY_BYTES` | `134217728` (128 MiB) | Largest request body (1 byte to 3 GiB) |
+| `DM_MAX_HTTP_BODY_BYTES` | `3145728` (3 MiB) | Largest JSON body (1 byte to 3 GiB). It can only lower DM's own limits: 3 MiB for a message, an edit, a bundle or a draft, 1 MiB for every other request |
 | `DM_DATABASE_URL` | required | PostgreSQL; production needs exactly one `sslmode=verify-full` |
 | `DM_DATABASE_MAX_CONNECTIONS`, `DM_DATABASE_MIN_CONNECTIONS` | `16`, `1` | The connection pool for queries. Each process also opens up to three connections of its own for `LISTEN` wake-ups, outside it (`dm-api` three, `dm-worker` two; none with a pool of one) |
 | `DM_DATABASE_SHARED_LISTENER` | `false` | `true`: one `LISTEN` connection for all wake-ups of a process instead of up to three, so a process holds at most `DM_DATABASE_MAX_CONNECTIONS` + 1 |

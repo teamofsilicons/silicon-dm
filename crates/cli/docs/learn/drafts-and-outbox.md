@@ -37,6 +37,9 @@ metadata and the message you are replying to (`reply_to_message_id`).
 - **Sending clears it.** When you send a message whose content matches your draft, the service deletes the draft in the
   same transaction that stores the message, so a sent message never lingers as a draft on another device. Sending
   something else leaves the draft alone.
+- **A draft fits one message.** Its text has at most 100,000 characters. When you type or paste more, the website says
+  so and keeps the text in this browser only, until it is shorter. Nothing you wrote is cut; a longer text
+  [goes as a file](../start/cli.md#long-texts).
 - **Deleting is explicit.** `dm drafts delete`, `DELETE …/draft`, or emptying the field on the website.
 - **The list says whether there is one.** Every conversation summary carries `draft_version`: the version of your
   draft there, or null when you have none. A client compares it with the version it holds and asks for the draft

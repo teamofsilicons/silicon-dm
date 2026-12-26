@@ -44,8 +44,11 @@ pub use sticker::{
     StickerPackPage, StickerPackUpdate, StickerRef,
 };
 
-/// Maximum number of Unicode scalar values in message or draft text.
-pub const MAX_TEXT_CHARACTERS: usize = 100_000_000;
+/// Maximum number of Unicode scalar values in a text that is sent or saved: a message, an edit,
+/// a bundle's message, a draft, and a voice note's transcript (the Carbon's decision,
+/// 2026-12-26; it was 100,000,000). Messages saved before may be longer. They stay whole and
+/// readable: only writing checks this, and the tables still take the old length.
+pub const MAX_TEXT_CHARACTERS: usize = 100_000;
 /// Maximum declared size of one attachment in bytes: 5 TiB, the largest file Silicon
 /// Briefcase stores (the Carbon's decision, 2026-10-18; it was 5 GiB). DM never fetches the
 /// file, so the size is what the sender declares.

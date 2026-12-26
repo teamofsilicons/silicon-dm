@@ -77,7 +77,10 @@ impl PostgresStore {
         if command.creator.actor_type != ActorType::Silicon {
             return Err(AppError::Forbidden);
         }
-        command.bundle.validate().map_err(AppError::validation)?;
+        command
+            .bundle
+            .validate()
+            .map_err(crate::domain::invalid_content)?;
         if command
             .bundle
             .display_message

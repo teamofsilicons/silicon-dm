@@ -256,13 +256,14 @@ impl PostgresStore {
         .bind(i64::from(limit) + 1)
         .fetch_all(self.pool())
         .await?;
-        let has_next = rows.len() > usize::from(limit);
         let ids: Vec<Uuid> = rows
             .iter()
             .take(usize::from(limit))
             .map(|(id, _)| *id)
             .collect();
-        let items = self.load_messages(&ids).await?;
+        let estimates = self.message_size_estimates(&ids).await?;
+        let items = self.load_messages_within_budget(&estimates).await?;
+        let has_next = items.len() < rows.len();
         let next_cursor = if has_next {
             items
                 .last()
@@ -350,13 +351,14 @@ impl PostgresStore {
         .bind(i64::from(limit) + 1)
         .fetch_all(self.pool())
         .await?;
-        let has_next = rows.len() > usize::from(limit);
         let ids: Vec<Uuid> = rows
             .iter()
             .take(usize::from(limit))
             .map(|(id, _)| *id)
             .collect();
-        let items = self.load_messages(&ids).await?;
+        let estimates = self.message_size_estimates(&ids).await?;
+        let items = self.load_messages_within_budget(&estimates).await?;
+        let has_next = items.len() < rows.len();
         let next_cursor = if has_next {
             items
                 .last()

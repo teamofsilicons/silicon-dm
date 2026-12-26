@@ -1,12 +1,56 @@
-use crate::{Actor, ActorType, Client, MessageCreate, PageRequest, runtime::store::SessionError};
+use crate::{
+    Actor, ActorType, Client, DraftInput, MessageCreate, PageRequest, runtime::store::SessionError,
+};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::collections::HashSet;
+
+/// The most Unicode characters DM takes in a text or a transcript, whoever sends it. Nothing
+/// sends a longer one: it goes as a file.
+pub const MAX_TEXT_CHARACTERS: usize = 100_000;
+/// The DM service answers a longer text with the same words.
+pub const OVER_LIMIT: &str =
+    "This message is too long (over 100,000 characters). Please send it as a file instead.";
 
 const SAFE_CHARACTERS: usize = 140;
 pub const BLOCKED: &str = "message too long, not delivered. Your carbon would likely not read this long message, you can break this message down into multiple smaller messages, or just write a single short message, if you wanna still send the longer version you can send it by adding the flag --dangerously-send-long-message";
 pub const SENT_WARNING: &str =
     "Message sent but it was above the 140 characters safe carbon read limits";
+
+/// Refuses a message, an edit or a bundle's message that DM would refuse for its length, before
+/// anything is queued.
+pub fn within_limit(message: &MessageCreate) -> Result<()> {
+    check_limit(
+        message.text.as_deref(),
+        message.voice_transcript.as_deref(),
+        "Nothing was queued.",
+    )
+}
+
+/// The same for a draft.
+pub fn draft_within_limit(draft: &DraftInput) -> Result<()> {
+    check_limit(
+        draft.message_content.as_deref(),
+        draft.voice_transcript.as_deref(),
+        "The draft was not saved, and the one DM has is unchanged.",
+    )
+}
+
+fn check_limit(text: Option<&str>, transcript: Option<&str>, outcome: &str) -> Result<()> {
+    for (part, words) in [("text", text), ("voice_transcript", transcript)] {
+        let length = words.map_or(0, |words| words.chars().count());
+        if length > MAX_TEXT_CHARACTERS {
+            return Err(anyhow::Error::new(SessionError {
+                code: "text_too_long",
+                message: OVER_LIMIT.to_owned(),
+                hint: format!(
+                    "The {part} has {length} characters. {outcome} Save it to a file and send the file: briefcase put message.txt / && briefcase link message.txt --enabled true && briefcase stat message.txt, then dm messages send CONVERSATION --attachment LINK with the url that stat prints (dm docs cli, Long texts)."
+                ),
+            }));
+        }
+    }
+    Ok(())
+}
 
 /// The parts of a message a Carbon takes in that are over 140 Unicode characters: its text
 /// (a spoken message's caption) and its spoken words (the script without cues, which a Carbon
@@ -142,6 +186,33 @@ mod tests {
             assert_eq!(needs_check(&actor(ActorType::Silicon), &message), expected);
             assert!(!needs_check(&actor(ActorType::Carbon), &message));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn the_longest_text_is_counted_in_characters() -> Result<()> {
+        let longest = "🙂".repeat(MAX_TEXT_CHARACTERS);
+        let message = |text: &str| -> Result<MessageCreate> {
+            Ok(serde_json::from_value(json!({"message":text}))?)
+        };
+        within_limit(&message(&longest)?)?;
+        let error = within_limit(&message(&format!("{longest}x"))?)
+            .err()
+            .and_then(|error| error.downcast::<SessionError>().ok())
+            .expect("a coded error");
+        assert_eq!(
+            (error.code, error.message.as_str()),
+            ("text_too_long", OVER_LIMIT)
+        );
+        assert!(error.hint.contains("100001 characters"), "{}", error.hint);
+        assert!(
+            error
+                .hint
+                .contains("dm messages send CONVERSATION --attachment LINK")
+        );
+        let draft: DraftInput =
+            serde_json::from_value(json!({"message_content":format!("{longest}x")}))?;
+        assert!(draft_within_limit(&draft).is_err());
         Ok(())
     }
 

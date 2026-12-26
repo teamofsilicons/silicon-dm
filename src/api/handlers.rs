@@ -488,7 +488,7 @@ pub(super) async fn create_message_bundle(
             "Only Silicons bundle messages.",
         ));
     }
-    bundle.validate().map_err(AppError::validation)?;
+    bundle.validate().map_err(crate::domain::invalid_content)?;
     super::chat_requests::check_conversation(&state, &context, path.conversation_id).await?;
     resolve_routing(&state, &context, &mut bundle.display_message).await?;
     let speech = prepare_message_speech(

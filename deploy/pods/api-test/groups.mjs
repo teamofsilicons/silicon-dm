@@ -21,6 +21,7 @@ export async function groups(s) {
   good('a second one of that name has another id', await make(pam, { name: label }), 201, (data) => data.id !== id && data.id.startsWith(id));
   refused('input', 'with nobody', await make(pam, { name: 'With nobody', member_ids: ['c:nobody-is-this'] }), 404, 'account_not_found');
   refused('input', 'a name without a letter', await make(pam, { name: '???' }), 422, 'validation_error');
+  refused('input', 'one of more than 1 MiB', await make(pam, { name: 'Long', description: 'x'.repeat(1024 * 1024) }), 413, 'payload_too_large');
 
   const path = (rest = '') => `/groups/${enc(id)}${rest}`;
   const act = (method, as, rest, type, member_ids, more = {}) => call(method, path(rest), { as, ...(type && { type, data: { member_ids } }), ...more });

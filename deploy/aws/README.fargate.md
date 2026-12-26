@@ -178,7 +178,7 @@ starting anything. Find the stack name with
 
 The ALB has a 180-second idle timeout and a 180-second target drain period.
 The app accepts 128 MiB request/frame bodies and has a 120-second REST deadline.
-The logical content maximum remains 100 million Unicode characters subject to
+The logical content maximum is 100,000 Unicode characters subject to
 the encoded byte limit. WAF uses IP-rate protection with no message-content
 inspection rules or sampled request capture.
 

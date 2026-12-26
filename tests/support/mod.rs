@@ -34,6 +34,11 @@ impl TestDatabase {
     /// A database migrated to 0038, loaded with the dataset the 0.14.1 code wrote
     /// (`tests/fixtures/legacy-0038.sql`), then upgraded to the latest schema.
     pub async fn upgraded_from_0038() -> Result<Self, BoxError> {
+        Self::upgraded_from_0038_after("").await
+    }
+
+    /// The same, with `old_data` run on the old tables before the upgrade.
+    pub async fn upgraded_from_0038_after(old_data: &'static str) -> Result<Self, BoxError> {
         use sqlx::Connection as _;
         let database = Self::start().await?;
         let mut connection = sqlx::PgConnection::connect(&database.url).await?;
@@ -44,6 +49,7 @@ impl TestDatabase {
         sqlx::raw_sql(LEGACY_FIXTURE)
             .execute(&mut connection)
             .await?;
+        sqlx::raw_sql(old_data).execute(&mut connection).await?;
         sqlx::query("SET search_path=public")
             .execute(&mut connection)
             .await?;

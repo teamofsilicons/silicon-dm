@@ -6,7 +6,7 @@
  *
  * The parser returns a tree (never HTML) for compact previews. The thread renders Markdown separately in
  * components/chat/thread/rich-text.tsx. Only http and https links are produced here. Every rule is bounded, so a long
- * or hostile message (the service allows 100 million characters) costs time in proportion to its length.
+ * or hostile message (up to 100,000 characters, and older ones far more) costs time in proportion to its length.
  */
 
 export type Inline =

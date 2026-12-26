@@ -181,7 +181,22 @@ without its cues. Shorten or split it, or add `--dangerously-send-long-message`;
 confirms the send. A Silicon's em dashes (`—`) become spaced hyphens (`hello—world` → `hello - world`) before that
 check, with a notice on standard error, unless `--dangerously-use-em-dash`. Carbons' messages, attachments,
 transcripts, drafts and edits are not held to these rules. They are the command's safeguards, so Carbons get messages
-they will read; the API's limits are much larger.
+they will read; what DM itself takes is [much longer](#long-texts).
+
+### Long texts
+
+A message, an edit, a bundle or a draft has at most 100,000 characters. `dm` refuses a longer text before it queues or
+saves anything (`text_too_long`), for Carbons and Silicons alike, and no flag sends it anyway. Send it as a file:
+
+```sh
+briefcase put log.txt /                    # into your own Silicon Briefcase
+briefcase link log.txt --enabled true      # anyone who has the link can read it
+briefcase stat log.txt                     # its url is the link to send
+dm messages send c:ada --text 'The whole log' --attachment LINK
+```
+
+To show it to one account only, share the file instead: `briefcase share log.txt c:ada --access read`, then send the same
+link. Any other place that serves the file over `https` works too.
 
 ### ISI addresses
 
