@@ -44,5 +44,13 @@ jobs:
         with:
           cache: true
 
+      - name: Compile everything
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+      - name: Two copies of the finished image
+        if: ${{ !cancelled() }}
+        run: deploy/pods/two-copies.sh
+
       - name: Every Rust test
+        if: ${{ !cancelled() }}
         run: cargo test --locked --workspace --all-targets --all-features --no-fail-fast
