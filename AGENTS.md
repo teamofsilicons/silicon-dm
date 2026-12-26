@@ -72,7 +72,7 @@ python3 -m unittest discover -s deploy/native -p 'test_*.py'
 ```
 
 Service tests that need PostgreSQL each create their own database from `DM_TEST_POSTGRES_URL` (a role that may create
-databases), so they run in parallel; without it they use `DM_TEST_DATABASE_URL`, else a `postgres:16-alpine`
+databases), so they run in parallel; without it they use `DM_TEST_DATABASE_URL`, else a `postgres:18-alpine`
 testcontainer (needs Docker). With the local chat stack running, `DM_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5500/postgres`
 works. Speech tests run against a Deepgram stand-in inside the tests; `tests/deepgram_live.rs` (ignored by default,
 `-- --ignored`) uses the real Deepgram with a key it reads at run time from the file in `DM_SMOKE_ENV_FILE`, and never

@@ -8,7 +8,7 @@ migrate: ["/server", "migrate"]
 migrate_secrets: [DM_MIGRATOR_DATABASE_URL]   # signs in as the owner of the database, dm; the server never gets it
 port: 8080
 needs:
-  postgres: true                              # version 17
+  postgres: true                              # version 18
   postgres_users: [dm_accounts_runtime]       # the server and the worker; `migrate` sets its rights every time
   files: []                                   # rendered speech is a cache in Postgres; attachments stay in Briefcase
   valkey: false                               # copies wake each other with LISTEN/NOTIFY

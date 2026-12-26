@@ -15,13 +15,17 @@ copy needs, [configuration](../../docs/reference/configuration.md) every setting
 ## Try two copies on your own computer
 
 ```sh
-deploy/pods/two-copies.sh
+deploy/pods/two-copies.sh          # builds the image first
+deploy/pods/two-copies.sh IMAGE    # one that exists
 ```
 
-It needs Docker. It builds the image, starts PostgreSQL 17 with the two users DM has in the cluster, runs the migrations
+It needs Docker. It starts PostgreSQL 18 with the two users DM has in the cluster, runs the migrations
 as the one and two copies and a worker as the other, and checks what one copy does against the other, also while copies
 are replaced under load. `KEEP=1` leaves everything running. Accounts, Ting, Contacts, Deepgram, Giphy and Postmark are
 stand-ins: [neighbours.mjs](neighbours.mjs), one file that other tests can start too; its first lines say what it can do.
+
+`deploy/pods/test.sh IMAGE` runs every backend test there is of a finished image, this one among them. It is what a
+deployment asks before anything goes live: it ends with 0 only when every part ran and passed.
 
 ## What surprises people
 

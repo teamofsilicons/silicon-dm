@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Proves that DM works as two copies: builds the pod image and runs it twice (and the worker beside it) on a read-only
-# disk against a real PostgreSQL 17, with the migrator and the runtime user the live database has. What it checks is in
+# disk against a real PostgreSQL 18, with the owner and the runtime user it has in the cluster. What it checks is in
 # two-copies.mjs. Accounts, Ting, Contacts, Deepgram, Giphy and Postmark are stand-ins (neighbours.mjs).
 #
 #   deploy/pods/two-copies.sh              build the image, then test
-#   IMAGE=dm-pod deploy/pods/two-copies.sh test an image that exists
+#   deploy/pods/two-copies.sh IMAGE        test an image that exists
 #   KEEP=1 deploy/pods/two-copies.sh       leave everything running at the end, to look around
 #
 # Needs Docker and nothing else. Everything it starts is called silicon-dm-pods-*, publishes no port, and is removed
@@ -14,8 +14,8 @@ cd "$(dirname "$0")/../.."
 
 N=silicon-dm-pods
 NODE=node:24-alpine
-PG=postgres:17-alpine
-image="${IMAGE:-$N-image}"
+PG=postgres:18-alpine
+image="${1:-$N-image}"
 
 names() { docker ps -aq --filter "name=^$N-"; }
 clean() {
@@ -37,12 +37,12 @@ finish() {
 clean
 trap finish EXIT
 
-if [ -z "${IMAGE:-}" ]; then docker build -t "$image" .; fi
+if [ -z "${1:-}" ]; then docker build -t "$image" .; fi
 docker network create "$N" >/dev/null
 
 # ------------------------------------------------------------------------------ PostgreSQL with the two real users
 docker run -d --name "$N-postgres" --network "$N" --network-alias postgres -e POSTGRES_PASSWORD=postgres \
-  --tmpfs /var/lib/postgresql/data "$PG" -c fsync=off -c log_statement=none >/dev/null
+  --tmpfs /var/lib/postgresql "$PG" -c fsync=off -c log_statement=none >/dev/null
 sql() { docker exec -i -e PGPASSWORD="${2:-postgres}" "$N-postgres" psql -qAt -h 127.0.0.1 -U "${1:-postgres}" -d "${3:-postgres}" -v ON_ERROR_STOP=1 "${@:4}"; }
 for _ in $(seq 60); do sql <<<'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
 sql <<'SQL'

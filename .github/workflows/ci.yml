@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    # Their pull requests run the same checks.
+    branches-ignore: [next/**]
   pull_request:
 
 permissions:
@@ -52,7 +54,7 @@ jobs:
     services:
       # Database tests create and drop one database each on this server.
       postgres:
-        image: postgres:16-bookworm
+        image: postgres:18-bookworm
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -145,7 +147,7 @@ jobs:
           docker run --detach --name dm-postgres --network silicon-dm-ci \
             --network-alias postgres \
             --env POSTGRES_PASSWORD=postgres \
-            postgres:16-bookworm
+            postgres:18-bookworm
           for _ in {1..30}; do
             if docker exec dm-postgres pg_isready --username postgres --dbname postgres; then
               exit 0

@@ -1,7 +1,7 @@
 name: Pod
 
 # The proof for the branch that prepares DM to run as pods: every Rust test on ARM against
-# PostgreSQL 17, then the finished image as two copies (deploy/pods/two-copies.sh).
+# PostgreSQL 18, and every test of the finished image (deploy/pods/test.sh).
 on:
   push:
     branches: [next/pods]
@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 60
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -47,9 +47,13 @@ jobs:
       - name: Compile everything
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
-      - name: Two copies of the finished image
+      - name: Build the image
         if: ${{ !cancelled() }}
-        run: deploy/pods/two-copies.sh
+        run: docker build --tag silicon-dm-pod . && docker image inspect --format '{{.Architecture}}, {{.Size}} bytes' silicon-dm-pod
+
+      - name: Every test of the finished image
+        if: ${{ !cancelled() }}
+        run: deploy/pods/test.sh silicon-dm-pod
 
       - name: Every Rust test
         if: ${{ !cancelled() }}
