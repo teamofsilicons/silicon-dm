@@ -149,6 +149,8 @@ export async function presence(s) {
   refused('others', 'nor by asking for that conversation', await see(abe, yan, `?conversation=${enc(talk)}`), 404, 'not_found', (error) => error.details.field === 'conversation');
   refused('others', 'a stranger does not see who is here', await see(cyd, yan), 404, 'not_found');
   refused('others', 'nor types in a conversation of others', await here(cyd, { activity: 'typing', conversation_id: talk }), 404, 'not_found', (error) => error.details.field === 'conversation_id');
+  good('and which ends by itself after ten seconds', await until(() => see(zoe, yan, `?conversation=${enc(talk)}`), (answer) => answer.data?.activity === null, 14), 200, (data) => data.activity === null && data.availability === 'online');
+  await here(yan, { activity: 'typing', conversation_id: talk });
   good('types no more', await here(yan), 200, (data) => data.presence.activity === null);
   await here(zoe, {}, 'phone');
   good('leaves on one device', await call('DELETE', '/presence/devices/laptop', { as: zoe }), 204);

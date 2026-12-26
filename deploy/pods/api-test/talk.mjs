@@ -80,7 +80,7 @@ export async function messages(s) {
   };
   const everything = await call('POST', at(talk, '/messages'), { as: nia, type: 'message.create', data: full });
   const whole = (data) => has(data, { message: full.message, interface: full.interface, interface_url: full.interface_url, metadata: full.metadata, voice_transcript: full.voice_transcript, gif: full.gif, speech: null, sticker: null, bundle: null, voice: { url: full.voice.permanent_url, ...full.voice } })
-    && has(data.reply, { 'message-id': id, message: text })
+    && has(data.reply, { 'message-id': id }) && data.reply.sender.id === nia.id && has(data.reply.content, { message: text, attachments: [], voice_transcript: null })
     && data.attachments.join() === [`${LINK}/${PRIVATE}.pdf`, `${LINK}/plain`, `${LINK}/clip.mp4`, `${LINK}/note.webm`, full.gif.url].join()
     && data.attachment_details.map((one) => one.kind).join() === 'attachment,attachment,attachment,voice,gif' && data.attachment_details[0].size === 52100 && data.attachment_details[2].width === 1920;
   good('with everything a message can carry', everything, 202, whole);
@@ -232,7 +232,7 @@ export async function messages(s) {
   good('the same request again', await remove(nia, id, { key: removeKey }), 200, empty);
   refused('input', 'a second time', await remove(nia), 409, 'conflict');
   allowed('nothing of it is left for the other one', await get(path(), oli), 200, empty);
-  good('nor in the reply that quoted it', await get(path('', idOf(everything)), oli), 200, (data) => !JSON.stringify(data.reply).includes(text));
+  good('nor in the reply that quoted it', await get(path('', idOf(everything)), oli), 200, (data) => has(data.reply, { 'message-id': id, content: null }));
   good('nor in the search', await find(oli, text), 200, (data) => data.items.length === 0);
   refused('input', 'it cannot be edited', await edit(nia, words('Back')), 409, 'conflict');
   refused('input', 'nor reacted to', await react(oli, '👍'), 409, 'conflict');
