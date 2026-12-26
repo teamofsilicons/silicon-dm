@@ -308,6 +308,30 @@ impl PostgresStore {
         }
     }
 
+    /// Gives back a claim of which nothing was sent, as if it had never been taken, and wakes
+    /// the workers: one with a connection to Ting takes it at once.
+    ///
+    /// # Errors
+    /// Database failures or a lost lease.
+    pub async fn release_ting_delivery(&self, delivery_id: Uuid, lease_id: Uuid) -> AppResult<()> {
+        let released = sqlx::query(
+            "WITH released AS (
+                UPDATE ting_handoffs SET lease_id=NULL,lease_owner=NULL,lease_expires_at=NULL
+                WHERE delivery_id=$1 AND lease_id=$2 AND accepted_at IS NULL
+                RETURNING delivery_id)
+             SELECT pg_notify('dm_delivery',current_schema()) FROM released",
+        )
+        .bind(delivery_id)
+        .bind(lease_id)
+        .fetch_optional(self.pool())
+        .await?;
+        if released.is_some() {
+            Ok(())
+        } else {
+            Err(AppError::conflict("Ting delivery claim is no longer owned"))
+        }
+    }
+
     /// Releases a failed/uncertain attempt for recoverable retry with the same body and key.
     /// Retry counts saturate; no number of transport failures changes message status.
     ///

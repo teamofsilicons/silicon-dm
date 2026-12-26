@@ -100,4 +100,8 @@ impl TingPublisher for ProofTingPublisher {
         }
         result
     }
+
+    fn is_ready(&self) -> bool {
+        self.socket.is_connected()
+    }
 }

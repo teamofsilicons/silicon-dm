@@ -183,6 +183,11 @@ impl TingDeliveryWorker {
             if self.state.lifecycle.stopping.is_cancelled() {
                 break;
             }
+            // Without a connection, leave the queue to a process that has one; the next poll
+            // looks again.
+            if !publisher.is_ready() {
+                break;
+            }
             let deadline = Instant::now() + available;
             let Some(claim) = self
                 .state
@@ -210,6 +215,7 @@ impl TingDeliveryWorker {
                     "ting_recipient_no_longer_participant".into(),
                 ))
             };
+            let not_sent = matches!(outcome, Err(TingFailure::NotConnected));
             let stored = match outcome {
                 Ok(acceptance) => {
                     self.state
@@ -221,6 +227,14 @@ impl TingDeliveryWorker {
                             acceptance.created_at,
                             acceptance.silent,
                         )
+                        .await
+                }
+                // The connection ended after the claim. This is certain, unlike a failed or late
+                // answer: nothing was sent, so it is no attempt and needs no pause.
+                Err(TingFailure::NotConnected) => {
+                    self.state
+                        .store
+                        .release_ting_delivery(claim.delivery_id, claim.lease_id)
                         .await
                 }
                 Err(TingFailure::Blocked) => {
@@ -264,6 +278,9 @@ impl TingDeliveryWorker {
                 } else {
                     return Err(error);
                 }
+            }
+            if not_sent {
+                break;
             }
             processed += 1;
         }
