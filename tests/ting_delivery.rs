@@ -636,7 +636,7 @@ async fn prepared_legacy_handoffs_keep_their_original_bytes_after_upgrade() -> R
         .process_once()
         .await?;
     let after:Vec<(uuid::Uuid,String)>=sqlx::query_as("SELECT delivery_id,request_body FROM ting_handoffs WHERE delivery_id=ANY($1) ORDER BY delivery_id").bind(before.iter().map(|row|row.0).collect::<Vec<_>>()).fetch_all(app.state.store.pool()).await?;
-    assert!(!before.is_empty());
+    assert_ne!(before.len(), 0);
     assert_eq!(before, after);
     assert!(
         recorder

@@ -67,7 +67,7 @@ jobs:
           components: clippy
 
       - name: Compile everything
-        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+        run: cargo clippy --keep-going --locked --workspace --all-targets --all-features -- -D warnings
 
       - name: Build the image
         if: ${{ !cancelled() }}

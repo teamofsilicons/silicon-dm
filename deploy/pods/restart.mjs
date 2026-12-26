@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 const DM = 'http://one:8080';
 const NEIGHBOURS = 'http://neighbours:9001/control/';
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const asked_of_deepgram = async () => (await fetch('http://neighbours:4540/_requests')).json();
 let failures = 0;
 function check(name, ok, detail = '') {
   if (!ok) failures += 1;
@@ -13,6 +14,7 @@ function check(name, ok, detail = '') {
 const control = async (method, path, data) =>
   (await fetch(NEIGHBOURS + path, { method, headers: { 'content-type': 'application/json' }, body: data && JSON.stringify(data) })).json();
 
+const killed = process.argv[2] === 'KILL';
 let stopping = false; // no new work
 let gone = null; // when DM was killed
 let asked_again = 0;
@@ -44,6 +46,7 @@ const { accounts } = await control('GET', 'accounts');
 const token = Object.fromEntries(accounts.map((account) => [account.id, account.token]));
 const uuid = Object.fromEntries(accounts.map((account) => [account.id, account.uuid]));
 await control('DELETE', 'log');
+const rendered = (await asked_of_deepgram()).items.filter((request) => /agent/.test(request.path)).length;
 // Ting takes a moment for each reference and accepts it at the end, whether or not DM is still there to hear it.
 await control('POST', 'refuse', { service: 'ting', path: 'send', delay_ms: 60, count: 1e9 });
 
@@ -82,7 +85,8 @@ async function write(from, to) {
     await sleep(50);
   }
 }
-async function speak() {
+async function speak(after) {
+  await sleep(after);
   while (!stopping) {
     const script = `Said before the end. ${randomUUID().slice(0, 8)}`;
     const answer = await ask(token['si:lab'], 'POST', '/api/v1/messages', { type: 'message.create', data: { recipient_id: 'c:ada', speech: { script } } });
@@ -90,7 +94,7 @@ async function speak() {
     await sleep(3000); // Under the renders one account may cause in a minute.
   }
 }
-await Promise.all([write('c:ada', 'c:ben'), write('c:ben', 'c:ada'), speak(), speak()]);
+await Promise.all([write('c:ada', 'c:ben'), write('c:ben', 'c:ada'), speak(0), speak(1500)]); // One voice begins before the other ends.
 const spoken = sent.filter((message) => message.spoken);
 check('DM was gone, and what got no answer was asked again', gone !== null && asked_again > 0, `${sent.length} messages answered, ${spoken.length} of them spoken; ${asked_again} questions repeated`);
 check('nothing was refused', wrong.length === 0, wrong.slice(0, 3).join('; '));
@@ -122,8 +126,9 @@ while (waiting.length && Date.now() - gone < 90_000) {
 }
 const spoke = Math.round((Date.now() - gone) / 1000);
 check('every spoken message has its audio, by itself, soon after the claims end', waiting.length === 0 && spoke <= 45, waiting.length ? `${waiting.length} still have none after ${spoke} s` : `the last was seen ready ${spoke} s after the end`);
-const { items } = await (await fetch('http://neighbours:4540/_requests')).json();
-console.log(`     ${items.filter((request) => /agent/.test(request.path)).length} renders in all since the stand-in began`);
+const { items } = await asked_of_deepgram();
+const renders = items.filter((request) => /agent/.test(request.path)).length - rendered;
+if (!killed) check('no render was cut off, and none was paid for twice', renders === spoken.length, `${renders} renders for ${spoken.length} spoken messages`);
 
 // The key of a reference is the id of its event in the account's feed, so the two lists must become the same.
 let ting = [];
