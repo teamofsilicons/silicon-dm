@@ -125,6 +125,9 @@ pub(super) async fn invite(
             return Err(kept_to_owners("invite"));
         }
     }
+    if input.member_ids.is_empty() {
+        return Err(member_count());
+    }
     let invitees = invitees(&state, &auth, &input.member_ids).await?;
     let group = state
         .store
@@ -317,11 +320,13 @@ fn not_manager() -> AppError {
     )
 }
 
+fn member_count() -> AppError {
+    AppError::validation("member_ids must name 1 to 100 accounts per request")
+}
+
 async fn resolve(state: &AppState, ids: &[ActorId]) -> AppResult<Vec<Account>> {
     if ids.is_empty() || ids.len() > MAX_MEMBERS_PER_REQUEST {
-        return Err(AppError::validation(
-            "member_ids must name 1 to 100 accounts per request",
-        ));
+        return Err(member_count());
     }
     state.directory().resolve_all(ids).await
 }

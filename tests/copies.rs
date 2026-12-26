@@ -8,7 +8,9 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use silicon_dm::infrastructure::postgres::PostgresStore;
+use silicon_dm::{
+    application::commands::CreateConversationCommand, infrastructure::postgres::PostgresStore,
+};
 use support::{
     BoxError,
     accounts::TestAccount,
@@ -74,6 +76,61 @@ async fn timed_work_and_limits_hold_for_all_copies_together() -> Result<(), BoxE
         .await?;
     assert!(stores[1].spend("lookups", 5).await?, "it refills");
     assert!(!stores[0].spend("lookups", 5).await?);
+    stores[1].pool().close().await;
+    app.close().await
+}
+
+#[tokio::test]
+async fn new_conversations_are_counted_where_they_are_saved() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let stores = two_stores(&app).await?;
+    let ada = TestAccount::carbon("a8K", "c:ada");
+    let others: Vec<TestAccount> = (0..6)
+        .map(|n| TestAccount::carbon(&format!("Pr{n}"), &format!("c:person{n}")))
+        .collect();
+    let with = |n: usize, key: &str| -> Result<CreateConversationCommand, BoxError> {
+        Ok(CreateConversationCommand {
+            creator: ada.actor(),
+            participants: vec![ada.actor(), others[n].actor()],
+            idempotency_key: format!("{key}-with-{n}").parse()?,
+            most_per_hour: 2,
+        })
+    };
+    let mut starting = Vec::new();
+    for n in 0..others.len() {
+        starting.push(stores[n % 2].create_conversation(with(n, "first")?));
+    }
+    let mut started = Vec::new();
+    let mut refused = Vec::new();
+    for (n, outcome) in futures::future::join_all(starting)
+        .await
+        .into_iter()
+        .enumerate()
+    {
+        match outcome {
+            Ok(conversation) => started.push((n, conversation.id)),
+            Err(error) => {
+                assert_eq!(error.code(), "first_contact_limit");
+                refused.push(n);
+            }
+        }
+    }
+    assert_eq!(started.len(), 2, "all at the same moment, on two copies");
+
+    // A repeated request and a conversation that exists are not new ones.
+    for (n, id) in started {
+        for key in ["first", "second"] {
+            let same = stores[1].create_conversation(with(n, key)?).await?;
+            assert_eq!(same.id, id);
+        }
+    }
+    // What was refused left nothing behind: it works with the same key once there is room.
+    sqlx::query("UPDATE conversations SET created_at = created_at - interval '2 hours'")
+        .execute(app.state.store.pool())
+        .await?;
+    stores[0]
+        .create_conversation(with(refused[0], "first")?)
+        .await?;
     stores[1].pool().close().await;
     app.close().await
 }

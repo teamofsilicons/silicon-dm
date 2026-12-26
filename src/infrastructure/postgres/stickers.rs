@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::{
     PostgresStore,
     idempotency::{IdempotencyClaim, IdempotencyResult, claim, complete, request_hash},
-    rows::{parse_actor_id, parse_actor_type, parse_url},
+    rows::{contains_pattern, parse_actor_id, parse_actor_type, parse_url},
 };
 use crate::{
     AppError, AppResult,
@@ -67,20 +67,6 @@ fn limit(message: String, hint: &'static str, limit: impl Into<i64>) -> AppError
     AppError::refused(StatusCode::CONFLICT, "sticker_limit", message)
         .with_hint(hint)
         .with_details(serde_json::json!({ "limit": limit.into() }))
-}
-
-/// `%` and `_` in a search are the characters themselves, not wildcards.
-fn contains_pattern(query: &str) -> String {
-    let mut pattern = String::with_capacity(query.len() + 2);
-    pattern.push('%');
-    for character in query.chars() {
-        if matches!(character, '%' | '_' | '\\') {
-            pattern.push('\\');
-        }
-        pattern.push(character);
-    }
-    pattern.push('%');
-    pattern
 }
 
 impl PostgresStore {

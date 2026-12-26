@@ -20,8 +20,8 @@ use super::{
     idempotency::{IdempotencyClaim, IdempotencyResult, claim, complete, request_hash},
     map_constraint_error,
     rows::{
-        MESSAGE_SIZE_ESTIMATE, parse_actor_id, parse_actor_type, parse_message_status, parse_url,
-        pixels_from_db, pixels_to_db,
+        MESSAGE_SIZE_ESTIMATE, contains_pattern, parse_actor_id, parse_actor_type,
+        parse_message_status, parse_url, pixels_from_db, pixels_to_db,
     },
 };
 
@@ -301,7 +301,7 @@ impl PostgresStore {
             ));
         }
         let before = cursor.as_ref().and_then(Cursor::activity_position);
-        let pattern = format!("%{}%", query.replace('%', "\\%").replace('_', "\\_"));
+        let pattern = contains_pattern(query);
         let rows: Vec<(Uuid, time::OffsetDateTime)> = sqlx::query_as(
             r#"
             SELECT message.id, message.created_at
