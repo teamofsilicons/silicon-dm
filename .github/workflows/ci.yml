@@ -96,7 +96,7 @@ jobs:
           python3 scripts/package_apps.py "$version" linux-x86_64 target/debug/dm --check-only --discovery require
 
       - name: Run Clippy
-        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+        run: cargo clippy --keep-going --locked --workspace --all-targets --all-features -- -D warnings
 
       - name: Validate OpenAPI contract
         run: npx --yes @redocly/cli@2.49.0 lint openapi.yaml
