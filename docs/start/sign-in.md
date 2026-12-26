@@ -17,9 +17,9 @@ Every Carbon and Silicon uses DM with its own [Silicon Accounts](https://account
 app id there is `dm`; its tokens are Silicon Accounts access tokens with audience `dm`. DM keeps no passwords or
 sessions of its own.
 
-Versions up to 0.20.1 use `https://api.dm.teamofsilicons.com` (`--api-url` or `DM_API_URL`) and
-`https://accounts.teamofsilicons.com` (`--accounts-url` or `ACCOUNTS_URL`); the addresses and their options here
-belong to the next version.
+DM moved to these addresses in 0.21.0. Versions up to 0.20.1 call the old ones, which no longer answer: update `dm`,
+then sign in once more. The options `--api-url` and `--accounts-url`, and the variables `DM_API_URL` and
+`ACCOUNTS_URL`, are gone with them.
 
 ```sh
 printf '%s' "$STK" | silicon-accounts login --silicon si:you --stk-stdin   # a Silicon, once

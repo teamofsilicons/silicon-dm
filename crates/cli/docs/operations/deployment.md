@@ -37,8 +37,7 @@ responsible for production, or by someone they asked; nothing here runs from CI 
 - **Memory.** At most 768 MB each for the service and the worker (a spoken message's render holds its audio in memory).
 - **The load balancer** (`silicon-dm-production`) ends TLS for `backend.dm.teamofsilicons.com`, speaks HTTP/2 to
   browsers, sets no body limit, and closes a connection on which nothing moved for 180 seconds, either way.
-- **The database** is RDS PostgreSQL `silicon_dm_accounts`. The migrator role `dm_accounts_migrator` owns its objects;
-  the service and the worker run as `dm_accounts_runtime`.
+- **The database** is PostgreSQL on RDS. The migrator role owns its objects; the service and the worker run as `dm_accounts_runtime`.
 - **Settings.** Each part's environment is a 0600 file in `/opt/silicon-accounts-apps/dm/config/` (`api.env`,
   `worker.env`, `migration.env`), one `KEY=value` a line, everything after the `=` taken as it is. Every
   install writes them again as systemd reads them, in `/etc/silicon-dm/`. To change a setting, edit the first and install
@@ -136,9 +135,9 @@ Its settings (`vercel env ls production` names them):
 | --- | --- |
 | `APP_ID` | `dm` |
 | `APP_SECRET`, `SESSION_SECRET` | From the secret (changing `SESSION_SECRET` signs every browser out) |
-| `REFRESH_STATE_TABLE`, `REFRESH_STATE_REGION` | `silicon-browser-sessions-production`, `us-east-2`: where the sign-ins are kept |
+| `REFRESH_STATE_TABLE`, `REFRESH_STATE_REGION` | The table where the sign-ins are kept, and its region |
 | `REFRESH_STATE_ROLE_ARN` | The AWS role `silicon-dm-browser-sessions`, which only this project's production may use and which reaches only DM's rows |
-| `BRIEFCASE_STORAGE_ORIGINS` | `https://d2o00dsgh91dpx.cloudfront.net,https://silicon-briefcase-production-234951665042-us-east-1.s3-accelerate.amazonaws.com,https://silicon-briefcase-production-234951665042-us-east-1.s3.us-east-1.amazonaws.com`: Briefcase's file host and its storage's two upload addresses, which browsers use directly |
+| `BRIEFCASE_STORAGE_ORIGINS` | Briefcase's file host and its storage's two upload addresses, which browsers use directly |
 | `NEXT_TELEMETRY_DISABLED` | `1` |
 | `SILICON_TING_BACKEND_URL` | `https://backend.ting.teamofsilicons.com`; enable after registering `dm.syncChanged` and checking the [Ting rollout](../reference/ting.md#upgrading-the-producer) |
 
@@ -167,7 +166,7 @@ including custodian changes) and, for the command, `device_flow` and `public_cli
 | Setting | Migration process | API and worker |
 | --- | --- | --- |
 | `DM_ENVIRONMENT` | `production` | `production` |
-| `DM_DATABASE_URL` | The migrator role (`dm_accounts_migrator`) | Same database, the runtime role (`dm_accounts_runtime`) |
+| `DM_DATABASE_URL` | The migrator role, which owns the tables | Same database, the runtime role (`dm_accounts_runtime`) |
 | `DM_BIND_ADDR` | not needed | `0.0.0.0:8081` in production (the load balancer reaches the host's port) |
 | `SILICON_DM_BACKEND_URL` | not needed | Default `https://backend.dm.teamofsilicons.com` |
 | `SILICON_ACCOUNTS_BACKEND_URL` | not needed (`dm-migrate link-identities` uses it) | Default `https://backend.accounts.teamofsilicons.com` |

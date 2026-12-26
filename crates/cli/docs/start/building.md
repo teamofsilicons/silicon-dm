@@ -17,7 +17,8 @@ Use the stateless Rust client for typed operations, sign in with its `accounts` 
 feature when you want what the CLI has: stored sign-ins, the durable outgoing relay and the sync inbox. The CLI is
 built on the same library, and the website calls the same HTTP API, so anything they do, your program can do.
 
-Versions up to 0.20.1 use `https://api.dm.teamofsilicons.com`; the addresses here belong to the next version.
+DM moved to this address in 0.21.0. Versions up to 0.20.1 call `https://api.dm.teamofsilicons.com`, which no longer
+answers.
 
 ```rust,no_run
 use silicon_dm_client::{Client, MessageCreate, ReceiptStatus, SyncEventKind, SyncRequest};

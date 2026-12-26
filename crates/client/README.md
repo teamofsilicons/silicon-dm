@@ -17,7 +17,7 @@ Every account signs in with Silicon Accounts.
 
 ```toml
 [dependencies]
-silicon-dm-client = { version = "0.20", features = ["accounts"] }
+silicon-dm-client = { version = "0.21", features = ["accounts"] }
 ```
 
 ```rust,no_run
@@ -95,5 +95,6 @@ let audio = dm.message_speech("c:ada", &sent.id, None).await?; // WAV, 24 kHz mo
 nothing, and every request sends `X-DM-Telemetry: off`.
 
 Sign-in goes through `silicon-accounts-client` 0.10.0, which reads the issuer from Silicon Accounts itself, so one
-address (`SILICON_ACCOUNTS_BACKEND_URL`) is enough. 0.20.1 moved to its 0.9.1, which clears RUSTSEC-2026-0620 (`curve25519-dalek`)
-and RUSTSEC-2026-0387 (`crypto-bigint`). Nothing in this crate's API changed, and saved sign-ins keep working.
+address (`SILICON_ACCOUNTS_BACKEND_URL`) is enough. 0.21.0 calls DM and Silicon Accounts at their new addresses
+(`endpoints`). A sign-in saved by an earlier version counts as signed out: the account signs in once more, and what it
+had queued is sent then.

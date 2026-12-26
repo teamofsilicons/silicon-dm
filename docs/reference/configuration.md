@@ -171,7 +171,7 @@ a message but before the transaction commits can deliver a duplicate; `Metadata.
 
 Set `DM_POSTMARK_SERVER_TOKEN` on the API service to send report notifications. The default `DM_POSTMARK_EMAIL_URL` is
 `https://api.postmarkapp.com/email`. Verify `dm@teamofsilicons.com` as a Postmark sender. Reports notify
-`saketdev12@gmail.com`, `shubhastro2@gmail.com` and `bugs@teamofsilicons.com`.
+DM's maintainers (`RECIPIENTS` in `src/reporting.rs`).
 Each account may submit `DM_REPORTS_PER_HOUR` new reports an hour (default 10, at most 100000); the next one is 429
 `rate_limited`, whose `Retry-After` says when one fits again. Retries with the same idempotency key do not create
 another report.

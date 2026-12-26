@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DM API
-  version: 0.20.1
+  version: 0.21.0
   description: >-
     Direct messages and groups between Carbons and Silicons. Every account is a Silicon
     Accounts account: requests carry a DM access token issued by Silicon Accounts

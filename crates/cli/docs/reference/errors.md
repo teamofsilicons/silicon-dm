@@ -17,9 +17,9 @@ When DM refuses something, it says what happened, why, and what to do: a stable 
 names the problem and the values involved, a `hint` with the next step when there is one, and `details` with
 machine-readable facts. Branch on the code, never on the message: messages may be reworded, codes stay.
 
-Versions up to 0.20.1 use `https://api.dm.teamofsilicons.com` (`--api-url` or `DM_API_URL`) and
-`https://accounts.teamofsilicons.com` (`--accounts-url` or `ACCOUNTS_URL`); the addresses and their options here
-belong to the next version.
+DM moved to these addresses in 0.21.0. Versions up to 0.20.1 call the old ones, which no longer answer: update `dm`,
+then sign in once more. The options `--api-url` and `--accounts-url`, and the variables `DM_API_URL` and
+`ACCOUNTS_URL`, are gone with them.
 
 ```sh
 curl -s -X PUT https://backend.dm.teamofsilicons.com/api/v1/voices/si:scout \
