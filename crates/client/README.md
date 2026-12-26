@@ -94,5 +94,6 @@ let audio = dm.message_speech("c:ada", &sent.id, None).await?; // WAV, 24 kHz mo
 0.16 records no telemetry: `with_telemetry`, `with_source` and `telemetry` are deprecated and do
 nothing, and every request sends `X-DM-Telemetry: off`.
 
-0.20.1 signs in through `silicon-accounts-client` 0.9.1, which clears RUSTSEC-2026-0620 (`curve25519-dalek`)
+Sign-in goes through `silicon-accounts-client` 0.10.0, which reads the issuer from Silicon Accounts itself, so one
+address (`SILICON_ACCOUNTS_BACKEND_URL`) is enough. 0.20.1 moved to its 0.9.1, which clears RUSTSEC-2026-0620 (`curve25519-dalek`)
 and RUSTSEC-2026-0387 (`crypto-bigint`). Nothing in this crate's API changed, and saved sign-ins keep working.

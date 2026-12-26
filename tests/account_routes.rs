@@ -413,7 +413,7 @@ async fn an_old_photo_link_is_handed_out_as_it_is_now_and_stays_saved_as_it_was(
 -> Result<(), BoxError> {
     let app = TestApp::start().await?;
     let ada = TestAccount::carbon("a8K", "c:ada");
-    let bo = TestAccount::carbon("b9L", "c:bo");
+    let bo = TestAccount::carbon("b9L", "c:ben");
     app.accounts.add_accounts(&[&ada, &bo]).await;
     let (ada_token, bo_token) = (app.accounts.token(&ada), app.accounts.token(&bo));
     for token in [&ada_token, &bo_token] {
@@ -434,7 +434,7 @@ async fn an_old_photo_link_is_handed_out_as_it_is_now_and_stays_saved_as_it_was(
         .post(
             "/api/v1/messages",
             &ada_token,
-            json!({"recipient_id": "c:bo", "message": "hi"}),
+            json!({"recipient_id": "c:ben", "message": "hi"}),
         )
         .await?;
     assert_eq!(status, StatusCode::ACCEPTED, "{sent}");

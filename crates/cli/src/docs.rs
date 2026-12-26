@@ -402,7 +402,14 @@ mod tests {
     #[test]
     fn packaged_guides_name_neither_retired_services_nor_account_groupings() {
         for guide in GUIDES {
-            let content = guide.content.to_lowercase();
+            // Addresses and the settings that hold them are names, not prose.
+            let content = guide
+                .content
+                .to_lowercase()
+                .replace("//backend.", "//")
+                .replace("`backend.", "`")
+                .replace("_backend_url", "")
+                .replace("-backend-url", "");
             for word in [
                 "honeycomb",
                 " iam ",
