@@ -10,8 +10,8 @@
  */
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Input } from "@/components/silicon-ui/input/input";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Input } from "@teamofsilicons/silicon-ui/input";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { addCustomEmoji, removeCustomEmoji } from "@/lib/chat/api";
 import { emojiName, nameFromFile } from "@/lib/chat/emoji";

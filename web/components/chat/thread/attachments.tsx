@@ -18,7 +18,7 @@
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type SyntheticEvent } from "react";
 import { useReducedMotion } from "motion/react";
 import { ChevronLeft, ChevronRight, Download, FileArchive, FileText, Film, ImageOff, Music, Pause, Play, RotateCw } from "lucide-react";
-import { Dialog, DialogContent } from "@/components/silicon-ui/dialog/dialog";
+import { Dialog, DialogContent } from "@teamofsilicons/silicon-ui/dialog";
 import { clockDuration, fileSize } from "@/lib/chat/format";
 import { attachmentName, safeHttpsUrl, type MediaKind } from "@/lib/chat/media";
 import { readJson, writeJson } from "@/lib/chat/storage";

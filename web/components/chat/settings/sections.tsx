@@ -7,11 +7,11 @@
  */
 import { useState, useSyncExternalStore } from "react";
 import { ExternalLink } from "lucide-react";
-import { Button } from "@/components/silicon-ui/button/button";
-import { Input } from "@/components/silicon-ui/input/input";
-import { RadioCards } from "@/components/silicon-ui/radio-cards/radio-cards";
-import { Switch } from "@/components/silicon-ui/switch/switch";
-import { Textarea } from "@/components/silicon-ui/textarea/textarea";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { Input } from "@teamofsilicons/silicon-ui/input";
+import { RadioCards } from "@teamofsilicons/silicon-ui/radio-cards";
+import { Switch } from "@teamofsilicons/silicon-ui/switch";
+import { Textarea } from "@teamofsilicons/silicon-ui/textarea";
 import { KindMarker } from "@/components/foundation/account/account-chip";
 import { ButtonLink } from "@/components/foundation/button-link";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";

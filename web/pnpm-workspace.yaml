@@ -3,3 +3,7 @@ onlyBuiltDependencies:
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+overrides:
+  # Silicon UI 0.10.0 asks for motion 13. With two copies, this site's MotionConfig (reduced motion) would not reach its
+  # components, so it uses the site's own version. Remove this once the site is on Silicon UI 0.10.1 or newer.
+  '@teamofsilicons/silicon-ui>motion': 14.0.0

@@ -11,9 +11,9 @@
  */
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import SegmentedControl from "@/components/silicon-ui/segmented-control/segmented-control";
-import { Select } from "@/components/silicon-ui/select/select";
-import { Switch } from "@/components/silicon-ui/switch/switch";
+import SegmentedControl from "@teamofsilicons/silicon-ui/segmented-control";
+import { Select } from "@teamofsilicons/silicon-ui/select";
+import { Switch } from "@teamofsilicons/silicon-ui/switch";
 import { ErrorAlert } from "@/components/foundation/feedback/error-alert";
 import { accountName } from "@/lib/chat/address";
 import { fullTime } from "@/lib/chat/format";

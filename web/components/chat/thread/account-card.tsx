@@ -10,10 +10,10 @@
  * conversation and C copies the id, and a card opened by keyboard focus says so.
  */
 import { useState, type KeyboardEvent, type ReactNode } from "react";
-import { HoverCard } from "@/components/silicon-ui/hover-card/hover-card";
-import { Button } from "@/components/silicon-ui/button/button";
-import { CopyButton } from "@/components/silicon-ui/copy-button/copy-button";
-import { Kbd } from "@/components/silicon-ui/shortcut-recorder/shortcut-recorder";
+import { HoverCard } from "@teamofsilicons/silicon-ui/hover-card";
+import { Button } from "@teamofsilicons/silicon-ui/button";
+import { CopyButton } from "@teamofsilicons/silicon-ui/copy-button";
+import { Kbd } from "@teamofsilicons/silicon-ui/shortcut-recorder";
 import { accountName, firstName } from "@/lib/chat/address";
 import { lastSeen } from "@/lib/chat/format";
 import type { AccountRef, Presence } from "@/lib/chat/types";
@@ -56,7 +56,7 @@ function AccountCard({ account, keyboard }: { account: AccountRef; keyboard: boo
       {custodian ? <p className={styles.cardLine}>Looked after by {actions.isSelf(custodian) ? "you" : accountName(custodian)}</p> : null}
       {account.deleted ? <p className={styles.cardLine}>This account was deleted.</p> : self ? null : (
         <div className={styles.cardActions}>
-          <Button size="sm" variant="secondary" onClick={() => actions.openDirect(account)}>Message {firstName(account)}</Button>
+          <Button size="sm" variant="secondary" onClick={() => actions.openDirect(account)}>{`Message ${firstName(account)}`}</Button>
           {keyboard ? (
             <span className={styles.cardHint}>
               <Kbd size="sm">Enter</Kbd> message <span aria-hidden="true">·</span> <Kbd size="sm">C</Kbd> copy the id

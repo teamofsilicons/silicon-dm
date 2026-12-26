@@ -11,10 +11,10 @@
  * sideways inside it) and grows with what is open, so the dialog is the one thing that scrolls up and down.
  */
 import { useLayoutEffect, useState } from "react";
-import { CopyButton } from "@/components/silicon-ui/copy-button/copy-button";
-import { CodeBlock } from "@/components/silicon-ui/code-block/code-block";
-import { Dialog, DialogContent } from "@/components/silicon-ui/dialog/dialog";
-import { JsonViewer } from "@/components/silicon-ui/json-viewer/json-viewer";
+import { CopyButton } from "@teamofsilicons/silicon-ui/copy-button";
+import { CodeBlock } from "@teamofsilicons/silicon-ui/code-block";
+import { Dialog, DialogContent } from "@teamofsilicons/silicon-ui/dialog";
+import { JsonViewer } from "@teamofsilicons/silicon-ui/json-viewer";
 import { accountName, messageUrl } from "@/lib/chat/address";
 import { clockTime, fullTime } from "@/lib/chat/format";
 import { dayLabel } from "@/lib/chat/timeline";

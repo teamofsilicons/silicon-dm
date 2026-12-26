@@ -12,8 +12,8 @@
  */
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { LoaderCircle, Pause, Play } from "lucide-react";
-import SegmentedControl from "@/components/silicon-ui/segmented-control/segmented-control";
-import { TextShimmer } from "@/components/silicon-ui/text-shimmer/text-shimmer";
+import SegmentedControl from "@teamofsilicons/silicon-ui/segmented-control";
+import { TextShimmer } from "@teamofsilicons/silicon-ui/text-shimmer";
 import { clockDuration } from "@/lib/chat/format";
 import type { PlaybackSpeed } from "@/lib/chat/settings";
 import { barHeight, resamplePeaks } from "@/lib/voice/peaks";

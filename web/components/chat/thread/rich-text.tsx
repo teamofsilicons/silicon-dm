@@ -11,7 +11,7 @@
 import { isValidElement, memo, useEffect, useMemo, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { CopyButton } from "@/components/silicon-ui/copy-button/copy-button";
+import { CopyButton } from "@teamofsilicons/silicon-ui/copy-button";
 import { splitCustomEmoji } from "@/lib/chat/emoji";
 import type { Block } from "@/lib/chat/markdown";
 import type { MessageEmoji } from "@/lib/chat/types";

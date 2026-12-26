@@ -14,7 +14,7 @@
  */
 import { useEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { createPortal } from "react-dom";
-import { FileDropzone } from "@/components/silicon-ui/file-dropzone/file-dropzone";
+import { FileDropzone } from "@teamofsilicons/silicon-ui/file-dropzone";
 import { BRIEFCASE_DAILY_BYTES } from "@/lib/upload/client";
 import { snapshotDrop, type DropSnapshot } from "@/lib/upload/drop";
 import { bytesWords } from "@/lib/upload/progress";
