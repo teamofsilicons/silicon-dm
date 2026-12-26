@@ -910,7 +910,7 @@ mod tests {
             name: None,
             content_type: None,
             size: None,
-            duration_milliseconds: 4_200,
+            duration_milliseconds: Some(4_200),
         };
         let message = |text: &str, transcript: &str| MessageCreate {
             text: Some(text.to_owned()),

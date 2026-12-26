@@ -125,20 +125,32 @@ struct MessagePinRecord {
     pinned_at: OffsetDateTime,
 }
 
-/// What a message's JSON adds to the sizes [`MESSAGE_SIZE_ESTIMATE`] counts (its other
-/// fields, attachments and the like), so a batch of small messages is planned close to its
-/// real size.
+/// What a message's JSON adds to the sizes [`MESSAGE_SIZE_ESTIMATE`] counts: its other fields.
 const ESTIMATE_OVERHEAD_BYTES: usize = 4096;
 
-/// SQL for the bytes a message's text, transcript and history take (`message` is the row):
-/// cheap to read, and close to its JSON size, which those dominate.
+/// SQL for the bytes that everything of any length in a message's answer takes (`message` is
+/// the row): its text, transcript, `metadata`, links (an answer names each twice) and history,
+/// and the message it replies to, which the answer quotes. A page is chosen by it, so what it
+/// leaves out is read without a limit.
 pub(crate) const MESSAGE_SIZE_ESTIMATE: &str =
     "(COALESCE(octet_length(message.text_content), 0)::bigint
     + COALESCE(octet_length(message.voice_transcript), 0)::bigint
+    + octet_length(message.metadata::text)::bigint
+    + COALESCE((SELECT sum(2 * octet_length(attachment.permanent_url)
+                           + COALESCE(octet_length(attachment.name), 0))
+                FROM message_attachments AS attachment
+                WHERE attachment.message_id = message.id), 0)
     + COALESCE((SELECT octet_length(history.history::text)::bigint
                        + COALESCE(octet_length(history.content::text), 0)::bigint
                 FROM message_history AS history
-                WHERE history.message_id = message.id), 0))";
+                WHERE history.message_id = message.id), 0)
+    + COALESCE((SELECT COALESCE(octet_length(quoted.text_content), 0)::bigint
+                       + COALESCE(octet_length(quoted.voice_transcript), 0)::bigint
+                       + COALESCE((SELECT sum(octet_length(attachment.permanent_url))
+                                   FROM message_attachments AS attachment
+                                   WHERE attachment.message_id = quoted.id), 0)
+                FROM messages AS quoted
+                WHERE quoted.id = message.reply_to_message_id), 0))";
 
 impl PostgresStore {
     /// Size estimates for messages, in the order given (missing ones are left out).
@@ -162,52 +174,37 @@ impl PostgresStore {
             .collect())
     }
 
-    /// Loads messages in order while their JSON stays within [`MESSAGE_PAGE_BYTE_BUDGET`]
-    /// (the first always comes, so every message stays retrievable). Batches are planned from
-    /// size estimates so a message past the budget is never hydrated, and an ordinary page is
-    /// one batch: five queries, not five per message.
+    /// Loads messages in order while they stay within [`MESSAGE_PAGE_BYTE_BUDGET`] (the first
+    /// always comes, so every message stays retrievable). The size estimates choose them, so a
+    /// message past the budget is never read, and a page is one batch: five queries, not five
+    /// per message.
     pub(crate) async fn load_messages_within_budget(
         &self,
         candidates: &[(Uuid, i64)],
     ) -> AppResult<Vec<Message>> {
-        let mut items = Vec::with_capacity(candidates.len());
-        let mut payload_bytes: usize = 0;
-        let mut next = 0;
-        'page: while next < candidates.len() {
-            let mut batch = Vec::new();
-            let mut planned = payload_bytes;
-            while let Some((id, estimate)) = candidates.get(next) {
-                let estimate = usize::try_from(*estimate)
-                    .unwrap_or(usize::MAX)
-                    .saturating_add(ESTIMATE_OVERHEAD_BYTES);
-                let first = items.is_empty() && batch.is_empty();
-                if !first && planned.saturating_add(estimate) > MESSAGE_PAGE_BYTE_BUDGET {
-                    break;
-                }
-                batch.push(*id);
-                planned = planned.saturating_add(estimate);
-                next += 1;
-                if planned >= MESSAGE_PAGE_BYTE_BUDGET {
-                    break;
-                }
-            }
-            if batch.is_empty() {
+        let mut planned: usize = 0;
+        let mut ids = Vec::with_capacity(candidates.len());
+        for (id, estimate) in candidates {
+            planned = planned
+                .saturating_add(usize::try_from(*estimate).unwrap_or(usize::MAX))
+                .saturating_add(ESTIMATE_OVERHEAD_BYTES);
+            if !ids.is_empty() && planned > MESSAGE_PAGE_BYTE_BUDGET {
                 break;
             }
-            for message in self.load_messages(&batch).await? {
-                let bytes = message_payload_bytes(&message)?;
-                if !items.is_empty()
-                    && payload_bytes.saturating_add(bytes) > MESSAGE_PAGE_BYTE_BUDGET
-                {
-                    break 'page;
-                }
-                payload_bytes = payload_bytes.saturating_add(bytes);
-                items.push(message);
-                if payload_bytes >= MESSAGE_PAGE_BYTE_BUDGET {
-                    break 'page;
-                }
-            }
+            ids.push(*id);
         }
+        let mut items = self.load_messages(&ids).await?;
+        // What JSON escapes takes more bytes than the estimate says.
+        let mut payload_bytes: usize = 0;
+        let mut fitting = 0;
+        for message in &items {
+            payload_bytes = payload_bytes.saturating_add(message_payload_bytes(message)?);
+            if fitting > 0 && payload_bytes > MESSAGE_PAGE_BYTE_BUDGET {
+                break;
+            }
+            fitting += 1;
+        }
+        items.truncate(fitting);
         Ok(items)
     }
 

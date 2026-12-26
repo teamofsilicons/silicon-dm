@@ -35,7 +35,7 @@ conversations are limited per hour so that one account cannot write to everyone 
 | A bundle | 1 to 100 of your messages | 422 `validation_error` |
 | A request body | 1 MiB. A message, an edit, a bundle or a draft: 3 MiB. `POST /speech` and `POST /reports`: 64 KiB. `DM_MAX_HTTP_BODY_BYTES` can lower the first two | 413 `payload_too_large` |
 | JSON values in one request | 2,000: every object, list, text, number, `true`, `false` and `null`, those in `metadata` too. A message with 100 attachments and all their details has about 800. Many small values cost DM far more memory than their bytes | 413 `payload_too_large` |
-| A page of messages or conversations | `limit` 1 to 100, default 50 | 422 `validation_error` |
+| A page of messages or conversations | `limit` 1 to 100, default 50. A page of very long messages ends after about 16 MiB, so it may have fewer: go on with `next_cursor` until it is null | 422 `validation_error` |
 | A message search query | 1 to 200 non-control Unicode characters | 422 `validation_error` |
 | Interface name on a message | at most 200 non-control characters | 422 `validation_error` |
 | Interface URL on a message | empty, or a credential-free `https` URL of at most 2,048 characters | 422 `validation_error` |

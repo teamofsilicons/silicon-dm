@@ -246,3 +246,96 @@ async fn the_setting_bounds_messages_and_everything_below_it() -> Result<(), Box
     )?;
     app.close().await
 }
+
+/// Follows a list to its end: the codes of its messages, and the bytes of its largest page.
+async fn pages(app: &TestApp, reader: &str, path: &str) -> Result<(Vec<Value>, usize), BoxError> {
+    let (mut codes, mut largest, mut cursor) = (Vec::new(), 0, String::new());
+    loop {
+        let page = app.get(&format!("{path}limit=100{cursor}"), reader).await?;
+        expect_status(&page, StatusCode::OK)?;
+        let items = page.1["items"].as_array().cloned().unwrap_or_default();
+        assert!(!items.is_empty(), "every page has a message");
+        largest = largest.max(serde_json::to_vec(&page.1)?.len());
+        codes.extend(items.iter().map(|item| item["message-id"].clone()));
+        match page.1["next_cursor"].as_str() {
+            Some(next) => cursor = format!("&cursor={next}"),
+            None => return Ok((codes, largest)),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_page_of_the_largest_messages_comes_in_parts() -> Result<(), BoxError> {
+    const PAGE: usize = 17 * 1024 * 1024;
+    let People { app, ada, cos } = people(TestApp::start().await?).await;
+    let mut codes = Vec::new();
+    let mut place = String::new();
+    // Eight messages whose metadata fills the request: 22 MB together.
+    for _ in 0..8 {
+        let sent = app
+            .post(
+                "/api/v1/messages",
+                &ada,
+                json!({
+                    "recipient_id": "si:cos", "message": "needle",
+                    "attachments": [{"permanent_url": "https://files.example/a.pdf", "name": "a.pdf"}],
+                    "metadata": {"fill": "x".repeat(2_800_000)},
+                }),
+            )
+            .await?;
+        expect_status(&sent, StatusCode::ACCEPTED)?;
+        place = format!(
+            "/api/v1/conversations/{}",
+            sent.1["conversation_id"].as_str().unwrap_or_default()
+        );
+        let code = sent.1["message-id"].as_str().unwrap_or_default();
+        let pinned = app
+            .call(
+                Method::PUT,
+                &format!("{place}/messages/{code}/pin"),
+                Some(&ada),
+                None,
+                &[],
+            )
+            .await?;
+        assert!(pinned.0.is_success(), "{}", pinned.1["error"]);
+        codes.insert(0, sent.1["message-id"].clone());
+    }
+    for path in [
+        format!("{place}/messages?"),
+        format!("{place}/media?kind=files&"),
+        format!("{place}/pinned-messages?"),
+        "/api/v1/search?q=needle&".to_owned(),
+    ] {
+        let (found, largest) = pages(&app, &cos, &path).await?;
+        assert_eq!(found, codes, "{path} has every message once, newest first");
+        assert!(largest < PAGE, "{path} answered {largest} bytes at once");
+    }
+
+    // An answer quotes the message it replies to, so sixty short ones can be as long.
+    let long = app
+        .post(
+            &format!("{place}/messages"),
+            &ada,
+            json!({"message": "🙂".repeat(100_000)}),
+        )
+        .await?;
+    expect_status(&long, StatusCode::ACCEPTED)?;
+    for _ in 0..60 {
+        let reply = app
+            .post(
+                &format!("{place}/messages"),
+                &ada,
+                json!({"message": "short", "reply": {"message-id": long.1["message-id"]}}),
+            )
+            .await?;
+        expect_status(&reply, StatusCode::ACCEPTED)?;
+    }
+    let (found, largest) = pages(&app, &cos, &format!("{place}/messages?")).await?;
+    assert_eq!(found.len(), 69);
+    assert!(
+        largest < PAGE,
+        "the replies answered {largest} bytes at once"
+    );
+    app.close().await
+}

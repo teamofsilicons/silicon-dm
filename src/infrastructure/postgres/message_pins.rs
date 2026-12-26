@@ -83,15 +83,17 @@ impl PostgresStore {
         .bind(i64::from(limit) + 1)
         .fetch_all(self.pool())
         .await?;
-        let has_next = rows.len() > usize::from(limit);
-        let rows = rows
-            .into_iter()
+        let ids = rows
+            .iter()
             .take(usize::from(limit))
+            .map(|row| row.message_id)
             .collect::<Vec<_>>();
-        let ids = rows.iter().map(|row| row.message_id).collect::<Vec<_>>();
-        let items = self.load_messages(&ids).await?;
-        let next_cursor = if has_next {
-            rows.last()
+        let estimates = self.message_size_estimates(&ids).await?;
+        let items = self.load_messages_within_budget(&estimates).await?;
+        let next_cursor = if items.len() < rows.len() {
+            items
+                .last()
+                .and_then(|message| rows.iter().find(|row| row.message_id == message.id))
                 .map(|row| {
                     Cursor::activity("pinned_messages", row.pinned_at, row.message_id).encode()
                 })
