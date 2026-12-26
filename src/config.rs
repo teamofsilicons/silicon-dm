@@ -308,8 +308,14 @@ pub struct ServerSettings {
     pub request_timeout: Duration,
     /// Maximum accepted HTTP body size.
     pub max_body_bytes: usize,
-    /// Graceful-shutdown deadline.
+    /// Graceful-shutdown deadline, for everything a stopping process still finishes.
     pub shutdown_timeout: Duration,
+    /// How long a stopping process still takes requests while `/readyz` already says 503, so a
+    /// load balancer has turned away before the port closes (`DM_SHUTDOWN_DRAIN_SECONDS`).
+    pub drain: Duration,
+    /// Where the worker process answers `/healthz` and `/readyz`; unset, it opens no port
+    /// (`DM_WORKER_HEALTH_ADDR`).
+    pub worker_health_addr: Option<SocketAddr>,
 }
 
 /// PostgreSQL connection-pool policy.
@@ -325,6 +331,9 @@ pub struct DatabaseSettings {
     pub acquire_timeout: Duration,
     /// Per-statement deadline.
     pub statement_timeout: Duration,
+    /// One connection listens for every role instead of one each, besides `max_connections`
+    /// (`DM_DATABASE_SHARED_LISTENER`).
+    pub shared_listener: bool,
 }
 
 /// Silicon Accounts settings. DM is the app `dm`; Carbons and Silicons sign in with
@@ -584,8 +593,12 @@ impl Settings {
             request_timeout: duration_seconds("DM_REQUEST_TIMEOUT_SECONDS", 15)?,
             max_body_bytes: parse_or("DM_MAX_HTTP_BODY_BYTES", "134217728")?,
             shutdown_timeout: duration_seconds("DM_SHUTDOWN_TIMEOUT_SECONDS", 30)?,
+            drain: Duration::from_secs(parse_or("DM_SHUTDOWN_DRAIN_SECONDS", "0")?),
+            worker_health_addr: optional("DM_WORKER_HEALTH_ADDR")
+                .map(|address| parse_value("DM_WORKER_HEALTH_ADDR", &address))
+                .transpose()?,
         };
-        let database = database_settings()?;
+        let database = database_settings("DM_DATABASE_URL")?;
         let accounts_url = endpoints::address(
             endpoints::ACCOUNTS_BACKEND_URL_VARIABLE,
             endpoints::ACCOUNTS_BACKEND_URL,
@@ -710,6 +723,12 @@ impl Settings {
                 "must not exceed DM_DATABASE_MAX_CONNECTIONS",
             ));
         }
+        if self.server.drain >= self.server.shutdown_timeout {
+            return Err(invalid(
+                "DM_SHUTDOWN_DRAIN_SECONDS",
+                "must be shorter than DM_SHUTDOWN_TIMEOUT_SECONDS, which includes it",
+            ));
+        }
         if self.server.max_body_bytes == 0 || self.server.max_body_bytes > MAX_HTTP_BODY_BYTES {
             return Err(invalid(
                 "DM_MAX_HTTP_BODY_BYTES",
@@ -775,6 +794,18 @@ impl Settings {
     }
 }
 
+/// Threads that serve requests (`DM_RUNTIME_THREADS`); `None`, the default, is one for each
+/// processor.
+///
+/// # Errors
+///
+/// Returns an invalid-variable error for anything but a positive number.
+pub fn runtime_threads() -> Result<Option<NonZeroUsize>, SettingsError> {
+    optional("DM_RUNTIME_THREADS")
+        .map(|threads| parse_value("DM_RUNTIME_THREADS", &threads))
+        .transpose()
+}
+
 impl MigrationSettings {
     /// Loads settings needed by `dm-migrate`.
     ///
@@ -783,7 +814,13 @@ impl MigrationSettings {
     /// Returns a redacted configuration error.
     pub fn from_env() -> Result<Self, SettingsError> {
         let environment = parse_or("DM_ENVIRONMENT", "development")?;
-        let database = database_settings()?;
+        // The role that owns the tables may have an address of its own, which the programs
+        // that serve never get.
+        let database = database_settings(if optional("DM_MIGRATOR_DATABASE_URL").is_some() {
+            "DM_MIGRATOR_DATABASE_URL"
+        } else {
+            "DM_DATABASE_URL"
+        })?;
         validate_database_transport(&database.url, environment)?;
         Ok(Self {
             environment,
@@ -809,13 +846,14 @@ impl FromStr for RuntimeEnvironment {
     }
 }
 
-fn database_settings() -> Result<DatabaseSettings, SettingsError> {
+fn database_settings(url: &'static str) -> Result<DatabaseSettings, SettingsError> {
     Ok(DatabaseSettings {
-        url: SecretString::from(required("DM_DATABASE_URL")?),
+        url: SecretString::from(required(url)?),
         max_connections: parse_or("DM_DATABASE_MAX_CONNECTIONS", "16")?,
         min_connections: parse_or("DM_DATABASE_MIN_CONNECTIONS", "1")?,
         acquire_timeout: duration_seconds("DM_DATABASE_ACQUIRE_TIMEOUT_SECONDS", 5)?,
         statement_timeout: duration_seconds("DM_DATABASE_STATEMENT_TIMEOUT_SECONDS", 10)?,
+        shared_listener: parse_or("DM_DATABASE_SHARED_LISTENER", "false")?,
     })
 }
 

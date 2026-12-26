@@ -53,21 +53,25 @@ impl PostgresStore {
     ///
     /// Propagates listener connection or PostgreSQL `LISTEN` failures.
     pub async fn subscribe_delivery_wakeups(&self) -> AppResult<Option<PgListener>> {
-        self.dedicated_listener(DELIVERY_NOTIFICATION_CHANNEL).await
+        self.dedicated_listener(&[DELIVERY_NOTIFICATION_CHANNEL])
+            .await
     }
 
     /// A `LISTEN` on its own connection, outside the query pool: a listener holds its
     /// connection for as long as it lives, and three of them (the sync hub, the Ting worker,
     /// the speech worker) would otherwise keep three of the pool's connections for good
-    /// (production uses eight). Durable polling stays authoritative, so a deployment that
+    /// (production uses eight). With `DM_DATABASE_SHARED_LISTENER` one connection serves all. Durable polling stays authoritative, so a deployment that
     /// limits DM to one connection gets no listener at all (`None`).
-    pub(crate) async fn dedicated_listener(&self, channel: &str) -> AppResult<Option<PgListener>> {
+    pub(crate) async fn dedicated_listener(
+        &self,
+        channels: &[&str],
+    ) -> AppResult<Option<PgListener>> {
         if self.pool().options().get_max_connections() < 2 {
             return Ok(None);
         }
         let options = (*self.pool().connect_options())
             .clone()
-            .application_name(channel);
+            .application_name(&channels.join("+"));
         let pool = PgPoolOptions::new()
             .max_connections(1)
             .min_connections(0)
@@ -78,7 +82,7 @@ impl PostgresStore {
             .await
             .map_err(AppError::database)?;
         let mut listener = PgListener::connect_with(&pool).await?;
-        listener.listen(channel).await?;
+        listener.listen_all(channels.iter().copied()).await?;
         Ok(Some(listener))
     }
 

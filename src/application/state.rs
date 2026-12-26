@@ -29,6 +29,8 @@ pub struct AppState {
     pub gifs: Arc<dyn GifProvider>,
     /// Speech and transcription (Deepgram), when configured.
     pub speech: super::speech::SpeechService,
+    /// Whether this process is stopping, and what it finishes first.
+    pub lifecycle: crate::shutdown::Lifecycle,
 }
 
 impl AppState {

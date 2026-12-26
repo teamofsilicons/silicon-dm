@@ -49,6 +49,8 @@ pub fn settings(
             request_timeout: Duration::from_secs(15),
             max_body_bytes: 134_217_728,
             shutdown_timeout: Duration::from_secs(5),
+            drain: Duration::ZERO,
+            worker_health_addr: None,
         },
         database: DatabaseSettings {
             url: SecretString::from(database_url.to_owned()),
@@ -56,6 +58,7 @@ pub fn settings(
             min_connections: 1,
             acquire_timeout: Duration::from_secs(10),
             statement_timeout: Duration::from_secs(30),
+            shared_listener: false,
         },
         accounts: AccountsSettings {
             api_url: issuer.parse()?,
@@ -176,6 +179,7 @@ impl TestApp {
             contract_usage: Arc::default(),
             sync: SyncHub::default(),
             speech,
+            lifecycle: silicon_dm::shutdown::Lifecycle::default(),
         };
         let router = silicon_dm::api::build_router(state.clone());
         Ok(Self {

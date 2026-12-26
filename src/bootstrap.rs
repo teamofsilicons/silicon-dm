@@ -1,14 +1,15 @@
 //! Production process assembly and lifecycle supervision.
 
-use std::{future::IntoFuture as _, sync::Arc};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
+use axum::Router;
 use tokio::{net::TcpListener, time::timeout};
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use uuid::Uuid;
 
 use crate::{
     AppResult,
-    api::build_router,
+    api::{build_health_router, build_router},
     application::{
         accounts::AccountRuntime, speech::SpeechService, state::AppState, sync_hub::SyncHub,
     },
@@ -17,7 +18,7 @@ use crate::{
         accounts::AccountsAdapter, deepgram::DeepgramClient, giphy::GiphyClient,
         postgres::PostgresStore,
     },
-    shutdown,
+    shutdown::{self, Lifecycle},
     worker::{SpeechWorker, TingDeliveryWorker},
 };
 
@@ -54,6 +55,7 @@ pub async fn build_app_state(settings: Settings) -> AppResult<AppState> {
     }
     let store = PostgresStore::connect(&settings.database).await?;
     store.readiness().await?;
+    identity.share_between_copies(store.clone());
     Ok(AppState {
         instance_id: new_instance_id(),
         settings: Arc::new(settings),
@@ -64,6 +66,7 @@ pub async fn build_app_state(settings: Settings) -> AppResult<AppState> {
         sync: SyncHub::default(),
         gifs,
         speech,
+        lifecycle: Lifecycle::default(),
     })
 }
 
@@ -75,100 +78,160 @@ pub async fn build_app_state(settings: Settings) -> AppResult<AppState> {
 /// bind, or Axum stops unexpectedly.
 pub async fn run_api(settings: Settings) -> anyhow::Result<()> {
     let bind_address = settings.server.bind_addr;
-    let shutdown_timeout = settings.server.shutdown_timeout;
     let state = build_app_state(settings).await?;
-
-    let listener = TcpListener::bind(bind_address).await.map_err(|error| {
-        tracing::error!(
-            failure = "listener_bind",
-            error_kind = ?error.kind(),
-            "DM API failed to start"
-        );
-        anyhow::anyhow!("DM API listener could not bind")
-    })?;
+    let router = build_router(state.clone());
+    let listener = bind(bind_address).await?;
     let bound_address = listener.local_addr().unwrap_or(bind_address);
     tracing::info!(
         instance_id = %state.instance_id,
         %bound_address,
         "DM API is ready"
     );
+    Box::pin(supervise(state, Some((listener, router)), true)).await
+}
 
-    let cancellation = CancellationToken::new();
-    let worker = build_ting_worker(&state, cancellation.clone());
-    let sync_wakeups = tokio::spawn(
-        state
-            .sync
-            .clone()
-            .run(state.store.clone(), cancellation.clone()),
-    );
-    let reporting = tokio::spawn(crate::reporting::run(state.clone(), cancellation.clone()));
-    let speech = spawn_speech_worker(&state, &cancellation);
-    let router = build_router(state);
-    let server = axum::serve(listener, router)
-        .with_graceful_shutdown(cancellation.clone().cancelled_owned())
-        .into_future();
-    let worker_run = worker.run(cancellation.clone());
-    tokio::pin!(server);
-    tokio::pin!(worker_run);
+/// Runs the durable delivery worker until completion or graceful shutdown.
+///
+/// # Errors
+///
+/// Returns an error when dependencies cannot become ready or the worker stops
+/// with a durable-delivery failure.
+pub async fn run_worker(settings: Settings) -> anyhow::Result<()> {
+    let health_address = settings.server.worker_health_addr;
+    let state = build_app_state(settings).await?;
+    let health = match health_address {
+        Some(address) => Some((bind(address).await?, build_health_router(state.clone()))),
+        None => None,
+    };
+    tracing::info!(instance_id = %state.instance_id, "DM delivery worker is ready");
+    Box::pin(supervise(state, health, false)).await
+}
 
-    let result = tokio::select! {
-        result = &mut server => {
-            cancellation.cancel();
-            let worker_result = timeout(shutdown_timeout, &mut worker_run).await;
-            map_server_result(result)?;
-            if let Ok(result) = worker_result {
-                result.map_err(anyhow::Error::from)
-            } else {
-                graceful_deadline_elapsed("DM API delivery worker", shutdown_timeout);
-                Ok(())
+async fn bind(address: SocketAddr) -> anyhow::Result<TcpListener> {
+    TcpListener::bind(address).await.map_err(|error| {
+        tracing::error!(
+            failure = "listener_bind",
+            error_kind = ?error.kind(),
+            "DM failed to start"
+        );
+        anyhow::anyhow!("DM could not listen on its address")
+    })
+}
+
+/// Serves HTTP (when `http` is given) and runs the background work until a shutdown signal,
+/// then finishes what was begun within the one shutdown deadline: `/readyz` says 503 for
+/// `drain` while requests are still taken, the port closes, and running requests, sends and
+/// renders end. The API also wakes sync requests and sends the queued mail (`api`).
+async fn supervise(
+    state: AppState,
+    http: Option<(TcpListener, Router)>,
+    api: bool,
+) -> anyhow::Result<()> {
+    let lifecycle = state.lifecycle.clone();
+    let stopping = lifecycle.stopping.clone();
+    let deadline = state.settings.server.shutdown_timeout;
+    let drain = state.settings.server.drain;
+    // Ends what the last request or send still needs: listeners, wakeups, Ting's connection.
+    let finished = CancellationToken::new();
+    let port_closed = CancellationToken::new();
+
+    let background = TaskTracker::new();
+    background.spawn({
+        let (store, finished) = (state.store.clone(), finished.clone());
+        async move {
+            finished
+                .run_until_cancelled(store.run_shared_listener())
+                .await;
+        }
+    });
+    if api {
+        background.spawn(
+            state
+                .sync
+                .clone()
+                .run(state.store.clone(), finished.clone()),
+        );
+    }
+
+    let work = TaskTracker::new();
+    let mut delivery = work.spawn({
+        let worker = build_ting_worker(&state, finished.clone());
+        let stopping = stopping.clone();
+        async move { worker.run(stopping).await }
+    });
+    if api {
+        work.spawn(crate::reporting::run(state.clone(), stopping.clone()));
+    }
+    // Speech never holds up delivery, and a speech failure never stops the process.
+    work.spawn({
+        let worker = SpeechWorker::new(state.clone());
+        let stopping = stopping.clone();
+        async move {
+            if let Err(error) = worker.run(stopping).await {
+                tracing::error!(code = error.code(), "speech worker stopped");
             }
-        },
-        result = &mut worker_run => {
-            cancellation.cancel();
-            let server_result = timeout(shutdown_timeout, &mut server).await;
-            result.map_err(anyhow::Error::from)?;
-            if let Ok(result) = server_result {
-                map_server_result(result)?;
-            } else {
-                graceful_deadline_elapsed("DM API server", shutdown_timeout);
-            }
-            Err(anyhow::anyhow!("DM API delivery worker stopped unexpectedly"))
-        },
-        () = shutdown::signal() => {
-            cancellation.cancel();
-            let drain = async {
-                let (server_result, worker_result) = tokio::join!(&mut server, &mut worker_run);
-                map_server_result(server_result)?;
-                worker_result.map_err(anyhow::Error::from)
-            };
-            if let Ok(result) = timeout(shutdown_timeout, drain).await {
-                result
-            } else {
-                graceful_deadline_elapsed("DM API", shutdown_timeout);
+        }
+    });
+    let server = async {
+        match http {
+            Some((listener, router)) => map_server_result(
+                axum::serve(listener, router)
+                    .with_graceful_shutdown(port_closed.clone().cancelled_owned())
+                    .await,
+            ),
+            None => {
+                port_closed.cancelled().await;
                 Ok(())
             }
         }
     };
-    cancellation.cancel();
-    let _ = timeout(shutdown_timeout, reporting).await;
-    let _ = timeout(shutdown_timeout, sync_wakeups).await;
-    let _ = timeout(shutdown_timeout, speech).await;
-    result
-}
+    tokio::pin!(server);
 
-/// Starts the speech worker (pre-rendering spoken messages, cache eviction) as its own task:
-/// speech never holds up delivery, and a speech failure never stops the process.
-fn spawn_speech_worker(
-    state: &AppState,
-    cancellation: &CancellationToken,
-) -> tokio::task::JoinHandle<()> {
-    let worker = SpeechWorker::new(state.clone());
-    let cancellation = cancellation.clone();
-    tokio::spawn(async move {
-        if let Err(error) = worker.run(cancellation).await {
-            tracing::error!(code = error.code(), "speech worker stopped");
+    let mut serving = true;
+    // Nothing but the signal ends a healthy process.
+    let failure = tokio::select! {
+        result = &mut server => {
+            serving = false;
+            Some(result.err().unwrap_or_else(|| anyhow::anyhow!("DM server stopped unexpectedly")))
+        },
+        result = &mut delivery => Some(match result {
+            Ok(Err(error)) => error.into(),
+            Ok(Ok(())) => anyhow::anyhow!("DM delivery worker stopped unexpectedly"),
+            Err(error) => error.into(),
+        }),
+        () = shutdown::signal() => None,
+    };
+
+    lifecycle.stop(deadline);
+    let finish = async {
+        if serving && timeout(drain, &mut server).await.is_ok() {
+            serving = false;
         }
-    })
+        port_closed.cancel();
+        work.close();
+        tokio::join!(
+            async {
+                if serving {
+                    // Logged where it is made; the process is ending anyway.
+                    let _ = (&mut server).await;
+                }
+            },
+            work.wait()
+        );
+        lifecycle.tasks.close();
+        lifecycle.tasks.wait().await;
+    };
+    if timeout(deadline, finish).await.is_err() {
+        tracing::warn!(
+            deadline_seconds = deadline.as_secs(),
+            "graceful-shutdown deadline elapsed"
+        );
+    }
+    finished.cancel();
+    background.close();
+    // Only closing sockets is left.
+    let _ = timeout(Duration::from_millis(500), background.wait()).await;
+    failure.map_or(Ok(()), Err)
 }
 
 /// Applies embedded database migrations and closes the migration pool.
@@ -181,39 +244,6 @@ pub async fn run_migrations(settings: MigrationSettings) -> AppResult<()> {
     PostgresStore::migrate_from_settings(&settings).await?;
     tracing::info!("DM database migration completed");
     Ok(())
-}
-
-/// Runs the durable delivery worker until completion or graceful shutdown.
-///
-/// # Errors
-///
-/// Returns an error when dependencies cannot become ready or the worker stops
-/// with a durable-delivery failure.
-pub async fn run_worker(settings: Settings) -> anyhow::Result<()> {
-    let shutdown_timeout = settings.server.shutdown_timeout;
-    let state = build_app_state(settings).await?;
-    let cancellation = CancellationToken::new();
-    let worker = build_ting_worker(&state, cancellation.clone());
-    let speech = spawn_speech_worker(&state, &cancellation);
-    let worker_run = worker.run(cancellation.clone());
-    tokio::pin!(worker_run);
-    tracing::info!(instance_id = %state.instance_id, "DM delivery worker is ready");
-
-    let result = tokio::select! {
-        result = &mut worker_run => result.map_err(anyhow::Error::from),
-        () = shutdown::signal() => {
-            cancellation.cancel();
-            if let Ok(result) = timeout(shutdown_timeout, &mut worker_run).await {
-                result.map_err(anyhow::Error::from)
-            } else {
-                graceful_deadline_elapsed("DM worker", shutdown_timeout);
-                Ok(())
-            }
-        }
-    };
-    cancellation.cancel();
-    let _ = timeout(shutdown_timeout, speech).await;
-    result
 }
 
 fn new_instance_id() -> Arc<str> {
@@ -229,14 +259,6 @@ fn map_server_result(result: std::io::Result<()>) -> anyhow::Result<()> {
         );
         anyhow::anyhow!("DM API server stopped unexpectedly")
     })
-}
-
-fn graceful_deadline_elapsed(component: &str, deadline: std::time::Duration) {
-    tracing::warn!(
-        component,
-        deadline_seconds = deadline.as_secs(),
-        "graceful-shutdown deadline elapsed"
-    );
 }
 
 /// Builds the Ting worker: a publisher over a prewarmed socket when DM has a Ting to send to,

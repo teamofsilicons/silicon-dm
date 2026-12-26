@@ -5,7 +5,7 @@
 
 use std::{
     collections::{BTreeSet, HashMap},
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 
@@ -32,6 +32,7 @@ use crate::{
         AccountsSettings, ProofIssuers, endpoints::ACCOUNTS_BACKEND_URL_VARIABLE, is_loopback,
     },
     domain::{ActorId, ActorRef, ActorType},
+    infrastructure::postgres::PostgresStore,
 };
 
 /// Minimum time between two JWKS downloads triggered by unknown key ids.
@@ -42,7 +43,7 @@ const LIVE_CACHE: Duration = Duration::from_secs(30);
 /// How long the answer for a token issued in the same second as a sign-out cutoff is kept
 /// (the longest access token lifetime; the cutoff is part of the key).
 const CUTOFF_DECISIONS: Duration = Duration::from_mins(30);
-/// Lookups DM allows itself per minute (Accounts allows 600 per app).
+/// Lookups DM allows itself per minute, all copies together (Accounts allows 600 per app).
 const LOOKUPS_PER_MINUTE: u32 = 550;
 const MAX_CREDENTIAL_BYTES: usize = 8192;
 
@@ -89,6 +90,8 @@ struct Inner {
     live: Mutex<HashMap<[u8; 32], (Instant, LiveVerdict)>>,
     cutoff_decisions: Mutex<HashMap<[u8; 32], (Instant, bool)>>,
     budget: Mutex<LookupBudget>,
+    /// Where the copies of DM share the lookup budget and which proofs have ended.
+    shared: OnceLock<PostgresStore>,
 }
 
 impl AccountsAdapter {
@@ -133,8 +136,15 @@ impl AccountsAdapter {
                     tokens: f64::from(LOOKUPS_PER_MINUTE),
                     refreshed: Instant::now(),
                 }),
+                shared: OnceLock::new(),
             }),
         }
+    }
+
+    /// Shares the lookup budget, and the proofs that have ended, with every other copy of DM
+    /// through `store`. Without it both hold for this process alone.
+    pub fn share_between_copies(&self, store: PostgresStore) {
+        let _ = self.inner.shared.set(store);
     }
 
     /// Preloads the JWKS (tests, or a deployment that ships the key set).
@@ -326,7 +336,9 @@ impl AccountsAdapter {
         let grant = match self.cached_live(&key).await {
             // A route that checks live never rests on a cached positive answer.
             Some(LiveVerdict::Proof(grant))
-                if !requirement.live && grant.expires_at > OffsetDateTime::now_utc() =>
+                if !requirement.live
+                    && grant.expires_at > OffsetDateTime::now_utc()
+                    && !self.ended_elsewhere(&key).await =>
             {
                 grant
             }
@@ -386,6 +398,7 @@ impl AccountsAdapter {
         })?;
         let ProofVerification::Valid(valid) = verification else {
             self.remember_live(key, LiveVerdict::Inactive).await;
+            self.tell_ended(&key).await;
             return Err(invalid_proof());
         };
         let (ProofKind::UserVerification, Some(user)) = (&valid.kind, &valid.user) else {
@@ -443,22 +456,45 @@ impl AccountsAdapter {
             && introspection.client_id.as_deref() == Some(self.inner.app_id.as_str()))
     }
 
+    /// Whether a proof this copy accepted a moment ago has been seen to have ended by another
+    /// copy since. When the database cannot say, the proof is checked live again.
+    async fn ended_elsewhere(&self, key: &[u8; 32]) -> bool {
+        match self.inner.shared.get() {
+            Some(store) => store.is_leased(&ended_proof(key)).await.unwrap_or(true),
+            None => false,
+        }
+    }
+
+    /// Tells every copy that a proof has ended, for as long as any may still have it cached.
+    async fn tell_ended(&self, key: &[u8; 32]) {
+        if let Some(store) = self.inner.shared.get()
+            && let Err(error) = store.take_lease(&ended_proof(key), LIVE_CACHE * 2).await
+        {
+            tracing::warn!(
+                code = error.code(),
+                "telling the other copies that a proof has ended failed; they see it within 30 seconds"
+            );
+        }
+    }
+
     async fn spend_lookup(&self) -> AppResult<()> {
+        if let Some(store) = self.inner.shared.get() {
+            match store.spend("accounts-lookups", LOOKUPS_PER_MINUTE).await {
+                Ok(true) => return Ok(()),
+                Ok(false) => return Err(lookup_budget_spent()),
+                // This process's own budget decides while the shared one cannot be read.
+                Err(error) => {
+                    tracing::warn!(code = error.code(), "the shared lookup budget failed");
+                }
+            }
+        }
         let mut budget = self.inner.budget.lock().await;
         let elapsed = budget.refreshed.elapsed().as_secs_f64();
         let limit = f64::from(LOOKUPS_PER_MINUTE);
         budget.tokens = (budget.tokens + elapsed * limit / 60.0).min(limit);
         budget.refreshed = Instant::now();
         if budget.tokens < 1.0 {
-            // The budget refills continuously (one lookup about every 110 ms), so a short
-            // wait is enough.
-            return Err(AppError::refused(
-                http::StatusCode::TOO_MANY_REQUESTS,
-                "accounts_lookup_budget",
-                "DM is resolving too many Silicon Accounts ids right now (its lookup budget is 550 a minute for the whole service).",
-            )
-            .with_hint("Retry in a second or two (Retry-After), with the same Idempotency-Key.")
-            .with_retry_after(2));
+            return Err(lookup_budget_spent());
         }
         budget.tokens -= 1.0;
         Ok(())
@@ -517,6 +553,22 @@ impl AccountsAdapter {
             }
         }
     }
+}
+
+/// The budget refills continuously (one lookup about every 110 ms), so a short wait is enough.
+fn lookup_budget_spent() -> AppError {
+    AppError::refused(
+        http::StatusCode::TOO_MANY_REQUESTS,
+        "accounts_lookup_budget",
+        "DM is resolving too many Silicon Accounts ids right now (its lookup budget is 550 a minute for the whole service).",
+    )
+    .with_hint("Retry in a second or two (Retry-After), with the same Idempotency-Key.")
+    .with_retry_after(2)
+}
+
+/// The name under which copies remember that a proof has ended. `key` is a hash, never the proof.
+fn ended_proof(key: &[u8; 32]) -> String {
+    format!("ended-proof:{}", blake3::Hash::from_bytes(*key).to_hex())
 }
 
 fn invalid_proof() -> AppError {

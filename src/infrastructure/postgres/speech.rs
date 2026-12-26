@@ -905,7 +905,8 @@ impl PostgresStore {
     /// # Errors
     /// Listener failures.
     pub async fn subscribe_speech_wakeups(&self) -> AppResult<Option<sqlx::postgres::PgListener>> {
-        self.dedicated_listener(SPEECH_NOTIFICATION_CHANNEL).await
+        self.dedicated_listener(&[SPEECH_NOTIFICATION_CHANNEL])
+            .await
     }
 
     /// Removes usage windows that no limit looks at any more.

@@ -23,6 +23,7 @@ mod public_messages;
 mod read_states;
 mod revisions;
 mod rows;
+mod shared;
 mod speech;
 mod stickers;
 mod sync;
@@ -69,7 +70,12 @@ pub(crate) static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 pub struct PostgresStore {
     pool: PgPool,
     listener_health: Arc<listener::Health>,
+    /// Set when one LISTEN session serves every role (`DM_DATABASE_SHARED_LISTENER`).
+    shared_wakeups: Option<listener::SharedWakeups>,
 }
+
+/// Longest a readiness check waits for PostgreSQL.
+const ANSWER_WITHIN: Duration = Duration::from_secs(2);
 
 impl PostgresStore {
     /// Opens a validated, bounded PostgreSQL pool.
@@ -152,6 +158,9 @@ impl PostgresStore {
         Ok(Self {
             pool,
             listener_health: Arc::default(),
+            shared_wakeups: settings
+                .shared_listener
+                .then(|| tokio::sync::broadcast::channel(4096).0),
         })
     }
 
@@ -220,6 +229,15 @@ impl PostgresStore {
             .await
             .map(|_| ())
             .map_err(AppError::database)
+    }
+
+    /// Whether PostgreSQL answers now: to a query, or, when every pooled connection is busy with
+    /// requests, on the session that listens. A busy copy is not one that lost its database.
+    pub async fn answers(&self) -> bool {
+        matches!(
+            tokio::time::timeout(ANSWER_WITHIN, self.health()).await,
+            Ok(Ok(()))
+        ) || self.listener_health.any()
     }
 
     /// Confirms that every embedded migration is installed with its expected

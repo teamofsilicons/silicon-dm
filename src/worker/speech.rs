@@ -69,17 +69,20 @@ impl SpeechWorker {
                 () = wake.notified() => false,
             };
             let result = if maintain {
-                let Some(result) = cancellation.run_until_cancelled(self.maintain_once()).await
+                let Some(result) = cancellation
+                    .run_until_cancelled(self.maintain_in_turn())
+                    .await
                 else {
                     return Ok(());
                 };
-                result.map(|_| ())
+                result
             } else {
-                let Some(result) = cancellation.run_until_cancelled(self.process_once()).await
-                else {
+                // A render that is under way is paid for: it ends and is kept. `render_one`
+                // gives up by itself when time runs out.
+                if cancellation.is_cancelled() {
                     return Ok(());
-                };
-                result.map(|_| ())
+                }
+                self.process_once().await.map(|_| ())
             };
             if let Err(error) = result {
                 // A database hiccup must not stop speech for good; the next tick retries.
@@ -99,6 +102,9 @@ impl SpeechWorker {
         }
         let mut processed = 0;
         loop {
+            if self.state.lifecycle.stopping.is_cancelled() {
+                return Ok(processed);
+            }
             let claims = self
                 .state
                 .store
@@ -130,7 +136,7 @@ impl SpeechWorker {
                 .await;
         }
         // The sender paid when it sent the message; the worker waits its turn to render.
-        let outcome = match render(
+        let rendered = render(
             &self.state,
             None,
             claim.cache_key,
@@ -138,9 +144,20 @@ impl SpeechWorker {
             &claim.voice_id,
             &claim.model,
             None,
-        )
-        .await
-        {
+        );
+        let Some(rendered) = self
+            .state
+            .lifecycle
+            .out_of_time
+            .run_until_cancelled(rendered)
+            .await
+        else {
+            // This process ends before the render does: another copy takes it at once.
+            return store
+                .release_speech_lease(claim.message_id, &claim.cache_key, claim.lease_id)
+                .await;
+        };
+        let outcome = match rendered {
             Ok(rendered) => RenderOutcome::Ready(rendered.meta),
             Err(error) => {
                 let code = error.code();
@@ -150,6 +167,18 @@ impl SpeechWorker {
             }
         };
         store.finish_speech_render(&claim, outcome).await
+    }
+
+    /// Maintenance once every ten minutes for the whole service, however many copies run.
+    async fn maintain_in_turn(&self) -> AppResult<()> {
+        let store = &self.state.store;
+        if store
+            .turn_is_ours("speech-maintenance", MAINTENANCE_INTERVAL)
+            .await?
+        {
+            self.maintain_once().await?;
+        }
+        Ok(())
     }
 
     /// Evicts audio beyond the cache's size or age and drops expired usage windows.
