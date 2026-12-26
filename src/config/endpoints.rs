@@ -28,6 +28,17 @@ pub const BRIEFCASE_BACKEND_URL: &str = "https://backend.briefcase.teamofsilicon
 /// What those links carried until 2026-12, and saved messages still do. A message is sealed
 /// once sent, so its links are never rewritten: [`current_link`] hands them out as they are now.
 const FORMER_BRIEFCASE_URL: &str = "https://api.briefcase.teamofsilicons.com";
+/// Files DM names by link that moved with their service: the address before and now, and the
+/// path they live under. Saved links are never rewritten, only handed out as they are now.
+const MOVED_FILES: [(&str, &str, &str); 2] = [
+    (
+        FORMER_BRIEFCASE_URL,
+        BRIEFCASE_BACKEND_URL,
+        "/api/v1/public/",
+    ),
+    // The photos accounts chose: DM keeps the links Silicon Accounts gave it.
+    (ACCOUNTS_ISSUER, ACCOUNTS_BACKEND_URL, "/v1/photos/"),
+];
 /// DM's docs.
 pub const DM_DOCS_URL: &str = "https://docs.dm.teamofsilicons.com";
 
@@ -42,15 +53,18 @@ pub const CONTACTS_BACKEND_URL_VARIABLE: &str = "SILICON_CONTACTS_BACKEND_URL";
 /// Environment variable of [`TING_BACKEND_URL`].
 pub const TING_BACKEND_URL_VARIABLE: &str = "SILICON_TING_BACKEND_URL";
 
-/// A stored link as DM hands it out: a public Briefcase file at the address Briefcase answers
-/// on now, anything else unchanged.
+/// A stored link as DM hands it out: a public Briefcase file or an account's photo at the
+/// address its service answers on now, anything else unchanged.
 #[must_use]
 pub fn current_link(link: &str) -> Cow<'_, str> {
-    link.strip_prefix(FORMER_BRIEFCASE_URL)
-        .filter(|path| path.starts_with("/api/v1/public/"))
-        .map_or(Cow::Borrowed(link), |path| {
-            Cow::Owned(format!("{BRIEFCASE_BACKEND_URL}{path}"))
+    MOVED_FILES
+        .into_iter()
+        .find_map(|(before, now, files)| {
+            link.strip_prefix(before)
+                .filter(|path| path.starts_with(files))
+                .map(|path| Cow::Owned(format!("{now}{path}")))
         })
+        .unwrap_or(Cow::Borrowed(link))
 }
 
 /// Every address the file behind `link` may be stored under, to find it again: the one it has
@@ -151,6 +165,23 @@ mod tests {
             format!("{FORMER_BRIEFCASE_URL}/docs"),
             format!("{FORMER_BRIEFCASE_URL}.example{path}"),
             format!("https://files.example/?of={FORMER_BRIEFCASE_URL}{path}"),
+        ] {
+            assert_eq!(current_link(&other), other);
+        }
+    }
+
+    #[test]
+    fn an_account_photo_is_handed_out_with_the_new_address() {
+        let path = "/v1/photos/0190c3a2-7c1d-7e55-8a44-1f0f6f6f0a11";
+        assert_eq!(
+            current_link(&format!("{ACCOUNTS_ISSUER}{path}")),
+            format!("{ACCOUNTS_BACKEND_URL}{path}")
+        );
+        for other in [
+            format!("{ACCOUNTS_BACKEND_URL}{path}"),
+            format!("{ACCOUNTS_ISSUER}/authorize"),
+            format!("{ACCOUNTS_ISSUER}.example{path}"),
+            "https://iris.teamofsilicons.com/c/ada.png".to_owned(),
         ] {
             assert_eq!(current_link(&other), other);
         }
