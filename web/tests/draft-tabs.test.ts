@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeDraft, clearDraft, draftOf, lookForDraft, redoDraft, restoreDraft } from "../lib/chat/draft-store";
+import { changeDraft, clearDraft, draftKept, draftOf, lookForDraft, redoDraft, restoreDraft } from "../lib/chat/draft-store";
 import { adoptStored, type LocalDraft } from "../lib/chat/drafts";
 
 /* A browser tab, as far as the store needs one: localStorage and the storage event other tabs' writes raise. */
@@ -321,5 +321,24 @@ test("words over the limit of a message stay in this browser, the service is not
     assert.equal(service.drafts.get(address)?.text, long.slice(1));
   } finally {
     service.restore();
+  }
+});
+
+test("a text this browser has no room for stays in the field, and the composer is told that it is nowhere else", () => {
+  const [account, address] = ["Ful", "c:ada::c:full"];
+  const setItem = tab.localStorage.setItem;
+  try {
+    changeDraft(account, address, { text: "a start" });
+    assert.equal(draftKept(account, address), true);
+    tab.localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+    changeDraft(account, address, { text: "x".repeat(100_001) });
+    assert.equal(draftOf(account, address)?.text.length, 100_001);
+    assert.equal(draftKept(account, address), false);
+    tab.localStorage.setItem = setItem;
+    changeDraft(account, address, { text: "short again" });
+    assert.equal(draftKept(account, address), true);
+  } finally {
+    tab.localStorage.setItem = setItem;
+    clearDraft(account, address, false);
   }
 });

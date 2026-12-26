@@ -236,6 +236,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // Something to send (words, or what the tray carries, ready or still on its way), nothing that failed, and words
   // that fit one message.
   const ready = enabled && !failed && !tooLong && (text.trim().length > 0 || (!editing && carries));
+  // Words over the limit are not saved to the service. When this browser cannot keep them either, they are on this
+  // page only: the note asks to copy them, and the browser asks before the page closes.
+  const onlyHere = tooLong && !editing && !draft.kept;
+  useEffect(() => {
+    if (!onlyHere) return;
+    const onLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", onLeaving);
+    return () => window.removeEventListener("beforeunload", onLeaving);
+  }, [onlyHere]);
 
   const focus = useCallback(() => field.current?.focus({ preventScroll: true }), []);
 
@@ -337,6 +346,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       return;
     }
     cancelEdit();
+    const typed = draft.text;
     const key = chatKeys.messages(address);
     // The bubble shows the new words at once; the service's answer (or the old words, if it refuses) replaces them.
     queryClient.setQueryData<MessagePages>(key, data => upsertMessage(data, { ...original, message: words, updated_at: new Date().toISOString() }));
@@ -346,8 +356,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     } catch (failure) {
       queryClient.setQueryData<MessagePages>(key, data => replaceMessage(data, original));
       notifyError(plainFailure(failure), "Your edit was not saved");
-      // The words come back to the field, unless another edit is open there now.
-      if (!latest.current.editing) {
+      // The words come back to the field, unless something else is being written there now.
+      if (!latest.current.editing && latest.current.words() === typed) {
         setEditing(original);
         setEditText(words);
       }
@@ -840,7 +850,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           ) : shownNotice ? (
             <p key={shownNotice.id} className={styles.note}>{shownNotice.words}</p>
           ) : null}
-          {tooLong ? <p className={styles.note}>{TOO_LONG}{editing ? null : " Your text stays here, in this browser."}</p> : null}
+          {tooLong ? <p className={styles.note}>{TOO_LONG}{editing ? null : onlyHere ? " It is too long for this browser to keep: copy your text before you close this page." : " Your text stays here, in this browser."}</p> : null}
           {offlineDraft ? <p className={styles.note}>Offline: your draft is kept in this browser and saves when you are back.</p> : null}
           {draftConflict ? <p className={styles.note}>Your draft changed on another device. This browser could not keep both versions, so neither was replaced. Copy your text, then check browser storage and try again.</p> : null}
         </div>
