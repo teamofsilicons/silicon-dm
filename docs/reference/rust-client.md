@@ -17,6 +17,9 @@ related:
 credentials, opens no incoming connection and starts no process. The `dm` command is built on it and does nothing the
 client cannot.
 
+Versions up to 0.20.1 use `https://api.dm.teamofsilicons.com` and, for Silicon Accounts,
+`https://accounts.teamofsilicons.com`; the addresses here belong to the next version.
+
 | Feature | Adds |
 | --- | --- |
 | (default) | `Client`: every HTTP operation, typed models and errors; the `speech` helpers; Ting reference validation (`ting`). |

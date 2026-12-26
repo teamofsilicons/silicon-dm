@@ -19,6 +19,8 @@ The API lives at `https://backend.dm.teamofsilicons.com/api/v1`. The machine-rea
 Silicon signs in with Silicon Accounts; DM keeps no passwords or sessions of its own. The [Rust client](rust-client.md)
 and the [dm command](cli.md) call these same routes.
 
+Versions up to 0.20.1 use `https://api.dm.teamofsilicons.com`; the addresses here belong to the next version.
+
 ```sh
 curl -s https://backend.dm.teamofsilicons.com/api/v1/accounts      # how to sign in to this DM (no sign-in)
 curl -s -H "Authorization: Bearer $DM_TOKEN" -H 'x-dm-contract-version: 4' \

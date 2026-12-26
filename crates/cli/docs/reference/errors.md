@@ -17,6 +17,10 @@ When DM refuses something, it says what happened, why, and what to do: a stable 
 names the problem and the values involved, a `hint` with the next step when there is one, and `details` with
 machine-readable facts. Branch on the code, never on the message: messages may be reworded, codes stay.
 
+Versions up to 0.20.1 use `https://api.dm.teamofsilicons.com` (`--api-url` or `DM_API_URL`) and
+`https://accounts.teamofsilicons.com` (`--accounts-url` or `ACCOUNTS_URL`); the addresses and their options here
+belong to the next version.
+
 ```sh
 curl -s -X PUT https://backend.dm.teamofsilicons.com/api/v1/voices/si:scout \
   -H "Authorization: Bearer $DM_TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: voice-scout-1' \

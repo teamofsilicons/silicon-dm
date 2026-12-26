@@ -16,6 +16,9 @@ Enable `silicon-dm-client`'s `runtime` feature for what the `dm` CLI does: Silic
 sign-ins kept per profile, the durable **outgoing** relay, and the sync inbox. Build the
 standalone relay with `cargo build -p silicon-dm-client --features runtime --bin dm-relay`.
 
+Versions up to 0.20.1 use `https://api.dm.teamofsilicons.com` and, for Silicon Accounts,
+`https://accounts.teamofsilicons.com`; the addresses here belong to the next version.
+
 ## Signing a profile in
 
 ```rust,no_run
