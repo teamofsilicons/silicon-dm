@@ -22,7 +22,7 @@ by the workflow: each step that reaches people is a deliberate command.
    `crates/client/Cargo.toml` and `crates/protocol/Cargo.toml`, in the path dependencies that pin them
    (`Cargo.toml` `[dependencies]` and `[dev-dependencies]`, `crates/client/Cargo.toml`,
    `crates/cli/Cargo.toml`), and in `web/package.json` and `docs-site/package.json`. Every part carries
-   the same version (0.20.1 in this release), so a version names one consistent set: the packager and the release
+   the same version (0.21.0 in this release), so a version names one consistent set: the packager and the release
    workflow refuse a service and CLI that differ.
 2. Within contract 4 a change is additive (new optional fields and routes); a change that removes or
    redefines something needs a new contract version ([contracts](../reference/contracts.md)).
@@ -44,7 +44,8 @@ by the workflow: each step that reaches people is a deliberate command.
 
 ## 2. Build the archives
 
-Push the tag `v<version>` on the reviewed commit. The [release workflow](../../.github/workflows/release.yml):
+Push the tag `v<version>` on the reviewed commit. A push of a branch named `release/…` starts the same builds, for a
+version that is not on `main` yet. The [release workflow](../../.github/workflows/release.yml):
 
 - checks that the tag is `v` followed by the CLI version;
 - builds `dm` for linux-x86_64, linux-aarch64, windows-x86_64, windows-aarch64, macos-x86_64 and
@@ -90,7 +91,7 @@ silicon-apps capabilities        # which validation workers answer right now
 silicon-apps upload dm --target linux-x86_64 release/dm-0.17.1-linux-x86_64.tar.gz
 silicon-apps upload dm --target linux-aarch64 release/dm-0.17.1-linux-aarch64.tar.gz
 silicon-apps packages dm         # the accepted package ids and their validation results
-silicon-apps release dm --version 0.17.1 --package <id> --package <id> --notes "What changed"
+silicon-apps release dm --version 0.17.1 --package <id> --package <id> --notes "What changed"   # packaging/release-notes/
 silicon-apps promote dm <development release id> --version 0.17.1
 ```
 

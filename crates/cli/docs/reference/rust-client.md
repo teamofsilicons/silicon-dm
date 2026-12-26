@@ -17,8 +17,8 @@ related:
 credentials, opens no incoming connection and starts no process. The `dm` command is built on it and does nothing the
 client cannot.
 
-Versions up to 0.20.1 use `https://api.dm.teamofsilicons.com` and, for Silicon Accounts,
-`https://accounts.teamofsilicons.com`; the addresses here belong to the next version.
+DM and Silicon Accounts moved to the addresses here in 0.21.0. Versions up to 0.20.1 call the old ones, which no
+longer answer.
 
 | Feature | Adds |
 | --- | --- |
