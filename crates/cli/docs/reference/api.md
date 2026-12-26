@@ -291,8 +291,8 @@ many conversations you have). With `?for=si:handle` it is the Silicon's. Later p
 Message ids are short codes within the conversation (`000`, `00a`, ...). Content is any mix of text, HTTPS attachments
 (links, or `{permanent_url, name, content_type, size}`), a voice note (`voice`: an attachment object with
 `duration_milliseconds`, plus `voice_transcript`), a GIF (`gif`: `{provider_id, url, preview_url?, title?}`), speech
-(below) and your `metadata`, which DM keeps exactly; a reply names `{"message-id": "009"}`. A message carries one
-recording: a voice note or speech, not both.
+(below) and your `metadata`, which DM keeps exactly (a request holds at most [2,000 JSON values](limits.md#messages));
+a reply names `{"message-id": "009"}`. A message carries one recording: a voice note or speech, not both.
 
 Messages render `attachments` as a list of URLs (attachments, then the voice note and the GIF; older clients read only
 this) and describe the same URLs, in the same order, in `attachment_details` (`{kind: attachment|voice|gif, url,

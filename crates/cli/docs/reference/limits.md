@@ -33,7 +33,8 @@ conversations are limited per hour so that one account cannot write to everyone 
 | A GIF | `provider_id` 1 to 255 bytes; `https` URLs of at most 8,192 bytes; a title of at most 1,000 characters | 422 `validation_error` |
 | Accounts in one conversation | 100, you included | 422 `validation_error` |
 | A bundle | 1 to 100 of your messages | 422 `validation_error` |
-| A request body | 128 MiB (`DM_MAX_HTTP_BODY_BYTES`, at most 3 GiB); 64 KiB for `POST /speech` and `POST /reports` | 413 `payload_too_large` |
+| A request body | 1 MiB. A message, an edit, a bundle or a draft: 128 MiB (`DM_MAX_HTTP_BODY_BYTES`, at most 3 GiB). `POST /speech` and `POST /reports`: 64 KiB | 413 `payload_too_large` |
+| JSON values in one request | 2,000: every object, list, text, number, `true`, `false` and `null`, those in `metadata` too. A message with 100 attachments and all their details has about 800. Many small values cost DM far more memory than their bytes | 413 `payload_too_large` |
 | A page of messages or conversations | `limit` 1 to 100, default 50 | 422 `validation_error` |
 | A message search query | 1 to 200 non-control Unicode characters | 422 `validation_error` |
 | Interface name on a message | at most 200 non-control characters | 422 `validation_error` |

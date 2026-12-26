@@ -17,6 +17,10 @@ info:
     same body returns the original result, a different body under the same key is 409.
 
 
+    A body is at most 1 MiB; a message, an edit, a bundle or a draft may be longer. No request
+    holds more than 2,000 JSON values. More of either is 413 `payload_too_large`.
+
+
     DM 0.17 adds voices (every account speaks in one, chosen or a deterministic default),
     spoken messages (`speech`, rendered by DM through Deepgram's managed ElevenLabs and
     cached), listening to any message as audio, transcription, unread counts on conversation
@@ -3902,7 +3906,7 @@ components:
           pattern: '^https://|^$'
           description: Optional credential-free HTTPS URL for the interface context. Empty is allowed.
         speech: {$ref: '#/components/schemas/SpeechInput'}
-        metadata: {type: object, additionalProperties: true, default: {}, description: 'Yours: preserved exactly on every message, edit and history entry.'}
+        metadata: {type: object, additionalProperties: true, default: {}, description: 'Yours: preserved exactly on every message, edit and history entry. It counts towards the 2,000 JSON values of a request.'}
         reply:
           anyOf:
             - type: object

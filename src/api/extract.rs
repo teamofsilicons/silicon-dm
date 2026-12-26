@@ -4,6 +4,7 @@ use std::{future::Future, ops::Deref, str::FromStr as _};
 
 use axum::{
     Json,
+    body::{Body, Bytes},
     extract::{FromRequest, FromRequestParts, Path, Query, Request, rejection::JsonRejection},
     http::{HeaderMap, HeaderName, Method, StatusCode, request::Parts},
     response::{IntoResponse, Response},
@@ -411,13 +412,32 @@ where
 
 /// Reads a request's envelope, for every route that takes one. The envelope and its data name
 /// their fields: a JSON list would otherwise be read into the fields by position.
+///
+/// The bytes are read first and their values counted, because a value takes far more memory than
+/// its bytes: 2 MiB of `{"a":0},` took more than the 512 MB a pod has.
 async fn read_envelope<S: Send + Sync>(
     request: Request,
     state: &S,
 ) -> Result<silicon_dm_protocol::Envelope<serde_json::Value>, ApiInputRejection> {
-    let Json(Named(envelope)) = Json::<Named>::from_request(request, state)
+    let limit = request.extensions().get::<BodyLimit>().copied();
+    let (parts, body) = request.into_parts();
+    let bytes = Bytes::from_request(Request::from_parts(parts.clone(), body), state)
         .await
-        .map_err(|rejection| ApiInputRejection::from_json(&rejection))?;
+        .map_err(|rejection| ApiInputRejection::from_json(&rejection.into(), limit))?;
+    if has_more_values_than(MAX_REQUEST_VALUES, &bytes) {
+        return Err(ApiInputRejection {
+            status: StatusCode::PAYLOAD_TOO_LARGE,
+            code: "payload_too_large",
+            message: format!(
+                "The request holds more than {MAX_REQUEST_VALUES} JSON values, the most DM takes in one."
+            ),
+            hint: Some("Send less in metadata, or put the data in a file and attach its link."),
+        });
+    }
+    let Json(Named(envelope)) =
+        Json::<Named>::from_request(Request::from_parts(parts, Body::from(bytes)), state)
+            .await
+            .map_err(|rejection| ApiInputRejection::from_json(&rejection, limit))?;
     if envelope.data.is_array() {
         return Err(ApiInputRejection::validation(
             "The request's data does not fit this route: it is a list, but must be an object with named fields.",
@@ -425,6 +445,37 @@ async fn read_envelope<S: Send + Sync>(
         .with_hint(SHAPE_HINT));
     }
     Ok(envelope)
+}
+
+/// The most JSON values one request holds: objects, lists and what is in them. The fullest message
+/// (100 attachments with every detail) has fewer than 1,000, so there is room for `metadata`.
+pub(super) const MAX_REQUEST_VALUES: usize = 2_000;
+
+/// The largest body a route takes, for the answer to a larger one ([`super::router`] sets it).
+#[derive(Clone, Copy)]
+pub(super) struct BodyLimit(pub(super) usize);
+
+/// Whether a JSON text holds more than `most` values, without building any: every value but the
+/// first follows a `,`, `[` or `{`. An empty list or object counts as two.
+fn has_more_values_than(most: usize, json: &[u8]) -> bool {
+    let mut values = 1;
+    let mut in_text = false;
+    let mut escaped = false;
+    for byte in json {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if in_text => escaped = true,
+            b'"' => in_text = !in_text,
+            b',' | b'[' | b'{' if !in_text => {
+                values += 1;
+                if values > most {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    values > most
 }
 
 /// An envelope that was a JSON object.
@@ -536,7 +587,7 @@ impl ApiInputRejection {
         self
     }
 
-    fn from_json(rejection: &JsonRejection) -> Self {
+    fn from_json(rejection: &JsonRejection, limit: Option<BodyLimit>) -> Self {
         let status = rejection.status();
         if status == StatusCode::UNSUPPORTED_MEDIA_TYPE {
             return Self {
@@ -550,8 +601,17 @@ impl ApiInputRejection {
             return Self {
                 status,
                 code: "payload_too_large",
-                message: "The body is larger than this DM service accepts (DM_MAX_HTTP_BODY_BYTES, 128 MiB by default).".into(),
-                hint: Some("Send less: attachments are links to files, never the files themselves."),
+                message: match limit {
+                    Some(BodyLimit(bytes)) => format!(
+                        "The body is larger than {bytes} bytes, the most this DM service takes for this request."
+                    ),
+                    None => {
+                        "The body is larger than this DM service takes for this request.".into()
+                    }
+                },
+                hint: Some(
+                    "Send less: attachments are links to files, never the files themselves.",
+                ),
             };
         }
         if let JsonRejection::JsonDataError(error) = rejection {
@@ -705,9 +765,22 @@ mod tests {
     use axum::http::{HeaderMap, HeaderValue, Method};
 
     use super::{
-        IDEMPOTENCY_KEY, Scheme, optional_single_header, parse_credential, presented_credential,
-        route_requirement, website_credential,
+        IDEMPOTENCY_KEY, Scheme, has_more_values_than, optional_single_header, parse_credential,
+        presented_credential, route_requirement, website_credential,
     };
+
+    #[test]
+    fn json_values_are_counted_outside_of_text() {
+        for (json, values) in [
+            (r#""a text, with [brackets] and {braces}""#, 1),
+            (r#"{"type":"t","data":{"a":0}}"#, 4),
+            (r"[1,[2,3],4]", 6),
+            (r#"{"m":"\\","n":"\",\",[{"}"#, 3),
+        ] {
+            assert!(!has_more_values_than(values, json.as_bytes()), "{json}");
+            assert!(has_more_values_than(values - 1, json.as_bytes()), "{json}");
+        }
+    }
 
     #[test]
     fn the_website_cookie_counts_only_for_the_websites_own_pages() -> Result<(), url::ParseError> {

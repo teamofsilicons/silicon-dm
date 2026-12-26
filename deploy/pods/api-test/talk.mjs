@@ -69,6 +69,7 @@ export async function messages(s) {
   refused('input', 'another text with that key', await send(nia, oli.id, words('Else'), {}, { key }), 409, 'conflict');
   refused('input', 'to nobody', await send(nia, 'c:nobody-is-this', words('Hello')), 404, 'account_not_found');
   refused('input', 'to oneself', await send(nia, nia.id, words('Hello')), 422, 'validation_error');
+  refused('input', 'of more than 2,000 values', await send(nia, oli.id, words('Pieces'), { metadata: { list: Array(1_100).fill({ a: 0 }) } }), 413, 'payload_too_large');
   refused('others', 'in the name of somebody else', await send(nia, oli.id, words('Hello'), { sender_id: ada.id }), 403, 'sender_mismatch');
   for (const [name, to] of [['the uuid', oli.uuid], ['the address', talk]]) good(`by ${name}`, await send(nia, to, words(`By ${name}`)), 202, (data) => data.conversation_id === talk);
 
