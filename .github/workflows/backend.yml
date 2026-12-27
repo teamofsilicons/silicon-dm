@@ -27,7 +27,6 @@ on:
       - .github/workflows/backend.yml
   push:
     branches: [main, staging]
-    paths: *service
 
 permissions: {}
 
