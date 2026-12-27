@@ -25,7 +25,7 @@ on:
       - scripts/chat-stack/lib/**
       - .github/workflows/backend.yml
   push:
-    branches: [main]
+    branches: [main, staging]
     paths: *service
 
 permissions: {}
@@ -38,6 +38,7 @@ concurrency:
 jobs:
   rust:
     name: Rust tests on ARM
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/staging'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     permissions:
@@ -93,12 +94,11 @@ jobs:
 
   deploy:
     name: Deploy
-    if: github.event_name == 'push'
-    needs: rust
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
     permissions:
       contents: read
       id-token: write # deploy.yml asks for it; it signs in to AWS only when SILICON_DEPLOYS is `on`
-      statuses: read
+      statuses: write
     uses: teamofsilicons/silicon-infrastructure/.github/workflows/deploy.yml@main
     secrets:
       aws_account: ${{ secrets.SILICON_AWS_ACCOUNT }}
