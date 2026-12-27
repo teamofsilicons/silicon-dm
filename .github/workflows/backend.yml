@@ -5,6 +5,7 @@ name: Backend
 # deploy.yml stops after the tests and pushes nothing. A change of only text or the website runs nothing.
 on:
   pull_request:
+    branches: [staging]
     paths: &service
       - src/**
       - crates/**
