@@ -15,7 +15,10 @@ use std::{
     collections::BTreeMap,
     fs,
     process::Command,
-    sync::{Mutex, OnceLock, atomic::{AtomicU64, Ordering}},
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Instant,
 };
 
@@ -37,7 +40,10 @@ static REQUESTS_TOTAL: AtomicU64 = AtomicU64::new(0);
 static REQUESTS_BY_ENDPOINT: OnceLock<Mutex<BTreeMap<String, u64>>> = OnceLock::new();
 
 /// Counts API requests without counting `/health` itself.
-pub(crate) async fn count_requests(request: Request<Body>, next: axum::middleware::Next) -> Response {
+pub(crate) async fn count_requests(
+    request: Request<Body>,
+    next: axum::middleware::Next,
+) -> Response {
     STARTED.get_or_init(Instant::now);
     let endpoint = request
         .extensions()
@@ -80,14 +86,26 @@ fn snapshot() -> serde_json::Value {
 }
 
 fn memory() -> (Option<u64>, Option<u64>) {
-    let used = fs::read_to_string("/proc/self/status").ok().and_then(|status| {
-        status.lines().find_map(|line| {
-            line.strip_prefix("VmRSS:")?.split_whitespace().next()?.parse::<u64>().ok().map(|kb| kb * 1024)
-        })
-    });
+    let used = fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status.lines().find_map(|line| {
+                line.strip_prefix("VmRSS:")?
+                    .split_whitespace()
+                    .next()?
+                    .parse::<u64>()
+                    .ok()
+                    .map(|kb| kb * 1024)
+            })
+        });
     let total = fs::read_to_string("/proc/meminfo").ok().and_then(|info| {
         info.lines().find_map(|line| {
-            line.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<u64>().ok().map(|kb| kb * 1024)
+            line.strip_prefix("MemTotal:")?
+                .split_whitespace()
+                .next()?
+                .parse::<u64>()
+                .ok()
+                .map(|kb| kb * 1024)
         })
     });
     (used, total)
@@ -97,12 +115,19 @@ fn storage() -> (Option<u64>, Option<u64>) {
     let Ok(output) = Command::new("df").args(["-kP", "/"]).output() else {
         return (None, None);
     };
-    let Some(line) = String::from_utf8_lossy(&output.stdout).lines().nth(1) else {
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let Some(line) = stdout.lines().nth(1) else {
         return (None, None);
     };
     let mut fields = line.split_whitespace();
-    let total = fields.nth(1).and_then(|value| value.parse::<u64>().ok()).map(|kb| kb * 1024);
-    let used = fields.next().and_then(|value| value.parse::<u64>().ok()).map(|kb| kb * 1024);
+    let total = fields
+        .nth(1)
+        .and_then(|value| value.parse::<u64>().ok())
+        .map(|kb| kb * 1024);
+    let used = fields
+        .next()
+        .and_then(|value| value.parse::<u64>().ok())
+        .map(|kb| kb * 1024);
     (used, total)
 }
 
@@ -119,8 +144,14 @@ mod tests {
     fn health_snapshot_has_stable_fields() {
         let value = snapshot();
         for key in [
-            "status", "service", "uptime_seconds", "memory", "storage",
-            "requests_total", "requests_by_endpoint", "process",
+            "status",
+            "service",
+            "uptime_seconds",
+            "memory",
+            "storage",
+            "requests_total",
+            "requests_by_endpoint",
+            "process",
         ] {
             assert!(value.get(key).is_some(), "missing {key}");
         }
