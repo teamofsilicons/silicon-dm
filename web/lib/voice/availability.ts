@@ -2,7 +2,7 @@
 
 /**
  * What voice features work here, and why one does not (spec §6.5, §6.6): listening needs the service's speech
- * (`/api/v1/me` → `speech.enabled`, and `GET /api/v1/voices` → `enabled`); dictation needs speech and a microphone;
+ * (`/api/me` → `speech.enabled`, and `GET /api/voices` → `enabled`); dictation needs speech and a microphone;
  * voice notes need uploads (`GET /api/uploads/config`) and a microphone (a transcript is added when speech is on).
  */
 import { useQuery, type QueryClient } from "@tanstack/react-query";
@@ -100,7 +100,7 @@ export interface VoiceFeatures {
   uploadsReason: string | null;
   /** The largest upload, in bytes (0 when unknown). */
   maxUploadBytes: number;
-  /** The largest recording DM transcribes at once (`/api/v1/me` speech.limits.transcribe_max_bytes), in bytes. */
+  /** The largest recording DM transcribes at once (`/api/me` speech.limits.transcribe_max_bytes), in bytes. */
   transcribeMaxBytes: number;
   /** Still finding out (the uploads check has not answered). */
   checking: boolean;
@@ -140,7 +140,7 @@ function useVoiceCacheOwner(account: string | null): void {
   }, [session.signedIn]);
 }
 
-/** What `/api/v1/me` says of speech's limits (DM 0.17); read defensively, since an older service sends none. */
+/** What `/api/me` says of speech's limits (DM 0.17); read defensively, since an older service sends none. */
 function transcribeLimit(speech: unknown): number {
   const limits = speech && typeof speech === "object" ? (speech as { limits?: { transcribe_max_bytes?: unknown } }).limits : undefined;
   const bytes = Number(limits?.transcribe_max_bytes);

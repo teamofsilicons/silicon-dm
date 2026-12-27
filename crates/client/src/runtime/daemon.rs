@@ -1090,7 +1090,7 @@ mod tests {
         let activity_count = activities.clone();
         let send_count = sends.clone();
         let router = Router::new()
-            .route("/api/v1/presence/devices/outgoing-device", axum::routing::put(move || {
+            .route("/api/presence/devices/outgoing-device", axum::routing::put(move || {
                 let count = activity_count.clone();
                 async move {
                     count.fetch_add(1, Ordering::SeqCst);
@@ -1099,7 +1099,7 @@ mod tests {
                     }}})))
                 }
             }))
-            .route("/api/v1/conversations/c:alice::c:bob/messages", post(move |headers: HeaderMap, Json(body): Json<Value>| {
+            .route("/api/conversations/c:alice::c:bob/messages", post(move |headers: HeaderMap, Json(body): Json<Value>| {
                 let count = send_count.clone();
                 async move {
                     assert_eq!(headers["idempotency-key"], "following-send");
@@ -1177,7 +1177,7 @@ mod tests {
         let sends = Arc::new(AtomicUsize::new(0));
         let counter = sends.clone();
         let router = Router::new().route(
-            "/api/v1/conversations/c:alice::c:carol/messages",
+            "/api/conversations/c:alice::c:carol/messages",
             post(move |Json(body): Json<Value>| {
                 let counter = counter.clone();
                 async move {
@@ -1382,7 +1382,7 @@ mod tests {
             let entered_handler = entered.clone();
             let released_handler = released.clone();
             let router = Router::new().route(
-                "/api/v1/conversations",
+                "/api/conversations",
                 axum::routing::any(move |headers: HeaderMap| {
                     let entered = entered_handler.clone();
                     let released = released_handler.clone();
@@ -1718,7 +1718,7 @@ mod tests {
         let unexpected = Arc::new(AtomicUsize::new(0));
         let sends_handler = sends.clone();
         let unexpected_handler = unexpected.clone();
-        let router = Router::new().route("/api/v1/conversations", post(move |headers: HeaderMap, Json(body): Json<Value>| {
+        let router = Router::new().route("/api/conversations", post(move |headers: HeaderMap, Json(body): Json<Value>| {
             let sends = sends_handler.clone();
             async move {
                 assert_eq!(headers["idempotency-key"], "stable-outgoing-key");

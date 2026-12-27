@@ -32,7 +32,7 @@ fn message(content: &MessageCreate) -> Result<silicon_dm::domain::Message> {
 async fn sdk_http_send_and_response_preserve_content_headers_and_metadata() -> Result {
     let app = Router::new()
         .route(
-            "/api/v1/conversations/{id}/messages",
+            "/api/conversations/{id}/messages",
             post(
                 |headers: HeaderMap, ApiJson(content): ApiJson<MessageCreate>| async move {
                     assert_eq!(headers["authorization"], "Bearer access");
@@ -72,14 +72,14 @@ async fn sdk_http_send_and_response_preserve_content_headers_and_metadata() -> R
 async fn http_rejects_flat_wrong_type_and_extra_top_level_fields() -> Result {
     let app = Router::new()
         .route(
-            "/api/v1/conversations/{id}/messages",
+            "/api/conversations/{id}/messages",
             post(|ApiJson(content): ApiJson<MessageCreate>| async move { Json(content) }),
         )
         .layer(axum::extract::DefaultBodyLimit::max(1024))
         .layer(axum::middleware::from_fn(silicon_dm_protocol::responses));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let url = format!(
-        "http://{}/api/v1/conversations/{}/messages",
+        "http://{}/api/conversations/{}/messages",
         listener.local_addr()?,
         Uuid::nil()
     );
@@ -128,12 +128,12 @@ fn sdk_reads_the_service_message_and_renders_the_published_shape() -> Result {
 async fn rest_creation_uses_a_command_and_a_successful_response() -> Result {
     let app = Router::new()
         .route(
-            "/api/v1/messages",
+            "/api/messages",
             post(|ApiJson(value): ApiJson<Value>| async move { Json(value) }),
         )
         .layer(axum::middleware::from_fn(silicon_dm_protocol::responses));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let url = format!("http://{}/api/v1/messages", listener.local_addr()?);
+    let url = format!("http://{}/api/messages", listener.local_addr()?);
     let server = tokio::spawn(async move { axum::serve(listener, app).await });
     for kind in ["message.create", "message.created"] {
         let response: Value = reqwest::Client::new()
@@ -156,7 +156,7 @@ async fn legacy_draft_conflict_keeps_remote_content_and_explains_recovery() -> R
     let remote = json!({"conversation_id":Uuid::nil(),"member_id":"c:alice","version":3,"message_content":"newer text","metadata":{}});
     let body = remote.clone();
     let app = Router::new().route(
-        "/api/v1/conversations/{id}/draft",
+        "/api/conversations/{id}/draft",
         axum::routing::put(move || {
             let body = body.clone();
             async move {
@@ -196,7 +196,7 @@ async fn legacy_draft_conflict_keeps_remote_content_and_explains_recovery() -> R
 #[tokio::test]
 async fn non_enveloped_http_failures_keep_the_upstream_body() -> Result {
     let app = Router::new().route(
-        "/api/v1/conversations/{id}/draft",
+        "/api/conversations/{id}/draft",
         axum::routing::get(|| async {
             (StatusCode::BAD_GATEWAY, "upstream temporarily unavailable")
         }),

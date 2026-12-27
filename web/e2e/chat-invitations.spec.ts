@@ -10,7 +10,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 900, height: 900 
       await page.emulateMedia({ colorScheme: viewport.width === 390 ? "dark" : "light", reducedMotion: "reduce" });
       await signIn(page, runAccounts().carbon.email);
       // Resolve Scout in this test's DM database before reading /me's custodian list.
-      const conversation = await sender.request.post("/api/api/v1/conversations", {
+      const conversation = await sender.request.post("/api/api/conversations", {
         headers: sameOrigin({ "idempotency-key": crypto.randomUUID(), "x-dm-contract-version": "4" }),
         data: { type: "create_conversation", data: { participant_ids: ["si:dmc-scout"] } },
       });
@@ -37,7 +37,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 900, height: 900 
       if (viewport.width < 1100) await info.click();
       await inviteButton.click();
       await dialog.getByLabel("Invite", { exact: true }).fill(uniqueEmail("info-invite"));
-      const sent = page.waitForResponse(response => response.url().endsWith("/api/v1/chat-invitations") && response.request().method() === "POST");
+      const sent = page.waitForResponse(response => response.url().endsWith("/api/chat-invitations") && response.request().method() === "POST");
       await dialog.getByRole("button", { name: "Send invitation" }).click();
       const response = await sent;
       expect(response.status()).toBe(201);
@@ -65,7 +65,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 900, height: 900 
 }
 
 async function invite(context: BrowserContext, to: string) {
-  const response = await context.request.post("/api/api/v1/chat-invitations", {
+  const response = await context.request.post("/api/api/chat-invitations", {
     headers: sameOrigin({ "idempotency-key": crypto.randomUUID(), "x-dm-contract-version": "4" }),
     data: { type: "chat_invitation.create", data: { to } },
   });
@@ -86,7 +86,7 @@ test("invite by ID, show both identities, and open the same chat after acceptanc
     await expect(dialog.getByLabel("Invite", { exact: true })).toBeFocused();
     await dialog.getByLabel("Invite", { exact: true }).fill(runAccounts().friend.id);
     await captureViews(page, "chat-invite-form");
-    const sent = page.waitForResponse(response => response.url().endsWith("/api/v1/chat-invitations") && response.request().method() === "POST");
+    const sent = page.waitForResponse(response => response.url().endsWith("/api/chat-invitations") && response.request().method() === "POST");
     await dialog.getByRole("button", { name: "Send invitation" }).click();
     const response = await sent;
     expect(response.status()).toBe(201);
@@ -128,7 +128,7 @@ test("an emailed invitation survives new-account signup and automatically opens 
     await expect(accept.locator("textarea[data-composer-field]")).toBeVisible();
     const session = await sessionOf(newcomer);
     expect(session.signed_in).toBe(true);
-    const result = await newcomer.request.get(`/api/api/v1/chat-invitations/${invitation.id}`);
+    const result = await newcomer.request.get(`/api/api/chat-invitations/${invitation.id}`);
     expect(result.status()).toBe(200);
     const accepted = (await result.json()).data;
     expect(accepted.status).toBe("accepted");

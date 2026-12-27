@@ -1,5 +1,5 @@
 /**
- * The sync loop: one per browser tab, long-polling GET /api/v1/sync?wait=25 for event references and applying each
+ * The sync loop: one per browser tab, long-polling GET /api/sync?wait=25 for event references and applying each
  * one to the cached state (the message is fetched once and put in place; the conversation's row moves up with its new
  * preview, time and unread count; a conversation the list does not have yet brings a refresh of the list, one for the
  * whole burst). The cursor is kept in sessionStorage, so a reload continues where the tab was; a new tab starts at the
@@ -15,7 +15,7 @@
  * failing (the service answers it with an error three times) no longer holds the feed: it is left for the thread and
  * the list to load on their own, and the cursor moves on.
  *
- * Conversation events (DM 0.17): when GET /api/v1/contracts announces them, the loop asks for them too
+ * Conversation events (DM 0.17): when GET /api/contracts announces them, the loop asks for them too
  * (`include=conversations`), so a conversation created with you, an invitation, a group joined or left on another
  * device, a rename and a change of members or owners reach the list and the invitations within a second
  * (planConversationEvents, then applyConversationPlan). A read on any device of yours (`read`, with its unread count

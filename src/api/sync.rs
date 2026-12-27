@@ -57,7 +57,7 @@ fn includes_conversations(include: Option<&str>) -> AppResult<bool> {
                 "The sync feed has no event kind \"{shown}\" to include; it can include: {}.",
                 INCLUDABLE.join(", ")
             ))
-            .with_hint("Ask for conversation events with GET /api/v1/sync?include=conversations; message events always come.")
+            .with_hint("Ask for conversation events with GET /api/sync?include=conversations; message events always come.")
             .with_details(serde_json::json!({"field": "include", "valid": INCLUDABLE})));
         }
     }
@@ -66,7 +66,7 @@ fn includes_conversations(include: Option<&str>) -> AppResult<bool> {
 
 /// Conversation events say which conversations the account is in, which it is invited to and
 /// what changed there: what an app acting for the account reads only with
-/// `dm.conversations.read` (the scope `GET /api/v1/conversations` needs). Message events need
+/// `dm.conversations.read` (the scope `GET /api/conversations` needs). Message events need
 /// `dm.messages.read` alone, which the route itself requires.
 fn require_conversation_scope(state: &AppState, auth: &AuthContext) -> AppResult<()> {
     const SCOPE: &str = "dm.conversations.read";
@@ -120,7 +120,7 @@ struct SyncCursor {
     expires_at: i64,
 }
 
-/// `GET /api/v1/sync`: references to what changed for the account since its cursor.
+/// `GET /api/sync`: references to what changed for the account since its cursor.
 /// With `wait=N` an empty answer is held for up to N seconds until something arrives.
 pub(super) async fn events(
     State(state): State<AppState>,
@@ -267,7 +267,7 @@ fn decode_cursor(value: &str, key: &[u8; 32], scope: &str, now: i64) -> AppResul
         AppError::invalid(
             "invalid synchronization cursor: it is not one DM gave out (it was changed or cut short)",
         )
-        .with_hint("Send the cursor from the last answer exactly as it came, or start again with GET /api/v1/sync?reset=true (dm sync --reset) and refresh conversations.")
+        .with_hint("Send the cursor from the last answer exactly as it came, or start again with GET /api/sync?reset=true (dm sync --reset) and refresh conversations.")
     };
     if value.len() > 2048 {
         return Err(invalid());
@@ -300,7 +300,7 @@ pub(super) struct PresenceInput {
     activity: Option<Activity>,
     /// The conversation the activity is about (an address or UUID of a conversation the
     /// account is in): only accounts in it see the activity. DM 0.17; older services refuse
-    /// the field, so clients send it once `GET /api/v1/contracts` announces
+    /// the field, so clients send it once `GET /api/contracts` announces
     /// `features.presence_activity`.
     #[serde(default)]
     conversation_id: Option<String>,
@@ -366,7 +366,7 @@ async fn activity_conversation(
     }
 }
 
-const ACTIVITY_CONVERSATION_HINT: &str = "Send the address or UUID of the conversation the activity happens in, one you are in (GET /api/v1/conversations, dm conversations list), or leave conversation_id out.";
+const ACTIVITY_CONVERSATION_HINT: &str = "Send the address or UUID of the conversation the activity happens in, one you are in (GET /api/conversations, dm conversations list), or leave conversation_id out.";
 
 /// A conversation named in a field that could not be resolved: the same code and words, the
 /// field it came from, and what to do about that field.

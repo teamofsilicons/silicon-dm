@@ -7,7 +7,7 @@
  * The composer area owns this module and the proxy route (app/api/uploads/**); the thread and the voice area call
  * `displayUrl` (or `previewUrl`, `posterUrl`, `speechUrl`) for every attachment and voice note they render.
  *
- * A Briefcase public file is recognised by its path, `/api/v1/public/{owner}/{path…}` (Briefcase's public route, the
+ * A Briefcase public file is recognised by its path, `/api/public/{owner}/{path…}` (Briefcase's public route, the
  * form every upload's link has). Only the configured one's load directly, so a link that merely looks like Briefcase's
  * never tells its site who reads a message (`loadsByItself`). A picture, a recording or a video this tab just uploaded is
  * shown from the bytes it already has (a blob: URL, created when first shown), so your own photo or voice note appears
@@ -25,7 +25,7 @@ const essence = (type: string) => type.split(";")[0]!.trim().toLowerCase();
  * account uuid (what DM's own links use). Any other link that merely has a similar path is shown as it is, never sent
  * to the proxy (which would refuse it).
  */
-const BRIEFCASE_PUBLIC = /^\/(?:[^/]+\/)*api\/v1\/public\/(?:(?:c|si)(?::|%3a)[a-z0-9_-]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[^/]/i;
+const BRIEFCASE_PUBLIC = /^\/(?:[^/]+\/)*api\/(?:v1\/)?public\/(?:(?:c|si)(?::|%3a)[a-z0-9_-]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[^/]/i;
 
 /** Whether a link is a Silicon Briefcase public file (one this website shows through its own proxy). */
 export function isBriefcaseFile(url: string): boolean {

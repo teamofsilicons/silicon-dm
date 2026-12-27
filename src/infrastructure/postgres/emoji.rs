@@ -332,7 +332,7 @@ impl PostgresStore {
         .await?;
         let url = url.ok_or_else(|| {
             AppError::not_found(format!("You have no custom emoji :{name}:."))
-                .with_hint("GET /api/v1/emojis (dm emojis list) lists yours; add one with POST /api/v1/emojis (dm emojis add NAME URL), or react with the picture of the reaction you saw (image_url).")
+                .with_hint("GET /api/emojis (dm emojis list) lists yours; add one with POST /api/emojis (dm emojis add NAME URL), or react with the picture of the reaction you saw (image_url).")
         })?;
         parse_url(&url, "custom emoji picture")
     }
@@ -400,7 +400,7 @@ impl PostgresStore {
                 "emoji_limit",
                 format!("Your collection already has {MAX_CUSTOM_EMOJIS} custom emoji, the most one account keeps."),
             )
-            .with_hint("Remove one you no longer use (DELETE /api/v1/emojis/{name}, dm emojis remove NAME), then add this one.")
+            .with_hint("Remove one you no longer use (DELETE /api/emojis/{name}, dm emojis remove NAME), then add this one.")
             .with_details(serde_json::json!({ "limit": MAX_CUSTOM_EMOJIS })));
         }
         let record = sqlx::query_as::<_, CustomEmojiRecord>(
@@ -434,7 +434,7 @@ impl PostgresStore {
         if removed == 0 {
             return Err(
                 AppError::not_found(format!("You have no custom emoji :{name}:."))
-                    .with_hint("GET /api/v1/emojis (dm emojis list) lists the names you have."),
+                    .with_hint("GET /api/emojis (dm emojis list) lists the names you have."),
             );
         }
         Ok(())

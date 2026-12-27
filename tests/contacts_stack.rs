@@ -25,9 +25,9 @@ async fn linked_proof(
         "app_verification"
     };
     let route = if account.is_some() {
-        "/v1/proofs/user-verification"
+        "/proofs/user-verification"
     } else {
-        "/v1/proofs/app-verification"
+        "/proofs/app-verification"
     };
     let proof:Value = reqwest::Client::new().post(format!("{fixture}/test/proof")).json(&json!({"who":"alice","kind":kind,"issuing_app":"dm","receiving_app":"silicon-contacts","scopes":scopes})).send().await?.error_for_status()?.json().await?;
     let mut expected = json!({"receiving_app":"silicon-contacts","scopes":scopes});
@@ -157,13 +157,13 @@ async fn standalone_dm_and_contacts_share_admission_and_accepted_requests() -> R
     let app = TestApp::start_configured(TestDatabase::start().await?, "", |s| s.contacts_url = url)
         .await?;
     let (alice_token, bob_token, access) = fixture_accounts(&app, &fixture, &http).await?;
-    let record = format!("{contacts_origin}/v1/contacts/{BOB}");
+    let record = format!("{contacts_origin}/contacts/{BOB}");
     let remove = http.delete(&record).bearer_auth(&access).send().await?;
     assert!(remove.status().is_success() || remove.status() == StatusCode::NOT_FOUND);
     let (a, b, server) = interfaces(&app, &http, alice_token, bob_token).await?;
     a.call(
         Method::PUT,
-        "/api/v1/direct-settings",
+        "/api/direct-settings",
         Some(json!({"contacts_only":true})),
         StatusCode::OK,
     )
@@ -173,20 +173,20 @@ async fn standalone_dm_and_contacts_share_admission_and_accepted_requests() -> R
     let held = b
         .call(
             Method::POST,
-            "/api/v1/messages",
+            "/api/messages",
             msg(),
             StatusCode::CONFLICT,
         )
         .await?;
     assert_eq!(held["error"]["code"], "chat_request_pending");
     let requests = a
-        .call(Method::GET, "/api/v1/chat-requests", None, StatusCode::OK)
+        .call(Method::GET, "/api/chat-requests", None, StatusCode::OK)
         .await?;
     let request = &requests["items"][0];
     assert_eq!(request["sender"]["id"], "si:bob");
     a.call(
         Method::POST,
-        "/api/v1/contacts",
+        "/api/contacts",
         Some(json!({"id":"si:bob","name":"Research Bob","note":"private","trust":240})),
         StatusCode::OK,
     )
@@ -203,7 +203,7 @@ async fn standalone_dm_and_contacts_share_admission_and_accepted_requests() -> R
     assert_eq!(contact["note"], "private");
     b.call(
         Method::POST,
-        "/api/v1/messages",
+        "/api/messages",
         msg(),
         StatusCode::ACCEPTED,
     )
@@ -212,7 +212,7 @@ async fn standalone_dm_and_contacts_share_admission_and_accepted_requests() -> R
         .call(
             Method::PUT,
             &format!(
-                "/api/v1/chat-requests/{}",
+                "/api/chat-requests/{}",
                 request["id"].as_str().ok_or("id")?
             ),
             Some(json!({"accept":true})),
@@ -222,14 +222,14 @@ async fn standalone_dm_and_contacts_share_admission_and_accepted_requests() -> R
     assert!(accepted["conversation_id"].is_string());
     a.call(
         Method::DELETE,
-        &format!("/api/v1/contacts/{BOB}"),
+        &format!("/api/contacts/{BOB}"),
         None,
         StatusCode::OK,
     )
     .await?;
     b.call(
         Method::POST,
-        "/api/v1/messages",
+        "/api/messages",
         msg(),
         StatusCode::ACCEPTED,
     )

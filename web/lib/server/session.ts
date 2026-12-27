@@ -131,7 +131,7 @@ function setAccess(response: NextResponse, value: string, maxAge: number): void 
   const site = new URL(env.publicUrl).hostname;
   const secure = secureCookies(env);
   response.cookies.set(secure ? "__Secure-dm_access" : "dm_access", value, {
-    httpOnly: true, secure, sameSite: "strict", path: "/api/v1", maxAge,
+    httpOnly: true, secure, sameSite: "strict", path: "/api", maxAge,
     ...(new URL(env.apiBrowserOrigin).hostname === site ? {} : { domain: site }),
   });
 }

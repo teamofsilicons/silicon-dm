@@ -76,8 +76,8 @@ impl Fixture {
     async fn new() -> Result<Self> {
         let accounts = Shared::default();
         let app = Router::new()
-            .route("/v1/oauth/token", post(token))
-            .route("/v1/oauth/revoke", post(revoke))
+            .route("/oauth/token", post(token))
+            .route("/oauth/revoke", post(revoke))
             .with_state(accounts.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let base = format!("http://127.0.0.1:{}", listener.local_addr()?.port());

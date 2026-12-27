@@ -123,7 +123,7 @@ async function accountsHealth() {
     mock_iris: await http('GET', `${URLS.mockIris}/pfp/carbon?id=00000000-0000-4000-8000-000000000000`, { timeoutMs: 3000, headers: { accept: 'image/svg+xml' } }),
   };
   const mode = readJson(PATHS.state, { started: {} }).accounts_web ?? 'next';
-  if (mode !== 'none') checks.site = await http('GET', `${URLS.accountsSiteLoopback}/v1/meta`, { timeoutMs: 30_000 });
+  if (mode !== 'none') checks.site = await http('GET', `${URLS.accountsSiteLoopback}/meta`, { timeoutMs: 30_000 });
   const parts = Object.fromEntries(Object.entries(checks).map(([name, answer]) => [name, answer.status === 200]));
   return { ok: Object.values(parts).every(Boolean), parts };
 }
@@ -196,7 +196,7 @@ async function ensureAccounts(state) {
 /** Adds the ting app (once) and gives DM the sign-in setup the website and the CLI need. */
 async function configureAccounts(apps) {
   const ting = tingApp();
-  const tingAnswer = await http('GET', `${URLS.accountsApi}/v1/apps/ting`, { basic: ['ting', ting.secret] });
+  const tingAnswer = await http('GET', `${URLS.accountsApi}/apps/ting`, { basic: ['ting', ting.secret] });
   if (tingAnswer.status !== 200) {
     const envFile = join(ACCOUNTS_RUN, 'accounts-api.env');
     const seeded = run('bash', ['-c', 'set -a; . "$1"; set +a; exec "$2" --fake-apps "$3"', 'seed', envFile, join(ACCOUNTS_BIN, 'accounts-seed'), PATHS.accountsApps], { cwd: ACCOUNTS_CHECKOUT });
@@ -210,9 +210,9 @@ async function configureAccounts(apps) {
     allowed_origins: [PORTS.web_dev, PORTS.web_e2e].flatMap((port) => [`http://127.0.0.1:${port}`, `http://localhost:${port}`]).concat(URLS.fakeApps),
     device_flow: true, public_client: true,
   };
-  const before = await http('GET', `${URLS.accountsApi}/v1/apps/dm`, { basic: ['dm', apps.dm.secret] });
+  const before = await http('GET', `${URLS.accountsApi}/apps/dm`, { basic: ['dm', apps.dm.secret] });
   if (before.status !== 200) throw new StackError(`Reading DM's app at the Accounts stack failed: ${describe(before)}`);
-  const answer = await http('PATCH', `${URLS.accountsApi}/v1/apps/dm/signin-config`, {
+  const answer = await http('PATCH', `${URLS.accountsApi}/apps/dm/signin-config`, {
     basic: ['dm', apps.dm.secret], headers: { 'idempotency-key': `chat-stack-${sha(JSON.stringify(patch))}-${before.json.config_version}` }, json: patch,
   });
   if (answer.status !== 200) throw new StackError(`Giving DM its sign-in setup at the Accounts stack failed: ${describe(answer)}`);
@@ -289,7 +289,7 @@ function composeStack({ apps, ting, secretsKept, state, pool, tingOn }) {
       dm_signin: { redirect_uris: DM_REDIRECTS, device_flow: true, public_client: true, required_fields: [] },
     },
     dm: {
-      api_url: URLS.dmApi, live: `${URLS.dmApi}/live`, ready: `${URLS.dmApi}/ready`, api_base_url: `${URLS.dmApi}/api/v1`,
+      api_url: URLS.dmApi, live: `${URLS.dmApi}/live`, ready: `${URLS.dmApi}/ready`, api_base_url: `${URLS.dmApi}/api`,
       webhook_url: `${URLS.dmApi}/webhook/`, webhook_secret: readSecretFile(join(PATHS.dmDir, 'dev', 'webhook-secret')) ?? apps.dm.webhook_secret,
       database: DB.dm, runtime_role: DB.dmRuntime, database_url_owner: `${POSTGRES}/${DB.dm}`, database_url_runtime: `postgres://${DB.dmRuntime}@127.0.0.1:${PORTS.postgres}/${DB.dm}`,
       log: join(PATHS.dmDir, 'logs', 'dev-api.log'), state_dir: join(PATHS.dmDir, 'dev'), bin_dir: PATHS.bin, build,
@@ -305,7 +305,7 @@ function composeStack({ apps, ting, secretsKept, state, pool, tingOn }) {
       controls: { health: `${URLS.deepgram}/_health`, requests: `${URLS.deepgram}/_requests`, faults: `${URLS.deepgram}/_faults` },
     },
     briefcase: {
-      url: URLS.briefcase, api_url: URLS.briefcase, api_base_url: `${URLS.briefcase}/api/v1`, public_url_form: `${URLS.briefcase}/api/v1/public/{owner}/{path}?view=inline`,
+      url: URLS.briefcase, api_url: URLS.briefcase, api_base_url: `${URLS.briefcase}/api`, public_url_form: `${URLS.briefcase}/api/public/{owner}/{path}?view=inline`,
       data_dir: PATHS.briefcase, log: STAND_INS.briefcase.log, app_id: 'briefcase',
       controls: { health: `${URLS.briefcase}/_health`, state: `${URLS.briefcase}/_state`, requests: `${URLS.briefcase}/_requests`, faults: `${URLS.briefcase}/_faults` },
     },
@@ -669,7 +669,7 @@ async function up() {
     `  dm-api               ${URLS.dmApi}   (/live, /ready; speech ${report.dm.mode}; build ${build?.built_at ?? '?'} from ${build?.git?.head ?? '?'}${build?.git?.changed_files ? ` + ${build.git.changed_files} changed files` : ''})`,
     `  Silicon Accounts     ${URLS.accountsSite}   (API ${URLS.accountsApi}; mock email ${URLS.mockMessaging}/_messages)`,
     `  Deepgram stand-in    ${URLS.deepgram}   (/v1/listen, ${URLS.deepgramAgent})`,
-    `  Briefcase stand-in   ${URLS.briefcase}   (/api/v1/obo/…, /api/v1/public/{owner}/{path})`,
+    `  Briefcase stand-in   ${URLS.briefcase}   (/api/obo/…, /api/public/{owner}/{path})`,
     `  Giphy stand-in       ${URLS.giphy}   (dm-api's GIF trending and search)`,
     `  Postgres             ${POSTGRES}   (${DB.accounts}, ${DB.dm})`,
     `  identities           ${pool ? `${pool.identities.map((x) => x.name).join(', ')}` : 'none (--skip-identities)'}   (node scripts/chat-stack/identities.mjs list)`,

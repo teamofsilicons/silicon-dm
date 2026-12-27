@@ -877,83 +877,83 @@ mod tests {
     fn proofs_are_accepted_only_on_the_documented_routes() {
         let scope = |method: Method, path: &str| route_requirement(&method, path).proof_scope;
         assert_eq!(
-            scope(Method::GET, "/api/v1/conversations"),
+            scope(Method::GET, "/api/conversations"),
             Some("dm.conversations.read")
         );
         assert_eq!(
-            scope(Method::GET, "/api/v1/conversations/c:a::si:b/messages"),
+            scope(Method::GET, "/api/conversations/c:a::si:b/messages"),
             Some("dm.messages.read")
         );
         assert_eq!(
-            scope(Method::POST, "/api/v1/conversations/c:a::si:b/messages"),
+            scope(Method::POST, "/api/conversations/c:a::si:b/messages"),
             Some("dm.messages.write")
         );
         assert_eq!(
-            scope(Method::POST, "/api/v1/messages"),
+            scope(Method::POST, "/api/messages"),
             Some("dm.messages.write")
         );
         assert_eq!(
             scope(
                 Method::POST,
-                "/api/v1/conversations/x/messages/00a/receipts"
+                "/api/conversations/x/messages/00a/receipts"
             ),
             Some("dm.receipts.write")
         );
         assert_eq!(
-            scope(Method::PUT, "/api/v1/conversations/x/draft"),
+            scope(Method::PUT, "/api/conversations/x/draft"),
             Some("dm.drafts.write")
         );
-        assert_eq!(scope(Method::GET, "/api/v1/sync"), Some("dm.messages.read"));
+        assert_eq!(scope(Method::GET, "/api/sync"), Some("dm.messages.read"));
         assert_eq!(
-            scope(Method::GET, "/api/v1/search"),
+            scope(Method::GET, "/api/search"),
             Some("dm.messages.read")
         );
         assert_eq!(
-            scope(Method::GET, "/api/v1/conversations/x/media"),
+            scope(Method::GET, "/api/conversations/x/media"),
             Some("dm.messages.read")
         );
         assert_eq!(
-            scope(Method::GET, "/api/v1/conversations/x/pinned-messages"),
+            scope(Method::GET, "/api/conversations/x/pinned-messages"),
             Some("dm.messages.read")
         );
         assert_eq!(
-            scope(Method::PUT, "/api/v1/conversations/x/pin"),
+            scope(Method::PUT, "/api/conversations/x/pin"),
             Some("dm.messages.write")
         );
         assert_eq!(
-            scope(Method::DELETE, "/api/v1/conversations/x/pin"),
+            scope(Method::DELETE, "/api/conversations/x/pin"),
             Some("dm.messages.write")
         );
         assert_eq!(
             scope(
                 Method::PUT,
-                "/api/v1/conversations/x/messages/00a/reactions"
+                "/api/conversations/x/messages/00a/reactions"
             ),
             Some("dm.messages.write")
         );
         assert_eq!(
-            scope(Method::PUT, "/api/v1/conversations/x/messages/00a/pin"),
+            scope(Method::PUT, "/api/conversations/x/messages/00a/pin"),
             Some("dm.messages.write")
         );
         assert_eq!(
-            scope(Method::DELETE, "/api/v1/conversations/x/messages/00a/pin"),
+            scope(Method::DELETE, "/api/conversations/x/messages/00a/pin"),
             Some("dm.messages.write")
         );
         for (method, path) in [
-            (Method::GET, "/api/v1/emojis"),
-            (Method::POST, "/api/v1/emojis"),
-            (Method::POST, "/api/v1/groups"),
-            (Method::PATCH, "/api/v1/groups/g:team"),
-            (Method::GET, "/api/v1/me"),
-            (Method::POST, "/api/v1/allow-list"),
-            (Method::PUT, "/api/v1/presence/devices/laptop"),
-            (Method::GET, "/api/v1/presence/c:ada"),
-            (Method::GET, "/api/v1/gifs/recent"),
+            (Method::GET, "/api/emojis"),
+            (Method::POST, "/api/emojis"),
+            (Method::POST, "/api/groups"),
+            (Method::PATCH, "/api/groups/g:team"),
+            (Method::GET, "/api/me"),
+            (Method::POST, "/api/allow-list"),
+            (Method::PUT, "/api/presence/devices/laptop"),
+            (Method::GET, "/api/presence/c:ada"),
+            (Method::GET, "/api/gifs/recent"),
         ] {
             assert_eq!(scope(method.clone(), path), None, "{method} {path}");
         }
-        assert!(route_requirement(&Method::DELETE, "/api/v1/conversations/x/messages/00a").live);
-        assert!(route_requirement(&Method::PATCH, "/api/v1/groups/g:team").live);
-        assert!(!route_requirement(&Method::GET, "/api/v1/conversations").live);
+        assert!(route_requirement(&Method::DELETE, "/api/conversations/x/messages/00a").live);
+        assert!(route_requirement(&Method::PATCH, "/api/groups/g:team").live);
+        assert!(!route_requirement(&Method::GET, "/api/conversations").live);
     }
 }

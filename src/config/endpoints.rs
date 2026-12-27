@@ -74,8 +74,8 @@ pub fn stored_links(link: &str) -> Vec<String> {
     let now = current_link(link).into_owned();
     let before = now
         .strip_prefix(BRIEFCASE_BACKEND_URL)
-        .filter(|path| path.starts_with("/api/v1/public/"))
-        .map(|path| format!("{FORMER_BRIEFCASE_URL}{path}"));
+        .filter(|path| path.starts_with("/api/public/"))
+        .map(|path| format!("{FORMER_BRIEFCASE_URL}/api/v1/public/{}", path.trim_start_matches("/api/public/")));
     std::iter::once(now).chain(before).collect()
 }
 
@@ -118,7 +118,7 @@ fn origin(
 #[must_use]
 pub fn api_base(service: &Url) -> Url {
     let mut base = service.clone();
-    base.set_path("/api/v1/");
+    base.set_path("/api/");
     base
 }
 
@@ -155,16 +155,14 @@ mod tests {
 
     #[test]
     fn only_public_briefcase_files_are_handed_out_with_the_new_address() {
-        let path = "/api/v1/public/9e9693be/apps/dm/note.webm?view=inline";
-        assert_eq!(
-            current_link(&format!("{FORMER_BRIEFCASE_URL}{path}")),
-            format!("{BRIEFCASE_BACKEND_URL}{path}")
-        );
+        let old = "/api/v1/public/9e9693be/apps/dm/note.webm?view=inline";
+        let new = "/api/public/9e9693be/apps/dm/note.webm?view=inline";
+        assert_eq!(current_link(&format!("{FORMER_BRIEFCASE_URL}{old}")), format!("{BRIEFCASE_BACKEND_URL}{new}"));
         for other in [
-            format!("{BRIEFCASE_BACKEND_URL}{path}"),
+            format!("{BRIEFCASE_BACKEND_URL}{new}"),
             format!("{FORMER_BRIEFCASE_URL}/docs"),
-            format!("{FORMER_BRIEFCASE_URL}.example{path}"),
-            format!("https://files.example/?of={FORMER_BRIEFCASE_URL}{path}"),
+            format!("{FORMER_BRIEFCASE_URL}.example{old}"),
+            format!("https://files.example/?of={FORMER_BRIEFCASE_URL}{old}"),
         ] {
             assert_eq!(current_link(&other), other);
         }
@@ -189,10 +187,10 @@ mod tests {
 
     #[test]
     fn a_public_briefcase_file_is_found_under_either_address() {
-        let path = "/api/v1/public/9e9693be/apps/dm/party.webp";
+        let path = "/api/public/9e9693be/apps/dm/party.webp";
         let both = [
             format!("{BRIEFCASE_BACKEND_URL}{path}"),
-            format!("{FORMER_BRIEFCASE_URL}{path}"),
+            format!("{FORMER_BRIEFCASE_URL}/api/v1/public/9e9693be/apps/dm/party.webp"),
         ];
         for link in &both {
             assert_eq!(stored_links(link), both);
@@ -218,7 +216,7 @@ mod tests {
         assert_eq!(DM_URL, "https://dm.teamofsilicons.com");
         assert_eq!(
             api_base(&Url::parse(DM_BACKEND_URL)?).as_str(),
-            "https://backend.dm.teamofsilicons.com/api/v1/"
+            "https://backend.dm.teamofsilicons.com/api/"
         );
         Ok(())
     }
@@ -254,7 +252,7 @@ mod tests {
             "dm.example",
             "http://dm.example",
             "https://user:pw@dm.example",
-            "https://dm.example/api/v1",
+            "https://dm.example/api",
             "https://dm.example/?x=1",
             "https://dm.example/#x",
         ] {

@@ -256,6 +256,6 @@ impl PostgresStore {
 /// Public recovery instruction shared by cursor and retained-range checks.
 pub(crate) fn sync_reset_required() -> AppError {
     AppError::SyncResetRequired(
-        "Synchronization history expired or the environment changed. Request /api/v1/sync?reset=true, refresh conversations and messages, then resume from its cursor.".into(),
+        "Synchronization history expired or the environment changed. Request /api/sync?reset=true, refresh conversations and messages, then resume from its cursor.".into(),
     )
 }

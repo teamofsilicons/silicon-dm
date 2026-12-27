@@ -110,7 +110,7 @@ class Storage {
     assert.equal(query.get("operation"), this.reserved!.get("operation"));
     assert.deepEqual([query.get("upload"), query.get("name")], ["up-1", "20261225-101112-k3f9a2-big.zip"]);
     if (!this.staged) return json(400, { error: { code: "upload_interrupted", message: "The file did not arrive completely, so nothing was saved." } });
-    return json(200, { type: "upload", data: { url: "https://briefcase.test/api/v1/public/x/apps/dm/big.zip?view=inline" } });
+    return json(200, { type: "upload", data: { url: "https://briefcase.test/api/public/x/apps/dm/big.zip?view=inline" } });
   }
 
   private parts(init: RequestInit): Response {
@@ -185,7 +185,7 @@ afterEach(() => {
 });
 
 const file = () => new File([new Uint8Array(4096).fill(7)], "plan.pdf", { type: "application/pdf" });
-const saved = { type: "upload", data: { url: "https://briefcase.test/api/v1/public/x/apps/dm/plan.pdf?view=inline", name: "plan.pdf", content_type: "application/pdf", size: 4096 } };
+const saved = { type: "upload", data: { url: "https://briefcase.test/api/public/x/apps/dm/plan.pdf?view=inline", name: "plan.pdf", content_type: "application/pdf", size: 4096 } };
 const stillSaving = (id: string) => ({ type: "upload.saving", data: { id, name: "plan.pdf", content_type: "application/pdf", size: 4096 } });
 const waiting = (ms: number, answer: [number, unknown]) => (signal?: AbortSignal | null) =>
   new Promise<[number, unknown]>((resolve, reject) => {
@@ -308,7 +308,7 @@ const MIB = 1024 * 1024;
 /** 20 MiB in three parts (8, 8 and 4 MiB), each of its own bytes. */
 const bigBytes = Uint8Array.from({ length: 20 * MIB }, (_, index) => (index * 31 + (index >> 16)) & 0xff);
 const big = () => new File([bigBytes], "big.zip", { type: "application/zip" });
-const bigSaved = { url: "https://briefcase.test/api/v1/public/x/apps/dm/big.zip?view=inline", name: "big.zip", content_type: "application/zip", size: bigBytes.length };
+const bigSaved = { url: "https://briefcase.test/api/public/x/apps/dm/big.zip?view=inline", name: "big.zip", content_type: "application/zip", size: bigBytes.length };
 const cancels = () => fetched.filter(call => call.method === "DELETE").map(call => call.url);
 
 test("a large file goes to the storage itself in parts, every byte in its place, and nothing of it through the website", async () => {

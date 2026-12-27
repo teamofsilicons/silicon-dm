@@ -19,11 +19,11 @@ Silicon allow-lists (which limit nothing since DM 0.17.1), `GET /me`, `GET /acco
 the service together. A request without the header is served as contract 4; a request with two
 headers, or another version, is 406.
 
-`GET /api/v1/contracts` (no sign-in) returns the supported versions, their lifecycle, the retired
+`GET /api/contracts` (no sign-in) returns the supported versions, their lifecycle, the retired
 routes (so an old client learns why a path now answers 404 or 410) and how updates are delivered.
-`GET /api/v1/accounts` (no sign-in) says how to sign in to this DM service.
+`GET /api/accounts` (no sign-in) says how to sign in to this DM service.
 
-The retired WebSocket paths (`/api/v1/ws`, `/api/v1/ws/shared`) answer 410 `delivery_moved`
+The retired WebSocket paths (`/api/ws`, `/api/ws/shared`) answer 410 `delivery_moved`
 regardless of headers. Updates come from the sync feed, or through Ting where the service is
 configured for it ([receiving](../start/receiving.md)).
 

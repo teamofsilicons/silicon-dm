@@ -40,7 +40,7 @@ async function ask(token, method, path, body, key = randomUUID()) {
     await sleep(200);
   }
 }
-const at = (conversation, rest) => `/api/v1/conversations/${encodeURIComponent(conversation)}${rest}`;
+const at = (conversation, rest) => `/api/conversations/${encodeURIComponent(conversation)}${rest}`;
 
 const { accounts } = await control('GET', 'accounts');
 const token = Object.fromEntries(accounts.map((account) => [account.id, account.token]));
@@ -53,7 +53,7 @@ await control('POST', 'refuse', { service: 'ting', path: 'send', delay_ms: 60, c
 async function feed(who, from) {
   const events = [];
   for (let cursor = from; ;) {
-    const { status, data } = await ask(token[who], 'GET', `/api/v1/sync${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
+    const { status, data } = await ask(token[who], 'GET', `/api/sync${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
     if (status !== 200) throw new Error(`sync answered ${status}`);
     events.push(...data.events);
     cursor = data.cursor;
@@ -69,7 +69,7 @@ const expect = (what, answer, status) => { if (answer.status !== status) wrong.p
 async function write(from, to) {
   while (!stopping) {
     const text = `${from} ${sent.length} ${randomUUID()}`;
-    const answer = await ask(token[from], 'POST', '/api/v1/messages', { type: 'message.create', data: { recipient_id: to, message: text } });
+    const answer = await ask(token[from], 'POST', '/api/messages', { type: 'message.create', data: { recipient_id: to, message: text } });
     if (expect('send', answer, 202)) {
       const message = { id: answer.data['message-id'], key: answer.key, body: answer.body, from, conversation: answer.data.conversation_id, text };
       sent.push(message);
@@ -89,7 +89,7 @@ async function speak(after) {
   await sleep(after);
   while (!stopping) {
     const script = `Said before the end. ${randomUUID().slice(0, 8)}`;
-    const answer = await ask(token['si:lab'], 'POST', '/api/v1/messages', { type: 'message.create', data: { recipient_id: 'c:ada', speech: { script } } });
+    const answer = await ask(token['si:lab'], 'POST', '/api/messages', { type: 'message.create', data: { recipient_id: 'c:ada', speech: { script } } });
     if (expect('speak', answer, 202)) sent.push({ id: answer.data['message-id'], key: answer.key, body: answer.body, from: 'si:lab', conversation: answer.data.conversation_id, spoken: script });
     await sleep(3000); // Under the renders one account may cause in a minute.
   }
@@ -114,7 +114,7 @@ check('every message DM answered is there, as it was edited and read', lost.leng
 const twice = sent.filter((message) => all[message.conversation].filter((one) => (message.spoken ? one.speech?.script === message.spoken : one.message === message.text)).length !== 1);
 check('no message is there twice', twice.length === 0, twice.length ? JSON.stringify(twice.slice(0, 2)) : '');
 const again = [];
-for (const message of [...sent.slice(0, 10), ...spoken.slice(0, 2)]) again.push((await ask(token[message.from], 'POST', '/api/v1/messages', message.body, message.key)).data?.['message-id'] === message.id);
+for (const message of [...sent.slice(0, 10), ...spoken.slice(0, 2)]) again.push((await ask(token[message.from], 'POST', '/api/messages', message.body, message.key)).data?.['message-id'] === message.id);
 check('a message from before, sent again with its key, is still the same one', again.every(Boolean), `${again.length} tried`);
 
 // What was under way is finished by whoever finds it, once the claim of the one that died is over: 30 seconds.

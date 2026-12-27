@@ -175,7 +175,7 @@ impl std::fmt::Debug for Client {
     }
 }
 impl Client {
-    /// Accepts an origin or an `/api/v1` base. HTTP is limited to loopback hosts.
+    /// Accepts an origin or an `/api` base. HTTP is limited to loopback hosts.
     pub fn new(base: impl AsRef<str>) -> Result<Self> {
         Ok(Self {
             http: http_client()?,
@@ -183,7 +183,7 @@ impl Client {
             credential: None,
         })
     }
-    /// The normalized `/api/v1/` base of this client.
+    /// The normalized `/api/` base of this client.
     pub fn base_url(&self) -> &Url {
         &self.base
     }
@@ -1634,7 +1634,7 @@ pub(crate) fn http_client() -> Result<HttpClient> {
         .user_agent(concat!("silicon-dm-client/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
-/// Normalizes a DM origin or `/api/v1` base to the `/api/v1/` base every route joins.
+/// Normalizes a DM origin or `/api` base to the `/api/` base every route joins.
 pub fn api_base(base: &str) -> Result<Url> {
     let mut base = Url::parse(base.trim()).map_err(|e| {
         Error::Configuration(format!(
@@ -1650,7 +1650,7 @@ pub fn api_base(base: &str) -> Result<Url> {
     }
     let path = base.path().trim_end_matches('/');
     let path = if path.is_empty() {
-        "/api/v1/".to_owned()
+        "/api/".to_owned()
     } else {
         format!("{path}/")
     };
@@ -1799,7 +1799,7 @@ mod tests {
         for good in [
             "https://backend.dm.teamofsilicons.com",
             "http://127.0.0.1:4121",
-            "http://localhost:4121/api/v1",
+            "http://localhost:4121/api",
             "http://dm.localhost:19780",
             "http://[::1]:4121",
         ] {
@@ -1819,7 +1819,7 @@ mod tests {
             api_base("https://backend.dm.teamofsilicons.com")
                 .map(|u| u.to_string())
                 .ok(),
-            Some("https://backend.dm.teamofsilicons.com/api/v1/".to_owned())
+            Some("https://backend.dm.teamofsilicons.com/api/".to_owned())
         );
     }
 

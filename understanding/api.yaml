@@ -17,10 +17,10 @@ tags:
   - {name: GIFs, description: Safe Giphy discovery and recent history}
   - {name: Auth, description: IAM application-session exchange and maintenance}
   - {name: Testing, description: Honeycomb owns shared test lifecycle; legacy controls require production IAM authority}
-  - {name: IAM webhooks, description: 'Signed IAM callbacks, outside the /api/v1 base path'}
+  - {name: IAM webhooks, description: 'Signed IAM callbacks, outside the /api base path'}
   - {name: Operations, description: Deployment health probes}
 paths:
-  /api/v1/conversations:
+  /api/conversations:
     get:
       summary: List accessible DMs and groups in one organization, newest activity first.
       security:
@@ -383,7 +383,7 @@ paths:
               schema: {$ref: '#/components/schemas/HoneycombReceipt'}
         '401': {description: Missing or invalid service credential}
         '404': {description: Unknown operation for the requested organization}
-  /api/v1/groups:
+  /api/groups:
     post:
       tags: [Groups]
       operationId: createGroup
@@ -425,7 +425,7 @@ paths:
         admit invited members or members with any matching current IAM tag. Public groups automatically admit organization Carbons; Silicons always require
         an explicit invitation. Only org_admin/org_owner (and canonical IAM admin/owner aliases) may create, update, invite or remove invitations. Group
         administration does not itself grant history access.
-  /api/v1/groups/{group_id}:
+  /api/groups/{group_id}:
     get:
       tags: [Groups]
       operationId: getGroup
@@ -500,7 +500,7 @@ paths:
               properties:
                 type: {type: string, const: update_group}
                 data: {$ref: '#/components/schemas/GroupSettings'}
-  /api/v1/groups/{group_id}/members:
+  /api/groups/{group_id}/members:
     post:
       tags: [Groups]
       operationId: inviteGroupMembers
@@ -583,7 +583,7 @@ paths:
               properties:
                 type: {type: string, const: remove_group_members}
                 data: {$ref: '#/components/schemas/GroupMembers'}
-  /api/v1/contracts:
+  /api/contracts:
     get:
       tags: [Operations]
       operationId: discoverContracts
@@ -604,7 +604,7 @@ paths:
                   data: {type: object, additionalProperties: true}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/ws/shared:
+  /api/ws/shared:
     get:
       tags: [Realtime]
       operationId: prewarmSharedConnection
@@ -1372,7 +1372,7 @@ paths:
         anyOf:
           - {$ref: '#/components/schemas/SharedClientSocketFrame'}
           - {$ref: '#/components/schemas/SharedServerSocketFrame'}
-  /api/v1/reports:
+  /api/reports:
     post:
       tags: [Operations]
       operationId: submitBugReport
@@ -1428,7 +1428,7 @@ paths:
         '429': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/telemetry:
+  /api/telemetry:
     post:
       tags: [Operations]
       operationId: recordDiagnostic
@@ -1471,7 +1471,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '422': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/iam:
+  /api/iam:
     get:
       tags: [Auth]
       operationId: iamInformation
@@ -1508,7 +1508,7 @@ paths:
                         additionalProperties: true
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/ws:
+  /api/ws:
     get:
       tags: [Realtime]
       operationId: openRealtimeConnection
@@ -1517,7 +1517,7 @@ paths:
         - bearerAuth: []
       description: 'Authenticate with a bearer token before upgrading. Repeat members for each represented account; org_id and device_id occur once.
 
-        Example: /api/v1/ws?org_id=acme&members=alice%40example.com&device_id=laptop-browser-1.
+        Example: /api/ws?org_id=acme&members=alice%40example.com&device_id=laptop-browser-1.
 
         Members are the identities represented by the connection, not recipients or group members.
 
@@ -2066,7 +2066,7 @@ paths:
           - {code: 1011, reason: internal-error}
           - {code: 1009, reason: frame-too-large}
           - {code: 1000, reason: Normal client closure; client-supplied valid close codes may also be echoed.}
-  /api/v1/conversations/{conversation_id}/messages:
+  /api/conversations/{conversation_id}/messages:
     get:
       tags: [Messages]
       operationId: listMessages
@@ -2136,7 +2136,7 @@ paths:
                   data: {$ref: '#/components/schemas/Message'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/conversations/{conversation_id}/messages/{message_id}/receipts:
+  /api/conversations/{conversation_id}/messages/{message_id}/receipts:
     post:
       tags: [Messages]
       operationId: recordMessageReceipt
@@ -2181,7 +2181,7 @@ paths:
                   data: {$ref: '#/components/schemas/Message'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/conversations/{conversation_id}/bundles:
+  /api/conversations/{conversation_id}/bundles:
     post:
       tags: [Bundles]
       operationId: createMessageBundle
@@ -2218,7 +2218,7 @@ paths:
                   data: {$ref: '#/components/schemas/Bundle'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/conversations/{conversation_id}/bundles/{bundle_id}:
+  /api/conversations/{conversation_id}/bundles/{bundle_id}:
     get:
       tags: [Bundles]
       operationId: getMessageBundle
@@ -2247,7 +2247,7 @@ paths:
                   data: {$ref: '#/components/schemas/BundleDetail'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/conversations/{conversation_id}/draft:
+  /api/conversations/{conversation_id}/draft:
     get:
       tags: [Drafts]
       operationId: getDraft
@@ -2336,7 +2336,7 @@ paths:
         '204': {description: Draft deleted}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/presence/{member_id}:
+  /api/presence/{member_id}:
     get:
       tags: [Presence]
       operationId: getPresence
@@ -2364,7 +2364,7 @@ paths:
                   data: {$ref: '#/components/schemas/Presence'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/gifs/trending:
+  /api/gifs/trending:
     get:
       tags: [GIFs]
       operationId: listTrendingGifs
@@ -2391,7 +2391,7 @@ paths:
                         items: {$ref: '#/components/schemas/Gif'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/gifs/search:
+  /api/gifs/search:
     get:
       tags: [GIFs]
       operationId: searchGifs
@@ -2422,7 +2422,7 @@ paths:
                         items: {$ref: '#/components/schemas/Gif'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/gifs/recent:
+  /api/gifs/recent:
     get:
       tags: [GIFs]
       operationId: listRecentGifs
@@ -2450,7 +2450,7 @@ paths:
                         items: {$ref: '#/components/schemas/Gif'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/auth/login:
+  /api/auth/login:
     post:
       tags: [Auth]
       operationId: login
@@ -2487,7 +2487,7 @@ paths:
                   data: {$ref: '#/components/schemas/ApplicationSession'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/auth/refresh:
+  /api/auth/refresh:
     post:
       tags: [Auth]
       operationId: refreshSession
@@ -2524,7 +2524,7 @@ paths:
                   data: {$ref: '#/components/schemas/ApplicationSession'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/auth/logout:
+  /api/auth/logout:
     post:
       tags: [Auth]
       operationId: logout
@@ -2551,7 +2551,7 @@ paths:
         '204': {description: Token revoked}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/auth/me:
+  /api/auth/me:
     get:
       tags: [Auth]
       operationId: currentIdentity
@@ -2573,7 +2573,7 @@ paths:
                   data: {$ref: '#/components/schemas/Identity'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/conversations/{conversation_id}/messages/{message_id}:
+  /api/conversations/{conversation_id}/messages/{message_id}:
     get:
       tags: [Messages]
       operationId: getMessage
@@ -2684,7 +2684,7 @@ paths:
                   data: {$ref: '#/components/schemas/Error'}
       description: Only the sender can change the message. Idempotency keys prevent duplicate retries. Edits serialize in arrival order and preserve the
         previous content in history; deletion sets deleted_at without adding history. Deleted messages cannot be edited.
-  /api/v1/testing-environments:
+  /api/testing-environments:
     get:
       tags: [Testing]
       operationId: listTestingEnvironments
@@ -2746,7 +2746,7 @@ paths:
               properties:
                 type: {type: string, const: create_testing_environment}
                 data: {$ref: '#/components/schemas/TestingEnvironmentCreate'}
-  /api/v1/testing-environments/{environment_id}:
+  /api/testing-environments/{environment_id}:
     get:
       tags: [Testing]
       operationId: getTestingEnvironment
@@ -2821,7 +2821,7 @@ paths:
       description: Lifecycle authority uses a production IAM application session. The DM test key does not bypass production management authorization. Creator
         or current organization administrator required for changes/key access; any current member may create/list/read environments. Idempotency-Key is
         required. Exact request replays return the original result; changed body or target with the same key returns409. Responses use Cache-Control:no-store.
-  /api/v1/testing-environments/{environment_id}/key:
+  /api/testing-environments/{environment_id}/key:
     get:
       tags: [Testing]
       operationId: getTestingEnvironmentKey
@@ -2845,7 +2845,7 @@ paths:
         default: {$ref: '#/components/responses/Error'}
       description: Lifecycle authority uses a production IAM application session. The DM test key does not bypass production management authorization. Creator
         or current organization administrator required for changes/key access; any current member may create/list/read environments.
-  /api/v1/testing-environments/{environment_id}/rotate-key:
+  /api/testing-environments/{environment_id}/rotate-key:
     post:
       tags: [Testing]
       operationId: rotateTestingEnvironmentKey
@@ -2871,7 +2871,7 @@ paths:
       description: Lifecycle authority uses a production IAM application session. The DM test key does not bypass production management authorization. Creator
         or current organization administrator required for changes/key access; any current member may create/list/read environments. Idempotency-Key is
         required. Exact request replays return the original result; changed body or target with the same key returns409. Responses use Cache-Control:no-store.
-  /api/v1/testing-environments/{environment_id}/restore:
+  /api/testing-environments/{environment_id}/restore:
     post:
       tags: [Testing]
       operationId: restoreTestingEnvironment
@@ -2897,7 +2897,7 @@ paths:
       description: Lifecycle authority uses a production IAM application session. The DM test key does not bypass production management authorization. Creator
         or current organization administrator required for changes/key access; any current member may create/list/read environments. Idempotency-Key is
         required. Exact request replays return the original result; changed body or target with the same key returns409. Responses use Cache-Control:no-store.
-  /api/v1/testing-environments/{environment_id}/clean:
+  /api/testing-environments/{environment_id}/clean:
     post:
       tags: [Testing]
       operationId: cleanTestingEnvironment
@@ -2979,7 +2979,7 @@ paths:
       responses:
         '204': {description: Ready}
         '503': {description: Dependency or migration unavailable}
-  /api/v1/messages:
+  /api/messages:
     post:
       tags: [Messages]
       operationId: sendToRecipient

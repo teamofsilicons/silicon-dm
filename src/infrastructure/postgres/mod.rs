@@ -339,7 +339,7 @@ pub(crate) fn map_constraint_error(error: sqlx::Error) -> AppError {
 /// A check the database refused (23514), a value too long for its column (22001) or in a
 /// form it cannot store (22P02).
 fn broken_rule(constraint: Option<&str>, message: &str) -> AppError {
-    const REPORT: &str = "Check the request against openapi.yaml. If it looks right, report it with dm report (POST /api/v1/reports), quoting the X-Request-ID response header.";
+    const REPORT: &str = "Check the request against openapi.yaml. If it looks right, report it with dm report (POST /api/reports), quoting the X-Request-ID response header.";
     // Rules raised by triggers have no constraint name; they are known by their message.
     if message == "group name must contain an ASCII letter or digit" {
         return crate::domain::unaddressable_name("");

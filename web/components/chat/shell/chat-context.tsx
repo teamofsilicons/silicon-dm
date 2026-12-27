@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Who is using the website and how: the signed-in account (from the session and /api/v1/me), and the custodian view
+ * Who is using the website and how: the signed-in account (from the session and /api/me), and the custodian view
  * (`?for=si:x`: a Carbon reading one of their Silicons' conversations, read only). Every chat component reads it with
  * useChat(). In a view, "mine" means the viewed Silicon's: its messages sit on the right, as it sees them.
  */
@@ -27,7 +27,7 @@ export interface ChatContextValue {
 
 const ChatContext = createContext<ChatContextValue | null>(null);
 
-/** /api/v1/me as far as the session knows it, until the service answers (or when it could not be reached). */
+/** /api/me as far as the session knows it, until the service answers (or when it could not be reached). */
 export function meFromSession(account: SessionAccount): Me {
   return {
     account: { type: account.kind, id: account.id, uuid: account.uuid, display_name: account.display_name || undefined, pfp_url: account.pfp_url ?? undefined },
@@ -35,7 +35,7 @@ export function meFromSession(account: SessionAccount): Me {
     custodian_of: [],
     scopes: [],
     via_app: null,
-    delivery: { transport: "sync", ting_enabled: false, sync_path: "/api/v1/sync", sync_long_poll_seconds: 30 },
+    delivery: { transport: "sync", ting_enabled: false, sync_path: "/api/sync", sync_long_poll_seconds: 30 },
   };
 }
 

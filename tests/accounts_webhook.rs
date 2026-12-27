@@ -68,7 +68,7 @@ async fn deliveries_are_authenticated_parsed_and_applied_once() -> Result<(), Bo
     let ada = TestAccount::carbon("a8K", "c:ada");
     app.accounts.add_account(&ada).await;
     let token = app.accounts.token(&ada);
-    expect_status(&app.get("/api/v1/me", &token).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/me", &token).await?, StatusCode::OK)?;
     let (headers, body) = webhook(
         "account.id_changed",
         &id_changed("a8K", "c:ada", "c:ada2"),
@@ -104,7 +104,7 @@ async fn deliveries_are_authenticated_parsed_and_applied_once() -> Result<(), Bo
             .await?,
         StatusCode::UNAUTHORIZED
     );
-    let me = app.get("/api/v1/me", &token).await?;
+    let me = app.get("/api/me", &token).await?;
     assert_eq!(me.1["account"]["id"], "c:ada", "nothing was applied");
 
     // Signed, but not an event; an event without its data; an invalid id.
@@ -138,7 +138,7 @@ async fn deliveries_are_authenticated_parsed_and_applied_once() -> Result<(), Bo
         Some("applied")
     );
     assert_eq!(
-        app.get("/api/v1/me", &token).await?.1["account"]["id"],
+        app.get("/api/me", &token).await?.1["account"]["id"],
         "c:ada2"
     );
     sqlx::query(
@@ -168,7 +168,7 @@ async fn an_id_change_renames_the_account_everywhere_and_never_moves_back() -> R
     app.accounts.add_accounts(&[&ada, &bob]).await;
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &app.accounts.token(&ada),
             json!({"recipient_id": "c:bob", "message": "hello"}),
         )
@@ -188,7 +188,7 @@ async fn an_id_change_renames_the_account_everywhere_and_never_moves_back() -> R
     };
     app.accounts.serve_only(&[&renamed, &bob]).await;
     let bob_token = app.accounts.token(&bob);
-    let listed = app.get("/api/v1/conversations", &bob_token).await?;
+    let listed = app.get("/api/conversations", &bob_token).await?;
     assert_eq!(
         listed.1["items"][0]["id"], "c:ada-lovelace::c:bob",
         "{}",
@@ -196,7 +196,7 @@ async fn an_id_change_renames_the_account_everywhere_and_never_moves_back() -> R
     );
     let messages = app
         .get(
-            "/api/v1/conversations/c:ada-lovelace::c:bob/messages",
+            "/api/conversations/c:ada-lovelace::c:bob/messages",
             &bob_token,
         )
         .await?;
@@ -204,7 +204,7 @@ async fn an_id_change_renames_the_account_everywhere_and_never_moves_back() -> R
     assert_eq!(messages.1["items"][0]["sender"]["uuid"], "a8K");
     let reply = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob_token,
             json!({"recipient_id": "c:ada-lovelace", "message": "hi"}),
         )
@@ -213,7 +213,7 @@ async fn an_id_change_renames_the_account_everywhere_and_never_moves_back() -> R
     assert_eq!(reply.1["conversation_id"], "c:ada-lovelace::c:bob");
     let old = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob_token,
             json!({"recipient_id": "c:ada", "message": "?"}),
         )
@@ -233,7 +233,7 @@ async fn an_id_change_renames_the_account_everywhere_and_never_moves_back() -> R
         Some("stale")
     );
     // A token issued before the change still carries the old id; it does not win either.
-    let me = app.get("/api/v1/me", &app.accounts.token(&ada)).await?;
+    let me = app.get("/api/me", &app.accounts.token(&ada)).await?;
     assert_eq!(me.1["account"]["id"], "c:ada-lovelace");
     app.close().await
 }
@@ -245,7 +245,7 @@ async fn profile_updates_apply_in_version_order() -> Result<(), BoxError> {
     let bob = TestAccount::carbon("Bb2", "c:bob");
     app.accounts.add_accounts(&[&ada, &bob]).await;
     app.post(
-        "/api/v1/messages",
+        "/api/messages",
         &app.accounts.token(&ada),
         json!({"recipient_id": "c:bob", "message": "hello"}),
     )
@@ -264,7 +264,7 @@ async fn profile_updates_apply_in_version_order() -> Result<(), BoxError> {
         Some("stale")
     );
     let listed = app
-        .get("/api/v1/conversations", &app.accounts.token(&bob))
+        .get("/api/conversations", &app.accounts.token(&bob))
         .await?;
     let participants = listed.1["items"][0]["participants"]
         .as_array()
@@ -288,12 +288,12 @@ async fn a_custodian_change_hands_the_silicon_to_its_new_custodian() -> Result<(
     let cos = TestAccount::silicon("K1E", "si:cos", &ada);
     app.accounts.add_accounts(&[&ada, &bob, &cos]).await;
     expect_status(
-        &app.get("/api/v1/me", &app.accounts.token(&cos)).await?,
+        &app.get("/api/me", &app.accounts.token(&cos)).await?,
         StatusCode::OK,
     )?;
     expect_status(
         &app.get(
-            "/api/v1/conversations?for=si:cos",
+            "/api/conversations?for=si:cos",
             &app.accounts.token(&ada),
         )
         .await?,
@@ -308,7 +308,7 @@ async fn a_custodian_change_hands_the_silicon_to_its_new_custodian() -> Result<(
     // The new custodian reads for the Silicon and has a conversation with it.
     let looked_after = app
         .get(
-            "/api/v1/conversations?for=si:cos",
+            "/api/conversations?for=si:cos",
             &app.accounts.token(&bob),
         )
         .await?;
@@ -319,13 +319,13 @@ async fn a_custodian_change_hands_the_silicon_to_its_new_custodian() -> Result<(
     assert!(ids.contains(&"c:bob::si:cos"), "{ids:?}");
     let former = app
         .get(
-            "/api/v1/conversations?for=si:cos",
+            "/api/conversations?for=si:cos",
             &app.accounts.token(&ada),
         )
         .await?;
     assert_eq!(former.0, StatusCode::FORBIDDEN);
     assert_eq!(former.1["error"]["code"], "not_custodian");
-    let me = app.get("/api/v1/me", &app.accounts.token(&moved)).await?;
+    let me = app.get("/api/me", &app.accounts.token(&moved)).await?;
     assert_eq!(me.1["custodian"]["id"], "c:bob");
     // A late, older change does not hand it back.
     let (h, b) = webhook("silicon.custodian_changed", &change(&bob, &ada), &at(-3600));
@@ -345,7 +345,7 @@ async fn removed_access_ends_earlier_sign_ins_and_stored_proofs() -> Result<(), 
     let earlier = app
         .accounts
         .token_with(&ada, &json!({"iat": now() - 120, "nbf": now() - 120}));
-    expect_status(&app.get("/api/v1/me", &earlier).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/me", &earlier).await?, StatusCode::OK)?;
     sqlx::query(
         "INSERT INTO ting_proof_grants (app_id, actor_kind, actor_id, purpose, proof_id, nonce, ciphertext)
          VALUES ('dm', 'carbon', 'a8K', 'tings.subscribe', 'prf_1', '\\x000000000000000000000000', '\\x0000000000000000000000000000000000')",
@@ -358,7 +358,7 @@ async fn removed_access_ends_earlier_sign_ins_and_stored_proofs() -> Result<(), 
         &at(0),
     );
     assert_eq!(app.deliver(&h, &b).await?, StatusCode::NO_CONTENT);
-    let refused = app.get("/api/v1/me", &earlier).await?;
+    let refused = app.get("/api/me", &earlier).await?;
     assert_eq!(refused.0, StatusCode::UNAUTHORIZED);
     assert_eq!(refused.1["error"]["code"], "session_revoked");
     let grants: i64 =
@@ -370,7 +370,7 @@ async fn removed_access_ends_earlier_sign_ins_and_stored_proofs() -> Result<(), 
     let later = app
         .accounts
         .token_with(&ada, &json!({"iat": now() + 1, "nbf": now() - 1}));
-    expect_status(&app.get("/api/v1/me", &later).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/me", &later).await?, StatusCode::OK)?;
     app.close().await
 }
 
@@ -387,7 +387,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     let bob_token = app.accounts.token(&bob);
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &ada_token,
             json!({"recipient_id": "c:bob", "message": "before deletion"}),
         )
@@ -396,7 +396,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     let draft = app
         .call(
             axum::http::Method::PUT,
-            "/api/v1/conversations/c:ada::c:bob/draft",
+            "/api/conversations/c:ada::c:bob/draft",
             Some(&ada_token),
             Some(json!({"message": "never sent", "metadata": {}})),
             &[],
@@ -405,7 +405,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     expect_status(&draft, StatusCode::OK)?;
     let group = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada_token,
             json!({"name": "Team", "member_ids": ["c:bob"]}),
         )
@@ -414,7 +414,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     let group_id = group.1["id"].as_str().unwrap_or_default().to_owned();
     expect_status(
         &app.post(
-            &format!("/api/v1/groups/{group_id}/accept"),
+            &format!("/api/groups/{group_id}/accept"),
             &bob_token,
             json!(null),
         )
@@ -423,7 +423,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     )?;
     let allowed = app
         .post(
-            "/api/v1/allow-list",
+            "/api/allow-list",
             &app.accounts.token(&eve),
             json!({"account_ids": ["c:ada"]}),
         )
@@ -439,11 +439,11 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     app.accounts.serve_only(&[&bob, &eve]).await;
 
     // The account cannot sign in any more.
-    let refused = app.get("/api/v1/me", &ada_token).await?;
+    let refused = app.get("/api/me", &ada_token).await?;
     assert_eq!(refused.0, StatusCode::UNAUTHORIZED);
     assert_eq!(refused.1["error"]["code"], "account_deleted");
     // Its messages stay with the people it wrote to, shown as from a deleted account.
-    let listed = app.get("/api/v1/conversations", &bob_token).await?;
+    let listed = app.get("/api/conversations", &bob_token).await?;
     let direct = listed.1["items"]
         .as_array()
         .and_then(|items| {
@@ -459,7 +459,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
         .to_owned();
     let messages = app
         .get(
-            &format!("/api/v1/conversations/{direct}/messages"),
+            &format!("/api/conversations/{direct}/messages"),
             &bob_token,
         )
         .await?;
@@ -484,7 +484,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     // It takes no new messages.
     let closed = app
         .post(
-            &format!("/api/v1/conversations/{direct}/messages"),
+            &format!("/api/conversations/{direct}/messages"),
             &bob_token,
             json!({"message": "are you there?"}),
         )
@@ -493,7 +493,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     assert_eq!(closed.1["error"]["code"], "recipient_deleted");
     let by_uuid = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob_token,
             json!({"recipient_id": "a8K", "message": "?"}),
         )
@@ -512,7 +512,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     // It takes no new messages.
     let closed = app
         .post(
-            &format!("/api/v1/conversations/{direct}/messages"),
+            &format!("/api/conversations/{direct}/messages"),
             &bob_token,
             json!({"message": "are you there?"}),
         )
@@ -521,7 +521,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     assert_eq!(closed.1["error"]["code"], "recipient_deleted");
     let by_uuid = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob_token,
             json!({"recipient_id": "a8K", "message": "?"}),
         )
@@ -529,7 +529,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
     assert_eq!(by_uuid.1["error"]["code"], "account_deleted");
     // The group passed to its longest-standing member.
     let details = app
-        .get(&format!("/api/v1/groups/{group_id}"), &bob_token)
+        .get(&format!("/api/groups/{group_id}"), &bob_token)
         .await?;
     expect_status(&details, StatusCode::OK)?;
     assert_eq!(
@@ -554,7 +554,7 @@ async fn a_deleted_account_keeps_its_messages_and_loses_what_was_only_its_own()
         .await?;
     assert_eq!(drafts, 0);
     let allow_list = app
-        .get("/api/v1/allow-list", &app.accounts.token(&eve))
+        .get("/api/allow-list", &app.accounts.token(&eve))
         .await?;
     assert_eq!(allow_list.1["items"], json!([]), "{}", allow_list.1);
     // A late profile update does not bring it back.
@@ -576,7 +576,7 @@ async fn retired_webhook_subjects_and_nested_custodians_cannot_return() -> Resul
     let silicon = TestAccount::silicon("b750a68a-1bc2-4b3f-888e-0349c9d7289a", "si:worker", &owner);
     app.accounts.add_accounts(&[&owner, &silicon]).await;
     expect_status(
-        &app.get("/api/v1/me", &app.accounts.token(&silicon)).await?,
+        &app.get("/api/me", &app.accounts.token(&silicon)).await?,
         StatusCode::OK,
     )?;
     sqlx::query("INSERT INTO accounts_uuid128_map(old_uuid,new_uuid,kind,mapping_sha256) VALUES('OldRetired','c750a68a-1bc2-4b3f-888e-0349c9d7289a','carbon','test')").execute(app.state.store.pool()).await?;

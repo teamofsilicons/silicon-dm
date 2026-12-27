@@ -114,9 +114,9 @@ test("two Carbons talk: a conversation, live delivery, a reply, an edit, a draft
   await expect(page).toHaveURL(/\/settings/);
 
   // The API proxy refuses a write from another site, and answers this one.
-  const rejected = await a.request.post("/api/api/v1/groups", { headers: { Origin: "https://elsewhere.example" }, data: { type: "create_group", data: { name: "Forbidden" } } });
+  const rejected = await a.request.post("/api/api/groups", { headers: { Origin: "https://elsewhere.example" }, data: { type: "create_group", data: { name: "Forbidden" } } });
   expect(rejected.status()).toBe(403);
-  const good = await a.request.get("/api/api/v1/me");
+  const good = await a.request.get("/api/api/me");
   expect(good.status()).toBe(200);
   expect((await good.json()).data.account.id).toBe(runAccounts().carbon.id);
 

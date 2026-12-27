@@ -2,13 +2,13 @@
 """A stand-in for Ting on this machine, for DM's end-to-end tests (never deployed, standard library only).
 
 It answers the two Ting calls DM makes and checks every proof DM presents with Silicon Accounts
-(POST /v1/proofs/verify), using the credentials of the app that stands in for Ting at the local stack:
+(POST /proofs/verify), using the credentials of the app that stands in for Ting at the local stack:
 
-  POST /v1/subscriptions   Authorization: Bearer sap_...   {"app_id": "dm", "for": "<account uuid>"}  -> 201 {"id"}
+  POST /subscriptions   Authorization: Bearer sap_...   {"app_id": "dm", "for": "<account uuid>"}  -> 201 {"id"}
       needs a valid User verification proof from the issuer, for this app, with subscriptions.register, for that
       uuid. DM sends the proof as Bearer and names the account by its uuid; the stand-in also takes the older
       forms (Authorization: Proof, "for": {"uuid", "id"}, scope tings.subscribe), so older DM builds still enrol.
-  GET  /v1/ws?protocol=v1  (WebSocket) -> {"op":"ready","protocol":"v1","receiver_id"}; then each
+  GET  /ws?protocol=v1  (WebSocket) -> {"op":"ready","protocol":"v1","receiver_id"}; then each
       {"op":"send","request_id","proof_token","body"} -> {"op":"accepted",...} or {"op":"error","error":{"code"}}
       needs a valid App verification proof from the issuer, for this app, with tings.send
 
@@ -70,7 +70,7 @@ def planned_refusal(op):
 def verify(token):
     """What Silicon Accounts says about the proof, checked with the stand-in app's own credentials."""
     auth = base64.b64encode(f"{SETTINGS['app']}:{SETTINGS['secret']}".encode()).decode()
-    request = Request(f"{SETTINGS['accounts_api']}/v1/proofs/verify", method="POST",
+    request = Request(f"{SETTINGS['accounts_api']}/proofs/verify", method="POST",
                       data=json.dumps({"proof_token": token}).encode(),
                       headers={"Authorization": f"Basic {auth}", "Content-Type": "application/json"})
     try:
@@ -146,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/control/log":
             with LOCK:
                 return self.reply(200, {"calls": list(CALLS), "refusals": [dict(r) for r in REFUSALS]})
-        if self.path.split("?")[0] == "/v1/ws" and self.headers.get("Upgrade", "").lower() == "websocket":
+        if self.path.split("?")[0] == "/ws" and self.headers.get("Upgrade", "").lower() == "websocket":
             return self.websocket()
         return self.reply(404, {"error": {"code": "not_found"}})
 
@@ -162,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
                 CALLS.clear()
                 REFUSALS.clear()
             return self.reply(200, {"reset": True})
-        if self.path == "/v1/subscriptions":
+        if self.path == "/subscriptions":
             return self.subscribe()
         return self.reply(404, {"error": {"code": "not_found"}})
 

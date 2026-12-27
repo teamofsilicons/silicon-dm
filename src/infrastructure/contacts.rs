@@ -40,7 +40,6 @@ pub(crate) fn request(
     url.path_segments_mut()
         .map_err(|()| unavailable())?
         .clear()
-        .push("v1")
         .extend(path.iter().copied());
     Ok(HTTP
         .as_ref()

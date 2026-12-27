@@ -21,7 +21,7 @@ test("return paths stay on this site and off the sign-in routes", () => {
     assert.equal(safeReturnPath(hostile), "/", String(hostile));
   }
   assert.equal(safeReturnPath("/auth/callback?code=x"), "/");
-  assert.equal(safeReturnPath("/api/v1/items"), "/");
+  assert.equal(safeReturnPath("/api/items"), "/");
   assert.equal(safeReturnPath("/sign-in?error=x"), "/");
   assert.equal(safeReturnPath("/authority"), "/authority", "only the routes themselves, not lookalike paths");
 });
@@ -92,7 +92,7 @@ test("a sign-in goes only to the Silicon Accounts that issued it", () => {
 });
 
 test("state-changing requests must come from this site", () => {
-  const at = (method: string, headers: Record<string, string>) => new Request("http://127.0.0.1:4260/api/v1/items", { method, headers });
+  const at = (method: string, headers: Record<string, string>) => new Request("http://127.0.0.1:4260/api/items", { method, headers });
   assert.equal(sameOriginProblem(at("GET", {})), null);
   assert.equal(sameOriginProblem(at("POST", { origin: "http://127.0.0.1:4260", "sec-fetch-site": "same-origin" })), null);
   assert.equal(sameOriginProblem(at("POST", { origin: "http://localhost:4260" })), null, "the loopback twin in development");
@@ -130,7 +130,7 @@ test("the browser's own sign-in to the service goes only there, and only where t
 
   const { written, cleared } = cookieFor({ ...site, SILICON_DM_BACKEND_URL: "https://backend.dm.example" });
   assert.match(written ?? "", /^__Secure-dm_access=eyJ\.a\.b;/);
-  for (const part of [/Path=\/api\/v1(;|$)/, /Domain=dm\.example(;|$)/, /HttpOnly/i, /Secure/, /SameSite=strict/i, /Max-Age=1(799|800)(;|$)/]) assert.match(written ?? "", part);
+  for (const part of [/Path=\/api(;|$)/, /Domain=dm\.example(;|$)/, /HttpOnly/i, /Secure/, /SameSite=strict/i, /Max-Age=1(799|800)(;|$)/]) assert.match(written ?? "", part);
   assert.match(cleared ?? "", /^__Secure-dm_access=;.*Domain=dm\.example/, "cleared where it was set");
   assert.match(cleared ?? "", /Max-Age=0/);
   assert.equal(cookieFor({ ...site, SILICON_DM_BACKEND_URL: "https://backend.dm.example" }, Date.now() - 1).written, null, "a token that ended is not handed out");

@@ -136,7 +136,7 @@ Accounts stack on this machine (`tests/e2e/README.md`).
   (`tests/conversation_events.rs` races them).
 - **Contract 4 changes are additive only.** New optional fields, new routes, new request types. Never remove, rename or
   change the meaning of a field or route without a new contract version: older CLIs and open browser tabs must keep
-  working. Announce a feature in `GET /api/v1/contracts`.
+  working. Announce a feature in `GET /api/contracts`.
 - **Every new route** gets: the handler in `src/api/` and its line in `router.rs`, `openapi.yaml` with an example
   (a test in `router.rs` fails until the document lists every route), tests in `tests/`, a method in the Rust client,
   and its line in `docs/reference/api.md` (and `errors.md`, `limits.md`, `configuration.md` when it adds any).

@@ -79,7 +79,7 @@ function cliSend(name, conversation, text) {
 const presence = { timer: null, activity: { bo: null }, where: { bo: null } };
 async function lease(name, activity = null, conversation = null) {
   const data = { activity, ...(activity && conversation ? { conversation_id: conversation } : {}) };
-  await dmCall(await tokenOf(name), 'PUT', '/api/v1/presence/devices/demo-screens', { type: 'renew_presence', data }, { stack });
+  await dmCall(await tokenOf(name), 'PUT', '/api/presence/devices/demo-screens', { type: 'renew_presence', data }, { stack });
 }
 async function startPresence() {
   const renew = async () => {
@@ -90,7 +90,7 @@ async function startPresence() {
 }
 async function stopPresence() {
   clearInterval(presence.timer);
-  for (const name of ['sol', 'wren', 'bo']) await dmCall(await tokenOf(name), 'DELETE', '/api/v1/presence/devices/demo-screens', undefined, { stack }).catch(() => undefined);
+  for (const name of ['sol', 'wren', 'bo']) await dmCall(await tokenOf(name), 'DELETE', '/api/presence/devices/demo-screens', undefined, { stack }).catch(() => undefined);
 }
 
 /** A time zone where the demo's first message reads as this morning (the seed cannot backdate messages). */
@@ -223,7 +223,7 @@ const field = (page) => page.getByRole('textbox', { name: /^Message / });
 async function clearComposer(page, key) {
   await field(page).fill('').catch(() => undefined);
   await page.waitForTimeout(1800);
-  await dmCall(await tokenOf('mira'), 'DELETE', `/api/v1/conversations/${encodeURIComponent(address(key))}/draft`, undefined, { stack }).catch(() => undefined);
+  await dmCall(await tokenOf('mira'), 'DELETE', `/api/conversations/${encodeURIComponent(address(key))}/draft`, undefined, { stack }).catch(() => undefined);
 }
 
 /** What the shared audio element is doing (the website's one player). */
@@ -599,7 +599,7 @@ const SURFACES = [
   }, after: ({ page }) => clearComposer(page, 'wren') },
   { name: 'failed-send', what: 'A send that failed (no connection to DM after five tries): Retry and Discard', run: async ({ page }) => {
     await conversation(page, 'wren');
-    const target = `/api/api/v1/conversations/${encodeURIComponent(address('wren'))}/messages`;
+    const target = `/api/api/conversations/${encodeURIComponent(address('wren'))}/messages`;
     await page.route((url) => decodeURIComponent(url.pathname) === decodeURIComponent(target), (route) => (route.request().method() === 'POST' ? route.abort('connectionreset') : route.continue()));
     await field(page).fill('Yes please, draft it and I\'ll sign it after lunch.');
     // The send button, not Enter: on a phone Enter is a new line.
@@ -804,9 +804,9 @@ async function main() {
     await browser.close();
     // Listen mode left Wren's newest line unread; everything before it is read, so the inbox shows exactly one.
     try {
-      const page = await dm('mira', 'GET', `/api/v1/conversations/${encodeURIComponent(address('wren'))}/messages?limit=5`);
+      const page = await dm('mira', 'GET', `/api/conversations/${encodeURIComponent(address('wren'))}/messages?limit=5`);
       const fromWren = (page?.items ?? []).filter((item) => item.sender.id === who('wren').id && !item.deleted_at);
-      if (fromWren.length > 1) await dm('mira', 'POST', `/api/v1/conversations/${encodeURIComponent(address('wren'))}/receipts`, { type: 'receipts.read', data: { up_to: fromWren[1]['message-id'] } });
+      if (fromWren.length > 1) await dm('mira', 'POST', `/api/conversations/${encodeURIComponent(address('wren'))}/receipts`, { type: 'receipts.read', data: { up_to: fromWren[1]['message-id'] } });
     } catch (error) {
       say(`could not tidy Wren's unread messages: ${error.message}`);
     }

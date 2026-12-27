@@ -26,7 +26,7 @@ async fn invite(
     let result = app
         .call(
             Method::POST,
-            "/api/v1/chat-invitations",
+            "/api/chat-invitations",
             Some(token),
             Some(json!({"to":to,"with":partner})),
             &[("idempotency-key", key.into())],
@@ -45,7 +45,7 @@ async fn answer(
 ) -> Result<(StatusCode, Value), BoxError> {
     app.call(
         Method::POST,
-        &format!("/api/v1/chat-invitations/{id}/{decision}"),
+        &format!("/api/chat-invitations/{id}/{decision}"),
         Some(token),
         Some(json!({})),
         &[("idempotency-key", key.into())],
@@ -61,7 +61,7 @@ async fn email_proof(
     verified: bool,
     priority: u8,
 ) {
-    Mock::given(method("GET")).and(path("/v1/userinfo")).and(header("authorization", format!("Bearer {token}")))
+    Mock::given(method("GET")).and(path("/userinfo")).and(header("authorization", format!("Bearer {token}")))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "uuid":account.uuid,"kind":account.kind,"id":account.id,"display_name":account.display_name,
             "pfp_url":"","email":email,"email_verified":verified
@@ -97,14 +97,14 @@ async fn ids_are_private_pending_and_concurrent_acceptance_reuses_one_chat() -> 
     let changed = app
         .call(
             Method::POST,
-            "/api/v1/chat-invitations",
+            "/api/chat-invitations",
             Some(&a),
             Some(json!({"to":"c:eve"})),
             &[("idempotency-key", "invite-bo-1".into())],
         )
         .await?;
     expect_status(&changed, StatusCode::CONFLICT)?;
-    let url = format!("/api/v1/chat-invitations/{id}");
+    let url = format!("/api/chat-invitations/{id}");
     expect_status(
         &app.call(Method::GET, &url, None, None, &[]).await?,
         StatusCode::UNAUTHORIZED,
@@ -118,7 +118,7 @@ async fn ids_are_private_pending_and_concurrent_acceptance_reuses_one_chat() -> 
         StatusCode::FORBIDDEN,
     )?;
     let listed = app
-        .call(Method::GET, "/api/v1/chat-invitations", Some(&b), None, &[])
+        .call(Method::GET, "/api/chat-invitations", Some(&b), None, &[])
         .await?;
     expect_status(&listed, StatusCode::OK)?;
     assert_eq!(listed.1["items"][0]["id"], id);
@@ -184,7 +184,7 @@ async fn email_invitee_can_be_created_later_but_must_prove_the_address() -> Resu
     let listed = app
         .call(
             Method::GET,
-            "/api/v1/chat-invitations",
+            "/api/chat-invitations",
             Some(&token),
             None,
             &[],
@@ -230,7 +230,7 @@ async fn only_current_custodian_can_invite_to_a_silicon_and_silicons_can_receive
     let denied = app
         .call(
             Method::POST,
-            "/api/v1/chat-invitations",
+            "/api/chat-invitations",
             Some(&b),
             Some(json!({"to":"c:ada","with":"si:scout"})),
             &[("idempotency-key", "wrong-custodian".into())],
@@ -312,7 +312,7 @@ async fn decline_expiry_limits_and_simulation_do_not_create_chats_or_send_mail()
     let limited = app
         .call(
             Method::POST,
-            "/api/v1/chat-invitations",
+            "/api/chat-invitations",
             Some(&a),
             Some(json!({"to":"last@example.test"})),
             &[("idempotency-key", "limit-invite".into())],

@@ -60,7 +60,7 @@ async fn sends_are_idempotent_and_clear_the_matching_draft() -> Result<(), BoxEr
     // A conversation and a voice draft in it.
     let first = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob,
             json!({"recipient_id": "c:ada", "message": "hi"}),
         )
@@ -72,7 +72,7 @@ async fn sends_are_idempotent_and_clear_the_matching_draft() -> Result<(), BoxEr
     let draft = app
         .call(
             Method::PUT,
-            &format!("/api/v1/conversations/{conversation}/draft"),
+            &format!("/api/conversations/{conversation}/draft"),
             Some(&bob),
             Some(json!({"voice": voice, "voice_transcript": "client transcript", "metadata": {}})),
             &[],
@@ -85,7 +85,7 @@ async fn sends_are_idempotent_and_clear_the_matching_draft() -> Result<(), BoxEr
     let sent = app
         .call(
             Method::POST,
-            &format!("/api/v1/conversations/{conversation}/messages"),
+            &format!("/api/conversations/{conversation}/messages"),
             Some(&bob),
             Some(body.clone()),
             &key,
@@ -96,7 +96,7 @@ async fn sends_are_idempotent_and_clear_the_matching_draft() -> Result<(), BoxEr
     let replay = app
         .call(
             Method::POST,
-            &format!("/api/v1/conversations/{conversation}/messages"),
+            &format!("/api/conversations/{conversation}/messages"),
             Some(&bob),
             Some(body),
             &key,
@@ -106,7 +106,7 @@ async fn sends_are_idempotent_and_clear_the_matching_draft() -> Result<(), BoxEr
     let conflict = app
         .call(
             Method::POST,
-            &format!("/api/v1/conversations/{conversation}/messages"),
+            &format!("/api/conversations/{conversation}/messages"),
             Some(&bob),
             Some(json!({"message": "different"})),
             &key,
@@ -114,7 +114,7 @@ async fn sends_are_idempotent_and_clear_the_matching_draft() -> Result<(), BoxEr
         .await?;
     assert_eq!(conflict.0, StatusCode::CONFLICT);
     let cleared = app
-        .get(&format!("/api/v1/conversations/{conversation}/draft"), &bob)
+        .get(&format!("/api/conversations/{conversation}/draft"), &bob)
         .await?;
     assert_eq!(cleared.0, StatusCode::NOT_FOUND);
     app.close().await
@@ -135,7 +135,7 @@ async fn attachments_may_be_as_large_as_briefcase_stores_and_voice_notes_48_hour
         "content_type": "audio/wav", "size": largest, "duration_milliseconds": 172_800_000_u64});
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob,
             json!({"recipient_id": "c:ada", "message": "the archive",
                 "attachments": [file], "voice": voice}),
@@ -153,7 +153,7 @@ async fn attachments_may_be_as_large_as_briefcase_stores_and_voice_notes_48_hour
     let draft = app
         .call(
             Method::PUT,
-            &format!("/api/v1/conversations/{conversation}/draft"),
+            &format!("/api/conversations/{conversation}/draft"),
             Some(&bob),
             Some(json!({"attachments": [file], "metadata": {}})),
             &[],
@@ -161,7 +161,7 @@ async fn attachments_may_be_as_large_as_briefcase_stores_and_voice_notes_48_hour
         .await?;
     expect_status(&draft, StatusCode::OK)?;
     assert_eq!(draft.1["attachments"][0]["size"], largest);
-    let listed = app.get("/api/v1/conversations", &bob).await?;
+    let listed = app.get("/api/conversations", &bob).await?;
     let summary = listed.1["items"]
         .as_array()
         .and_then(|items| {
@@ -175,7 +175,7 @@ async fn attachments_may_be_as_large_as_briefcase_stores_and_voice_notes_48_hour
     let deleted = app
         .call(
             Method::DELETE,
-            &format!("/api/v1/conversations/{conversation}/draft"),
+            &format!("/api/conversations/{conversation}/draft"),
             Some(&bob),
             None,
             &[],
@@ -183,7 +183,7 @@ async fn attachments_may_be_as_large_as_briefcase_stores_and_voice_notes_48_hour
         .await?;
     assert_eq!(deleted.0, StatusCode::NO_CONTENT);
     let single = app
-        .get(&format!("/api/v1/conversations/{conversation}"), &bob)
+        .get(&format!("/api/conversations/{conversation}"), &bob)
         .await?;
     assert_eq!(
         single.1["draft_version"],
@@ -195,7 +195,7 @@ async fn attachments_may_be_as_large_as_briefcase_stores_and_voice_notes_48_hour
     too_big["size"] = json!(largest + 1);
     let refused = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob,
             json!({"recipient_id": "c:ada", "attachments": [too_big]}),
         )
@@ -212,7 +212,7 @@ async fn attachments_may_be_as_large_as_briefcase_stores_and_voice_notes_48_hour
     too_long["duration_milliseconds"] = json!(172_800_001_u64);
     let refused = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob,
             json!({"recipient_id": "c:ada", "voice": too_long}),
         )
@@ -227,13 +227,13 @@ async fn receipts_are_monotonic_and_drive_the_aggregate_status() -> Result<(), B
     let p = people(&app).await;
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &app.accounts.token(&p.bob),
             json!({"recipient_id": "c:ada", "message": "ping"}),
         )
         .await?;
     let path = format!(
-        "/api/v1/conversations/{}/messages/{}/receipts",
+        "/api/conversations/{}/messages/{}/receipts",
         sent.1["conversation_id"].as_str().unwrap_or_default(),
         code(&sent.1)
     );
@@ -256,7 +256,7 @@ async fn receipts_are_monotonic_and_drive_the_aggregate_status() -> Result<(), B
     );
     // The conversation list carries the aggregate status of the last message.
     let listed = app
-        .get("/api/v1/conversations", &app.accounts.token(&p.bob))
+        .get("/api/conversations", &app.accounts.token(&p.bob))
         .await?;
     assert_eq!(
         listed.1["items"][0]["last_message_status"], "read",
@@ -282,14 +282,14 @@ async fn isi_routing_round_trips_and_cannot_be_forged_or_rerouted() -> Result<()
     let key = vec![("idempotency-key", "isi-message-key".to_owned())];
     let created = app
         .post(
-            "/api/v1/conversations",
+            "/api/conversations",
             &writer,
             json!({"participant_ids": ["si:cos"]}),
         )
         .await?;
     expect_status(&created, StatusCode::CREATED)?;
     let conversation = created.1["id"].as_str().unwrap_or_default().to_owned();
-    let path = format!("/api/v1/conversations/{conversation}/messages");
+    let path = format!("/api/conversations/{conversation}/messages");
     let sent = app
         .call(Method::POST, &path, Some(&writer), Some(body.clone()), &key)
         .await?;
@@ -400,7 +400,7 @@ async fn isi_routing_round_trips_and_cannot_be_forged_or_rerouted() -> Result<()
     let ada = app.accounts.token(&p.ada);
     let group = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada,
             json!({"name": "Routes", "member_ids": ["si:writer", "si:cos"]}),
         )
@@ -409,7 +409,7 @@ async fn isi_routing_round_trips_and_cannot_be_forged_or_rerouted() -> Result<()
     let group = group.1["id"].as_str().unwrap_or_default().to_owned();
     let routed = app
         .post(
-            &format!("/api/v1/conversations/{group}/messages"),
+            &format!("/api/conversations/{group}/messages"),
             &writer,
             json!({"message": "release notes, please", "recipient_id": "release-notes@si:cos"}),
         )
@@ -417,7 +417,7 @@ async fn isi_routing_round_trips_and_cannot_be_forged_or_rerouted() -> Result<()
     expect_status(&routed, StatusCode::ACCEPTED)?;
     assert_eq!(routed.1["recipient_id"], group.as_str());
     assert_eq!(routed.1["routed_to"], "release-notes@si:cos");
-    let listed = app.get("/api/v1/conversations?limit=10", &ada).await?;
+    let listed = app.get("/api/conversations?limit=10", &ada).await?;
     let summary = listed.1["items"]
         .as_array()
         .and_then(|items| {
@@ -433,7 +433,7 @@ async fn isi_routing_round_trips_and_cannot_be_forged_or_rerouted() -> Result<()
     );
     let unrouted = app
         .post(
-            &format!("/api/v1/conversations/{group}/messages"),
+            &format!("/api/conversations/{group}/messages"),
             &ada,
             json!({"message": "thanks all"}),
         )
@@ -451,7 +451,7 @@ async fn bundles_are_for_silicons_and_keep_their_originals() -> Result<(), BoxEr
     for text in ["part one", "part two"] {
         let sent = app
             .post(
-                "/api/v1/messages",
+                "/api/messages",
                 &cos,
                 json!({"recipient_id": "c:ada", "message": text}),
             )
@@ -462,7 +462,7 @@ async fn bundles_are_for_silicons_and_keep_their_originals() -> Result<(), BoxEr
     let conversation = "c:ada::si:cos";
     let bundle = app
         .post(
-            &format!("/api/v1/conversations/{conversation}/bundles"),
+            &format!("/api/conversations/{conversation}/bundles"),
             &cos,
             json!({"message_ids": codes, "display_message": {"message": "parts one and two"}}),
         )
@@ -471,7 +471,7 @@ async fn bundles_are_for_silicons_and_keep_their_originals() -> Result<(), BoxEr
     assert_eq!(bundle.1["created_by"]["id"], "si:cos");
     let listed = app
         .get(
-            &format!("/api/v1/conversations/{conversation}/messages"),
+            &format!("/api/conversations/{conversation}/messages"),
             &app.accounts.token(&p.ada),
         )
         .await?;
@@ -485,7 +485,7 @@ async fn bundles_are_for_silicons_and_keep_their_originals() -> Result<(), BoxEr
     let expanded = app
         .get(
             &format!(
-                "/api/v1/conversations/{conversation}/bundles/{}",
+                "/api/conversations/{conversation}/bundles/{}",
                 bundle.1["id"].as_str().unwrap_or_default()
             ),
             &app.accounts.token(&p.ada),
@@ -498,7 +498,7 @@ async fn bundles_are_for_silicons_and_keep_their_originals() -> Result<(), BoxEr
     );
     let carbon = app
         .post(
-            &format!("/api/v1/conversations/{conversation}/bundles"),
+            &format!("/api/conversations/{conversation}/bundles"),
             &app.accounts.token(&p.ada),
             json!({"message_ids": ["000"], "display_message": {"message": "x"}}),
         )
@@ -508,7 +508,7 @@ async fn bundles_are_for_silicons_and_keep_their_originals() -> Result<(), BoxEr
 }
 
 async fn sync(app: &TestApp, token: &str, query: &str) -> Result<Value, BoxError> {
-    let page = app.get(&format!("/api/v1/sync?{query}"), token).await?;
+    let page = app.get(&format!("/api/sync?{query}"), token).await?;
     expect_status(&page, StatusCode::OK)?;
     Ok(page.1)
 }
@@ -532,7 +532,7 @@ async fn the_sync_feed_references_current_events_and_long_polls() -> Result<(), 
 
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &ada,
             json!({"recipient_id": "c:bob", "message": "sync me"}),
         )
@@ -552,7 +552,7 @@ async fn the_sync_feed_references_current_events_and_long_polls() -> Result<(), 
         tokio::spawn(async move {
             let started = Instant::now();
             let request = axum::http::Request::builder()
-                .uri(format!("/api/v1/sync?cursor={cursor}&wait=10"))
+                .uri(format!("/api/sync?cursor={cursor}&wait=10"))
                 .header("authorization", format!("Bearer {bob}"))
                 .body(axum::body::Body::empty())?;
             let response = tower::ServiceExt::oneshot(router, request).await?;
@@ -562,7 +562,7 @@ async fn the_sync_feed_references_current_events_and_long_polls() -> Result<(), 
     };
     tokio::time::sleep(Duration::from_millis(400)).await;
     app.post(
-        "/api/v1/messages",
+        "/api/messages",
         &ada,
         json!({"recipient_id": "c:bob", "message": "wake up"}),
     )
@@ -581,11 +581,11 @@ async fn the_sync_feed_references_current_events_and_long_polls() -> Result<(), 
     let empty_cursor = woken["data"]["cursor"].as_str().unwrap_or_default();
     let quiet = sync(&app, &bob, &format!("cursor={empty_cursor}&wait=1")).await?;
     assert_eq!(quiet["events"], json!([]));
-    let too_long = app.get("/api/v1/sync?wait=31", &bob).await?;
+    let too_long = app.get("/api/sync?wait=31", &bob).await?;
     assert_eq!(too_long.0, StatusCode::UNPROCESSABLE_ENTITY);
     // A cursor from another account, or signed with another key, asks for a reset.
     let foreign = app
-        .get(&format!("/api/v1/sync?cursor={empty_cursor}"), &ada)
+        .get(&format!("/api/sync?cursor={empty_cursor}"), &ada)
         .await?;
     assert_eq!(foreign.1["error"]["code"], "sync_reset_required");
     cancellation.cancel();
@@ -601,17 +601,17 @@ async fn sync_skips_groups_the_account_left() -> Result<(), BoxError> {
     let bob = app.accounts.token(&p.bob);
     let group = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada,
             json!({"name": "Team", "member_ids": ["c:bob"]}),
         )
         .await?;
     let id = group.1["id"].as_str().unwrap_or_default().to_owned();
-    app.post(&format!("/api/v1/groups/{id}/accept"), &bob, json!(null))
+    app.post(&format!("/api/groups/{id}/accept"), &bob, json!(null))
         .await?;
     let start = sync(&app, &bob, "reset=true").await?;
     app.post(
-        &format!("/api/v1/conversations/{id}/messages"),
+        &format!("/api/conversations/{id}/messages"),
         &ada,
         json!({"message": "while a member"}),
     )
@@ -624,11 +624,11 @@ async fn sync_skips_groups_the_account_left() -> Result<(), BoxError> {
     .await?;
     assert_eq!(member_page["events"].as_array().map(Vec::len), Some(1));
     let left = app
-        .post(&format!("/api/v1/groups/{id}/leave"), &bob, json!(null))
+        .post(&format!("/api/groups/{id}/leave"), &bob, json!(null))
         .await?;
     assert_eq!(left.0, StatusCode::NO_CONTENT);
     app.post(
-        &format!("/api/v1/conversations/{id}/messages"),
+        &format!("/api/conversations/{id}/messages"),
         &ada,
         json!({"message": "after leaving"}),
     )
@@ -656,7 +656,7 @@ async fn media_dimensions_are_stored_exposed_and_only_ever_filled_in() -> Result
     let bare = "https://media.example/unknown.png";
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob,
             json!({"recipient_id": "c:ada", "message": "look", "attachments": [
                 {"permanent_url": photo, "content_type": "image/jpeg", "width": 4032, "height": 3024},
@@ -677,7 +677,7 @@ async fn media_dimensions_are_stored_exposed_and_only_ever_filled_in() -> Result
     );
     let half = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob,
             json!({"recipient_id": "c:ada", "attachments": [{"permanent_url": bare, "width": 10}]}),
         )
@@ -712,7 +712,7 @@ async fn media_dimensions_are_stored_exposed_and_only_ever_filled_in() -> Result
         .as_str()
         .unwrap_or_default()
         .to_owned();
-    let path = format!("/api/v1/conversations/{conversation}/messages");
+    let path = format!("/api/conversations/{conversation}/messages");
     let read = app.get(&path, &bob).await?;
     let filled = read.1["items"]
         .as_array()

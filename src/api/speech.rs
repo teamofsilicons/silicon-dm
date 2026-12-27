@@ -41,7 +41,7 @@ use crate::{
     infrastructure::postgres::{RenderStatus, limit_error},
 };
 
-/// Longest `POST /api/v1/speech` waits for room to render before it is told to retry.
+/// Longest `POST /api/speech` waits for room to render before it is told to retry.
 const REQUEST_RENDER_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The media types a transcription accepts (aliases clients commonly send map onto them).
@@ -56,7 +56,7 @@ const ACCEPTED_AUDIO: [&str; 8] = [
     "audio/flac",
 ];
 
-/// `GET /api/v1/voices` (no sign-in): the catalog every account's voice comes from.
+/// `GET /api/voices` (no sign-in): the catalog every account's voice comes from.
 pub(super) async fn voices(State(state): State<AppState>) -> Json<Value> {
     let speech = &state.settings.speech;
     Json(json!({
@@ -83,7 +83,7 @@ pub(super) struct VoiceInput {
     voice: String,
 }
 
-/// `GET /api/v1/voices/{account}`: an account's voice, whether it was chosen and by whom, and
+/// `GET /api/voices/{account}`: an account's voice, whether it was chosen and by whom, and
 /// whether the caller may change it.
 pub(super) async fn voice(
     State(state): State<AppState>,
@@ -94,7 +94,7 @@ pub(super) async fn voice(
     voice_view(&state, &context.actor, &account).await.map(Json)
 }
 
-/// `PUT /api/v1/voices/{account}` `{"voice": "brittney"}`: the account itself, or a Silicon's
+/// `PUT /api/voices/{account}` `{"voice": "brittney"}`: the account itself, or a Silicon's
 /// custodian, chooses its voice.
 pub(super) async fn set_voice(
     State(state): State<AppState>,
@@ -121,7 +121,7 @@ pub(super) async fn set_voice(
     voice_view(&state, &context.actor, &account).await.map(Json)
 }
 
-/// `DELETE /api/v1/voices/{account}`: back to the account's default voice.
+/// `DELETE /api/voices/{account}`: back to the account's default voice.
 pub(super) async fn reset_voice(
     State(state): State<AppState>,
     Authenticated(context): Authenticated,
@@ -198,7 +198,7 @@ async fn voice_view(state: &AppState, caller: &ActorRef, account: &Account) -> A
     }))
 }
 
-/// `GET /api/v1/conversations/{conversation}/messages/{message}/speech[?for=si:x]`: the
+/// `GET /api/conversations/{conversation}/messages/{message}/speech[?for=si:x]`: the
 /// message as audio. A spoken message plays its script in the voice pinned on it; any other
 /// message with text plays its text in the sender's current voice.
 pub(super) async fn message_speech(
@@ -273,7 +273,7 @@ pub(super) struct RenderInput {
     voice: Option<String>,
 }
 
-/// `POST /api/v1/speech` `{"script", "voice"?}`: a script as audio (previews, voice samples,
+/// `POST /api/speech` `{"script", "voice"?}`: a script as audio (previews, voice samples,
 /// `dm speech render`), in the given voice or the caller's.
 pub(super) async fn render_speech(
     State(state): State<AppState>,
@@ -675,7 +675,7 @@ fn valid_language(language: &str) -> bool {
         })
 }
 
-/// `POST /api/v1/speech/transcriptions[?language=en]` with the raw audio as the body: what was
+/// `POST /api/speech/transcriptions[?language=en]` with the raw audio as the body: what was
 /// said. The audio streams through to Deepgram and is never stored or logged.
 pub(super) async fn transcribe(
     State(state): State<AppState>,

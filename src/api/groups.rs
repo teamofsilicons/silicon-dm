@@ -91,7 +91,7 @@ pub(super) async fn update(
         AppError::invalid(
             "Changing a group needs an If-Match header with the version you read, so a change someone made since is not overwritten.",
         )
-        .with_hint("Read the group (GET /api/v1/groups/{group}, dm groups show), then send If-Match: its version.")
+        .with_hint("Read the group (GET /api/groups/{group}, dm groups show), then send If-Match: its version.")
     })?;
     let group = state
         .store
@@ -251,7 +251,7 @@ pub(super) async fn leave(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /api/v1/invitations[?for=si:x]`: pending group invitations.
+/// `GET /api/invitations[?for=si:x]`: pending group invitations.
 pub(super) async fn invitations(
     State(state): State<AppState>,
     Authenticated(auth): Authenticated,
@@ -310,7 +310,7 @@ pub(super) fn invitation_pending() -> AppError {
         "invitation_pending",
         "You are invited to this group but have not accepted yet, so its messages, drafts and members are not yours to read or write.",
     )
-    .with_hint("GET /api/v1/invitations (dm groups invitations) shows the invitation; POST /api/v1/groups/{group}/accept (dm groups accept GROUP) joins, with the whole history.")
+    .with_hint("GET /api/invitations (dm groups invitations) shows the invitation; POST /api/groups/{group}/accept (dm groups accept GROUP) joins, with the whole history.")
 }
 
 fn not_manager() -> AppError {

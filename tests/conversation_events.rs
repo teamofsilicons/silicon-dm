@@ -1,7 +1,7 @@
 //! Conversation events in the sync feed: when a conversation appears for, changes for or
 //! leaves an account, that account's stream says so, but only to clients that ask
 //! (`include=conversations`); everyone else's feed is exactly as before and its cursor moves
-//! past them. Each event names the conversation (as GET /api/v1/conversations names it) and
+//! past them. Each event names the conversation (as GET /api/conversations names it) and
 //! what happened.
 #![allow(
     clippy::too_many_lines,
@@ -49,7 +49,7 @@ struct Feed {
 
 impl Feed {
     async fn start(app: &TestApp, token: String) -> Result<Self, BoxError> {
-        let page = app.get("/api/v1/sync?reset=true", &token).await?;
+        let page = app.get("/api/sync?reset=true", &token).await?;
         expect_status(&page, StatusCode::OK)?;
         let cursor = page.1["cursor"].as_str().unwrap_or_default().to_owned();
         Ok(Self { token, cursor })
@@ -60,7 +60,7 @@ impl Feed {
     async fn changes(&mut self, app: &TestApp) -> Result<Vec<(String, String)>, BoxError> {
         let page = app
             .get(
-                &format!("/api/v1/sync?include=conversations&cursor={}", self.cursor),
+                &format!("/api/sync?include=conversations&cursor={}", self.cursor),
                 &self.token,
             )
             .await?;
@@ -114,7 +114,7 @@ async fn heard(app: &TestApp, feed: &mut Feed, group: &str) -> Result<Vec<String
 }
 
 async fn version(app: &TestApp, token: &str, group: &str) -> Result<i64, BoxError> {
-    let read = app.get(&format!("/api/v1/groups/{group}"), token).await?;
+    let read = app.get(&format!("/api/groups/{group}"), token).await?;
     expect_status(&read, StatusCode::OK)?;
     read.1["group"]["version"]
         .as_i64()
@@ -131,7 +131,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     let scout_token = app.accounts.token(&p.scout);
     // DM first meets Scout here and makes its conversation with Ada, its custodian (a
     // `created` for both): start every feed after that.
-    expect_status(&app.get("/api/v1/me", &scout_token).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/me", &scout_token).await?, StatusCode::OK)?;
     let mut ada = Feed::start(&app, ada_token.clone()).await?;
     let mut bob = Feed::start(&app, bob_token.clone()).await?;
     let mut cy = Feed::start(&app, cy_token.clone()).await?;
@@ -142,7 +142,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     // invited; Cy hears nothing.
     let created = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada_token,
             json!({"name": "Events", "member_ids": ["c:bob", "si:scout"]}),
         )
@@ -159,7 +159,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     // An invitation answered: the invitee's own devices hear it, the members see a member join.
     let accepted = app
         .post(
-            &format!("/api/v1/groups/{group}/accept"),
+            &format!("/api/groups/{group}/accept"),
             &bob_token,
             json!(null),
         )
@@ -175,7 +175,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
 
     let invited = app
         .post(
-            &format!("/api/v1/groups/{group}/members"),
+            &format!("/api/groups/{group}/members"),
             &ada_token,
             json!({"member_ids": ["c:cyd"]}),
         )
@@ -187,7 +187,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     }
     let declined = app
         .post(
-            &format!("/api/v1/groups/{group}/decline"),
+            &format!("/api/groups/{group}/decline"),
             &cy_token,
             json!(null),
         )
@@ -201,7 +201,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     for _ in 0..2 {
         let again = app
             .post(
-                &format!("/api/v1/groups/{group}/members"),
+                &format!("/api/groups/{group}/members"),
                 &ada_token,
                 json!({"member_ids": ["c:cyd"]}),
             )
@@ -218,7 +218,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     let renamed = app
         .call(
             Method::PATCH,
-            &format!("/api/v1/groups/{group}"),
+            &format!("/api/groups/{group}"),
             Some(&ada_token),
             Some(json!({"name": "Event planning", "description": "Who brings what"})),
             &[(
@@ -237,7 +237,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     let same = app
         .call(
             Method::PATCH,
-            &format!("/api/v1/groups/{group}"),
+            &format!("/api/groups/{group}"),
             Some(&ada_token),
             Some(json!({"name": "Event planning", "description": "Who brings what"})),
             &[(
@@ -250,7 +250,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     let described = app
         .call(
             Method::PATCH,
-            &format!("/api/v1/groups/{group}"),
+            &format!("/api/groups/{group}"),
             Some(&ada_token),
             Some(json!({"name": "Event planning", "description": "Bring snacks"})),
             &[(
@@ -267,7 +267,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     // Owners: members and the pending invitee (an invitation names the owners) hear of it.
     let promoted = app
         .post(
-            &format!("/api/v1/groups/{group}/owners"),
+            &format!("/api/groups/{group}/owners"),
             &ada_token,
             json!({"member_ids": ["c:bob"]}),
         )
@@ -281,7 +281,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     let cancelled = app
         .call(
             Method::DELETE,
-            &format!("/api/v1/groups/{group}/members"),
+            &format!("/api/groups/{group}/members"),
             Some(&ada_token),
             Some(json!({"member_ids": ["c:cyd"]})),
             &[],
@@ -299,7 +299,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
     // An owner leaves: its own devices hear `left`, the rest a member and an owner gone.
     let left = app
         .post(
-            &format!("/api/v1/groups/{group}/leave"),
+            &format!("/api/groups/{group}/leave"),
             &bob_token,
             json!(null),
         )
@@ -313,7 +313,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
         );
     }
     let gone = app
-        .get(&format!("/api/v1/conversations/{group}"), &bob_token)
+        .get(&format!("/api/conversations/{group}"), &bob_token)
         .await?;
     assert_eq!(
         gone.0,
@@ -327,7 +327,7 @@ async fn every_group_change_reaches_the_accounts_it_concerns() -> Result<(), Box
         let removed = app
             .call(
                 Method::DELETE,
-                &format!("/api/v1/groups/{group}/members"),
+                &format!("/api/groups/{group}/members"),
                 Some(&ada_token),
                 Some(json!({"member_ids": ["si:scout"]})),
                 &key,
@@ -354,16 +354,16 @@ async fn a_deleted_account_changes_the_conversations_it_was_in() -> Result<(), B
     let bob_token = app.accounts.token(&p.bob);
     let created = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &bob_token,
             json!({"name": "Bobs", "member_ids": ["c:ada"]}),
         )
         .await?;
     expect_status(&created, StatusCode::CREATED)?;
-    app.post("/api/v1/groups/g:bobs/accept", &ada_token, json!(null))
+    app.post("/api/groups/g:bobs/accept", &ada_token, json!(null))
         .await?;
     app.post(
-        "/api/v1/messages",
+        "/api/messages",
         &bob_token,
         json!({"recipient_id": "c:ada", "message": "hi"}),
     )
@@ -371,17 +371,17 @@ async fn a_deleted_account_changes_the_conversations_it_was_in() -> Result<(), B
     // A group Bob left before: his deletion changes nothing there.
     let old = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &bob_token,
             json!({"name": "Old days", "member_ids": ["c:ada"]}),
         )
         .await?;
     expect_status(&old, StatusCode::CREATED)?;
-    app.post("/api/v1/groups/g:old-days/accept", &ada_token, json!(null))
+    app.post("/api/groups/g:old-days/accept", &ada_token, json!(null))
         .await?;
     expect_status(
         &app.post(
-            "/api/v1/groups/g:old-days/owners",
+            "/api/groups/g:old-days/owners",
             &bob_token,
             json!({"member_ids": ["c:ada"]}),
         )
@@ -389,7 +389,7 @@ async fn a_deleted_account_changes_the_conversations_it_was_in() -> Result<(), B
         StatusCode::OK,
     )?;
     let left = app
-        .post("/api/v1/groups/g:old-days/leave", &bob_token, json!(null))
+        .post("/api/groups/g:old-days/leave", &bob_token, json!(null))
         .await?;
     assert_eq!(left.0, StatusCode::NO_CONTENT, "{}", left.1);
     let mut ada = Feed::start(&app, ada_token.clone()).await?;
@@ -424,7 +424,7 @@ async fn new_conversations_appear_for_everyone_in_them() -> Result<(), BoxError>
     // A first message starts a direct conversation: both sides hear of it, then of the message.
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob_token,
             json!({"recipient_id": "c:cyd", "message": "hello"}),
         )
@@ -438,7 +438,7 @@ async fn new_conversations_appear_for_everyone_in_them() -> Result<(), BoxError>
     // Starting it again finds the same conversation: nothing new to say.
     let again = app
         .post(
-            "/api/v1/conversations",
+            "/api/conversations",
             &bob_token,
             json!({"participant_ids": ["c:cyd"]}),
         )
@@ -449,7 +449,7 @@ async fn new_conversations_appear_for_everyone_in_them() -> Result<(), BoxError>
     // A conversation of several is named by its UUID.
     let several = app
         .post(
-            "/api/v1/conversations",
+            "/api/conversations",
             &ada_token,
             json!({"participant_ids": ["c:bob", "c:cyd"]}),
         )
@@ -465,7 +465,7 @@ async fn new_conversations_appear_for_everyone_in_them() -> Result<(), BoxError>
     let mut fresh_ada = Feed::start(&app, ada_token.clone()).await?;
     let nova = TestAccount::silicon("Nv4", "si:nova", &p.ada);
     app.accounts.add_account(&nova).await;
-    let me = app.get("/api/v1/me", &app.accounts.token(&nova)).await?;
+    let me = app.get("/api/me", &app.accounts.token(&nova)).await?;
     expect_status(&me, StatusCode::OK)?;
     assert_eq!(
         fresh_ada.changes(&app).await?,
@@ -480,21 +480,21 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
     let p = people(&app).await;
     let ada = app.accounts.token(&p.ada);
     let bob = app.accounts.token(&p.bob);
-    let start = app.get("/api/v1/sync?reset=true", &bob).await?;
+    let start = app.get("/api/sync?reset=true", &bob).await?;
     let cursor = start.1["cursor"].as_str().unwrap_or_default().to_owned();
     let created = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada,
             json!({"name": "Quiet", "member_ids": ["c:bob"]}),
         )
         .await?;
     expect_status(&created, StatusCode::CREATED)?;
-    app.post("/api/v1/groups/g:quiet/accept", &bob, json!(null))
+    app.post("/api/groups/g:quiet/accept", &bob, json!(null))
         .await?;
     let sent = app
         .post(
-            "/api/v1/conversations/g:quiet/messages",
+            "/api/conversations/g:quiet/messages",
             &ada,
             json!({"message": "welcome"}),
         )
@@ -503,7 +503,7 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
 
     // An older client: only the message, and its cursor moves past the conversation events.
     let plain = app
-        .get(&format!("/api/v1/sync?cursor={cursor}"), &bob)
+        .get(&format!("/api/sync?cursor={cursor}"), &bob)
         .await?;
     expect_status(&plain, StatusCode::OK)?;
     let events = plain.1["events"].as_array().cloned().unwrap_or_default();
@@ -513,7 +513,7 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
     let after = plain.1["cursor"].as_str().unwrap_or_default().to_owned();
     let later = app
         .get(
-            &format!("/api/v1/sync?include=conversations&cursor={after}"),
+            &format!("/api/sync?include=conversations&cursor={after}"),
             &bob,
         )
         .await?;
@@ -522,7 +522,7 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
     // A client that asks: the same stream, in order, with the conversation events in it.
     let full = app
         .get(
-            &format!("/api/v1/sync?include=conversations&cursor={cursor}"),
+            &format!("/api/sync?include=conversations&cursor={cursor}"),
             &bob,
         )
         .await?;
@@ -569,7 +569,7 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
     );
 
     // An unknown kind is refused, naming the ones there are.
-    let unknown = app.get("/api/v1/sync?include=presence", &bob).await?;
+    let unknown = app.get("/api/sync?include=presence", &bob).await?;
     assert_eq!(unknown.0, StatusCode::UNPROCESSABLE_ENTITY, "{}", unknown.1);
     assert_eq!(unknown.1["error"]["code"], "validation_error");
     assert_eq!(
@@ -586,7 +586,7 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
             .run(app.state.store.clone(), cancellation.clone()),
     );
     let head = app
-        .get("/api/v1/sync?reset=true&include=conversations", &bob)
+        .get("/api/sync?reset=true&include=conversations", &bob)
         .await?;
     let cursor = head.1["cursor"].as_str().unwrap_or_default().to_owned();
     let current = version(&app, &ada, "g:quiet").await?;
@@ -597,7 +597,7 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
             tokio::time::sleep(Duration::from_millis(300)).await;
             let request = axum::http::Request::builder()
                 .method(Method::PATCH)
-                .uri("/api/v1/groups/g:quiet")
+                .uri("/api/groups/g:quiet")
                 .header("authorization", format!("Bearer {ada}"))
                 .header("content-type", "application/json")
                 .header("idempotency-key", "rename-quiet-1")
@@ -612,7 +612,7 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
     let started = Instant::now();
     let woken = app
         .get(
-            &format!("/api/v1/sync?include=conversations&wait=10&cursor={cursor}"),
+            &format!("/api/sync?include=conversations&wait=10&cursor={cursor}"),
             &bob,
         )
         .await?;
@@ -627,7 +627,7 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
     listener.await?;
 
     // Discovery announces it.
-    let contracts = app.get("/api/v1/contracts", &bob).await?;
+    let contracts = app.get("/api/contracts", &bob).await?;
     let feature = &contracts.1["features"]["conversation_events"];
     assert_eq!(feature["sync_query"], "include=conversations");
     assert_eq!(feature["changes"].as_array().map(Vec::len), Some(15));
@@ -646,7 +646,7 @@ async fn drain(app: &TestApp, token: &str, cursor: &str) -> Result<Vec<Value>, B
     loop {
         let page = app
             .get(
-                &format!("/api/v1/sync?include=conversations&limit=100&cursor={cursor}"),
+                &format!("/api/sync?include=conversations&limit=100&cursor={cursor}"),
                 token,
             )
             .await?;
@@ -673,7 +673,7 @@ async fn racing_sends_receipts_and_group_changes_never_deadlock_or_lose_an_event
     let scout = app.accounts.token(&p.scout);
     let created = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada,
             json!({"name": "Race", "member_ids": ["c:bob", "c:cyd", "si:scout"]}),
         )
@@ -681,7 +681,7 @@ async fn racing_sends_receipts_and_group_changes_never_deadlock_or_lose_an_event
     expect_status(&created, StatusCode::CREATED)?;
     for token in [&bob, &cy] {
         expect_status(
-            &app.post("/api/v1/groups/g:race/accept", token, json!(null))
+            &app.post("/api/groups/g:race/accept", token, json!(null))
                 .await?,
             StatusCode::OK,
         )?;
@@ -689,7 +689,7 @@ async fn racing_sends_receipts_and_group_changes_never_deadlock_or_lose_an_event
     let mut starts = Vec::new();
     for token in [&ada, &bob, &cy, &scout] {
         let head = app
-            .get("/api/v1/sync?reset=true&include=conversations", token)
+            .get("/api/sync?reset=true&include=conversations", token)
             .await?;
         starts.push(head.1["cursor"].as_str().unwrap_or_default().to_owned());
     }
@@ -701,7 +701,7 @@ async fn racing_sends_receipts_and_group_changes_never_deadlock_or_lose_an_event
             for (token, who) in [(&bob, "bob"), (&cy, "cy"), (&scout, "scout")] {
                 let sent = app
                     .post(
-                        "/api/v1/conversations/g:race/messages",
+                        "/api/conversations/g:race/messages",
                         token,
                         json!({"message": format!("{who} {round}")}),
                     )
@@ -714,7 +714,7 @@ async fn racing_sends_receipts_and_group_changes_never_deadlock_or_lose_an_event
     let reader = async {
         for _ in 0..rounds * 2 {
             let latest = app
-                .get("/api/v1/conversations/g:race/messages?limit=1", &ada)
+                .get("/api/conversations/g:race/messages?limit=1", &ada)
                 .await?;
             let Some(code) = latest.1["items"][0]["message-id"].as_str() else {
                 tokio::task::yield_now().await;
@@ -722,7 +722,7 @@ async fn racing_sends_receipts_and_group_changes_never_deadlock_or_lose_an_event
             };
             let (status, _, body) = app
                 .post_envelope(
-                    "/api/v1/conversations/g:race/receipts",
+                    "/api/conversations/g:race/receipts",
                     &ada,
                     &json!({"type": "receipts.read", "data": {"up_to": code}}),
                 )
@@ -743,7 +743,7 @@ async fn racing_sends_receipts_and_group_changes_never_deadlock_or_lose_an_event
                 } else {
                     Method::DELETE
                 },
-                "/api/v1/groups/g:race/owners",
+                "/api/groups/g:race/owners",
             );
             let changed = app
                 .call(
@@ -799,7 +799,7 @@ async fn fan_out_never_waits_on_another_writers_directory_refresh() -> Result<()
     let ada = app.accounts.token(&p.ada);
     let created = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada,
             json!({"name": "Locks", "member_ids": ["si:scout"]}),
         )
@@ -809,7 +809,7 @@ async fn fan_out_never_waits_on_another_writers_directory_refresh() -> Result<()
     for who in [&p.bob, &p.cy] {
         let sent = app
             .post(
-                "/api/v1/messages",
+                "/api/messages",
                 &app.accounts.token(who),
                 json!({"recipient_id": "c:ada", "message": "hello"}),
             )
@@ -889,7 +889,7 @@ async fn group_changes_do_not_wait_for_writers_that_reference_the_conversation()
     let ada_token = app.accounts.token(&ada);
     let group = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada_token,
             json!({"name": "Lock modes", "member_ids": ["c:bob"]}),
         )
@@ -912,7 +912,7 @@ async fn group_changes_do_not_wait_for_writers_that_reference_the_conversation()
         std::time::Duration::from_secs(5),
         app.call(
             Method::PATCH,
-            &format!("/api/v1/groups/{id}"),
+            &format!("/api/groups/{id}"),
             Some(&ada_token),
             Some(json!({"name": "Lock modes, renamed"})),
             &[("if-match", version.to_string())],
@@ -933,7 +933,7 @@ async fn group_picture_is_owner_controlled_and_survives_older_updates() -> Resul
     let bob = app.accounts.token(&p.bob);
     let created = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada,
             json!({"name":"Picture", "member_ids":["c:bob"], "permissions":
                 {"name":"owners","description":"owners","picture":"owners","invite":"owners"}}),
@@ -944,11 +944,11 @@ async fn group_picture_is_owner_controlled_and_survives_older_updates() -> Resul
         .as_str()
         .ok_or("group has no id")?
         .to_owned();
-    let path = format!("/api/v1/groups/{group}");
+    let path = format!("/api/groups/{group}");
     app.post(&format!("{path}/accept"), &bob, json!(null))
         .await?;
     let mut feed = Feed::start(&app, bob.clone()).await?;
-    let picture = "https://briefcase.example/api/v1/public/c:ada/picture.png";
+    let picture = "https://briefcase.example/api/public/c:ada/picture.png";
     let v = version(&app, &ada, &group).await?;
     let set = app
         .call(
@@ -962,7 +962,7 @@ async fn group_picture_is_owner_controlled_and_survives_older_updates() -> Resul
     expect_status(&set, StatusCode::OK)?;
     assert_eq!(set.1["picture_url"], picture);
     assert_eq!(heard(&app, &mut feed, &group).await?, ["picture_changed"]);
-    let summary = app.get("/api/v1/conversations", &bob).await?;
+    let summary = app.get("/api/conversations", &bob).await?;
     assert!(
         summary.1["items"]
             .as_array()
@@ -1015,7 +1015,7 @@ async fn members_change_what_the_groups_permissions_let_everyone_change() -> Res
     let bob = app.accounts.token(&p.bob);
     let created = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada,
             json!({"name":"Open", "member_ids":["c:bob"]}),
         )
@@ -1030,7 +1030,7 @@ async fn members_change_what_the_groups_permissions_let_everyone_change() -> Res
         .as_str()
         .ok_or("group has no id")?
         .to_owned();
-    let path = format!("/api/v1/groups/{group}");
+    let path = format!("/api/groups/{group}");
     app.post(&format!("{path}/accept"), &bob, json!(null))
         .await?;
     let change = |token: String, body: serde_json::Value, v: i64| {

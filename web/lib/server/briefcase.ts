@@ -17,16 +17,16 @@
  * Files of any size pass through without being held: no temp file, no buffer. Briefcase reserves an upload by its size
  * and SHA-256 and checks the digest as the bytes arrive, so the browser hashes the file first (lib/upload/hash.ts) and
  * sends `POST /api/uploads?name=…&size=…&sha256=…` with the file as the body and its exact Content-Length. Then:
- *   1. Accounts POST /v1/proofs/user-verification (Basic APP_ID:APP_SECRET, subject_token = the session's access token,
+ *   1. Accounts POST /proofs/user-verification (Basic APP_ID:APP_SECRET, subject_token = the session's access token,
  *      receiving_app briefcase, the five upload scopes, 600 s tokens, an Idempotency-Key). It comes first, while the
  *      access token is surely valid: the proof then lives on its own refresh token, however long the bytes take.
- *   2. Briefcase POST /api/v1/obo/uploads/reserve {operation_id, parent_path "", name, content_type, size, sha256}
- *   3. PUT /api/v1/obo/uploads/{upload_id}/content with X-Briefcase-Upload-Capability, no Authorization, and the same
+ *   2. Briefcase POST /api/obo/uploads/reserve {operation_id, parent_path "", name, content_type, size, sha256}
+ *   3. PUT /api/obo/uploads/{upload_id}/content with X-Briefcase-Upload-Capability, no Authorization, and the same
  *      exact Content-Length: the browser's body is piped into it as it arrives (node:http, so the length is the
  *      header's and never chunked, and a slow side slows the other: memory stays flat whatever the size)
- *   4. POST /api/v1/obo/uploads/commit {operation_id, upload_id}
- *   5. POST /api/v1/obo/link-access {operation_id, entry_id, enabled: true}: anyone with the link can view
- *   6. Accounts POST /v1/proofs/revoke {proof_id}, whatever happened.
+ *   4. POST /api/obo/uploads/commit {operation_id, upload_id}
+ *   5. POST /api/obo/link-access {operation_id, entry_id, enabled: true}: anyone with the link can view
+ *   6. Accounts POST /proofs/revoke {proof_id}, whatever happened.
  * With BRIEFCASE_STORAGE_ORIGINS, step 3 of a large file is the browser's: POST /api/uploads/direct reserves it, the page
  * sends the bytes to Briefcase's storage in parts with the capability, PUT publishes it and DELETE cancels it
  * (app/api/uploads/direct/route.ts), each with a proof of its own, and nothing kept here in between.
@@ -37,7 +37,7 @@
  * left behind when the browser goes away, the connection breaks or Briefcase refuses. Briefcase keeps one file per path,
  * so each upload gets a name of its own (a time and a random part before the file's name).
  *
- * The link: Briefcase's public inline URL, /api/v1/public/{owner uuid}/apps/dm/{name}?view=inline. Briefcase answers
+ * The link: Briefcase's public inline URL, /api/public/{owner uuid}/apps/dm/{name}?view=inline. Briefcase answers
  * those bytes to any page (directFiles); without BRIEFCASE_STORAGE_ORIGINS they load through GET /api/uploads/file
  * (this module's `publicFileTarget` and `fileResponseHeaders` decide what that proxy may fetch and how it answers).
  *
@@ -122,7 +122,7 @@ export function uploadsSettings(source: Record<string, string | undefined> = pro
     if (!origin || (origin.protocol !== "https:" && !isLoopbackHttp(origin)) || (entry !== origin.origin && entry !== `${origin.origin}/`)) return off("BRIEFCASE_STORAGE_ORIGINS must be https:// origins separated by commas, with no path (unset it to pass files through this website).");
     storage.push(origin.origin);
   }
-  // Accept the API's base either way: "https://api.example" or "https://api.example/api/v1".
+  // Accept the API's base either way: "https://api.example" or "https://api.example/api".
   const path = url.pathname.replace(/\/+$/, "").replace(/\/api\/v1$/, "");
   const apiBase = `${url.origin}${path}`;
   return { enabled: true, maxBytes, capped, storage, apiBase, publicBase: loopbackHttp ? `https://${url.host}${path}` : apiBase };
@@ -600,7 +600,7 @@ export class UploadProof {
   }
 
   static async issue(env: ServerEnv, subjectToken: string): Promise<UploadProof> {
-    const answer = await accountsCall(env, "/v1/proofs/user-verification", { subject_token: subjectToken, receiving_app: "briefcase", scopes: BRIEFCASE_SCOPES, access_ttl_seconds: PROOF_TTL_SECONDS }, `dm-upload-${randomUUID()}`);
+    const answer = await accountsCall(env, "/proofs/user-verification", { subject_token: subjectToken, receiving_app: "briefcase", scopes: BRIEFCASE_SCOPES, access_ttl_seconds: PROOF_TTL_SECONDS }, `dm-upload-${randomUUID()}`);
     const proof = answer.body as ProofAnswer | null;
     if ((answer.status !== 201 && answer.status !== 200) || !proof?.proof_id || !proof.proof_token) throw proofRefused(answer);
     return new UploadProof(env, proof);
@@ -614,7 +614,7 @@ export class UploadProof {
     if (!refresh) throw new UploadFailure(409, "permission_ended", "DM's permission to save this file ran out before it was saved.", "Send the file again.");
     // Keyed by the refresh token itself: an answer lost on the way is replayed instead of presenting a used token.
     const key = `refresh-${createHash("sha256").update(refresh).digest("hex").slice(0, 32)}`;
-    const answer = await accountsCall(this.env, "/v1/proofs/refresh", { proof_refresh_token: refresh }, key);
+    const answer = await accountsCall(this.env, "/proofs/refresh", { proof_refresh_token: refresh }, key);
     const next = answer.body as ProofAnswer | null;
     if (answer.status !== 200 || !next?.proof_token) throw proofEnded(answer);
     this.refreshToken = next.proof_refresh_token ?? null;
@@ -627,7 +627,7 @@ export class UploadProof {
     this.revoked = true;
     this.unused = null;
     this.refreshToken = null;
-    await accountsCall(this.env, "/v1/proofs/revoke", { proof_id: this.id }).catch(() => undefined);
+    await accountsCall(this.env, "/proofs/revoke", { proof_id: this.id }).catch(() => undefined);
   }
 }
 
@@ -720,7 +720,7 @@ async function delegated(settings: EnabledUploads, proof: UploadProof, route: st
   let answer: Answer = { status: 0, body: null, headers: new Headers() };
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await proof.fresh();
-    answer = await briefcaseFetch(`${settings.apiBase}/api/v1/obo/${route}`, {
+    answer = await briefcaseFetch(`${settings.apiBase}/api/obo/${route}`, {
       method: "POST",
       headers: { Authorization: `Proof ${token}`, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(payload),
@@ -931,9 +931,9 @@ function transferRefused(answer: Answer): UploadFailure {
 
 const encodeSegment = (segment: string) => encodeURIComponent(segment).replace(/%3A/gi, ":");
 
-/** A file's public inline link: /api/v1/public/{owner}/{path}?view=inline under the public base. */
+/** A file's public inline link: /api/public/{owner}/{path}?view=inline under the public base. */
 export function publicFileUrl(settings: EnabledUploads, owner: string, path: string[]): string {
-  return `${settings.publicBase}/api/v1/public/${encodeSegment(owner)}/${path.map(encodeSegment).join("/")}?view=inline`;
+  return `${settings.publicBase}/api/public/${encodeSegment(owner)}/${path.map(encodeSegment).join("/")}?view=inline`;
 }
 
 /** The entry's path from Briefcase's shareable website URL ({site}/{owner}/{path}), when it names the file we saved. */
@@ -1011,7 +1011,7 @@ export interface DirectUpload {
 /** Reserves an upload whose bytes the browser sends itself; finishDirect publishes it, cancelReservation lets it go. */
 export async function reserveDirect(settings: EnabledUploads, proof: UploadProof, operation: string, name: string, contentType: string, file: Declared): Promise<DirectUpload> {
   const { upload_id, capability } = await reserve(settings, proof, operation, name, contentType, file);
-  return { upload_id, capability, parts_url: `${settings.apiBase}/api/v1/obo/uploads/${encodeURIComponent(upload_id)}/parts`, stored_name: name };
+  return { upload_id, capability, parts_url: `${settings.apiBase}/api/obo/uploads/${encodeURIComponent(upload_id)}/parts`, stored_name: name };
 }
 
 /** Publishes an upload whose bytes the browser sent itself, and opens its link. Asked again, it answers the same. */
@@ -1072,7 +1072,7 @@ export async function saveToBriefcase(input: SaveInput): Promise<{ url: string }
   try {
     const reservation = await reserve(settings, proof, operation, name, contentType, file);
     reserved = true;
-    const transferUrl = `${settings.apiBase}/api/v1/obo/uploads/${encodeURIComponent(reservation.upload_id)}/content`;
+    const transferUrl = `${settings.apiBase}/api/obo/uploads/${encodeURIComponent(reservation.upload_id)}/content`;
     const outcome = await sendBytes(transferUrl, reservation.capability, file.size, input.body, input.signal, input.timing, input.onTransferred);
     let upload: UploadState = reservation;
     if (outcome.kind === "browser_gone") throw stopReason(input.signal) ?? interrupted();
@@ -1268,7 +1268,7 @@ export async function cancelSaving(id: string, owner: string, waitMs = 5_000): P
 
 export type FileTarget = { upstream: string; download: boolean; fileName: string } | { problem: string };
 
-const PUBLIC_PATH = "/api/v1/public/";
+const PUBLIC_PATH = "/api/public/";
 
 /**
  * What the proxy may fetch for a link from a message: only Briefcase's public files, from the configured Briefcase,

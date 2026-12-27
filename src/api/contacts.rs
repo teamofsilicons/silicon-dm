@@ -126,7 +126,7 @@ pub(super) async fn upload(
         .ok_or(AppError::DependencyUnavailable {
             dependency: "silicon_contacts",
         })?;
-    result["url"] = Value::String(format!("/api/v1/contact-photos/{id}"));
+    result["url"] = Value::String(format!("/api/contact-photos/{id}"));
     Ok(Json(result))
 }
 pub(super) async fn photo(
@@ -162,7 +162,7 @@ fn contact_profile(contact: &Value) -> Value {
         .as_str()
         .and_then(|s| Uuid::parse_str(s).ok())
     {
-        profile["pfp_url"] = Value::String(format!("/api/v1/contact-photos/{id}"));
+        profile["pfp_url"] = Value::String(format!("/api/contact-photos/{id}"));
     }
     profile
 }

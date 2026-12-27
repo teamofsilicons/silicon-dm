@@ -567,7 +567,7 @@ export function messageCommands(address: string, message: Pick<Message, "message
  * do), except where nothing answered, or the answer said nothing. Where nothing answered, the words every part of the
  * website uses (lib/errors.ts unreachableWords: a read "keeps trying", a change says to try again), whatever words the
  * failure came with (a send kept in this browser's outbox by an older version named the request: "Could not reach this
- * site for POST /api/v1/…"). An answer that said nothing keeps the website's own words for it ("DM's service is not
+ * site for POST /api/…"). An answer that said nothing keeps the website's own words for it ("DM's service is not
  * answering right now (HTTP 502)."), and anything older is said plainly. The code and status stay, so what branches on
  * them still works.
  */

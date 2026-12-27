@@ -54,7 +54,7 @@ beforeEach(() => {
     if (route === "user-verification") return json(201, { proof_id: `proof-${++proofs}`, proof_token: `sap_${proofs}`, proof_refresh_token: "r", expires_at: new Date(Date.now() + 600_000).toISOString() });
     if (route === "refresh") return json(200, { proof_token: `sap_${proofs}_next`, proof_refresh_token: "r2" });
     if (route === "revoke") return json(200, {});
-    assert.ok(url.startsWith(`${API}/api/v1/obo/`), url);
+    assert.ok(url.startsWith(`${API}/api/obo/`), url);
     assert.match(new Headers(init.headers).get("authorization") ?? "", /^Proof sap_/);
     bodies[route] = JSON.parse(String(init.body)) as Record<string, unknown>;
     return json(...answers[route]!);
@@ -71,7 +71,7 @@ test("reserving answers what the browser needs to send the bytes itself, under t
   const { status, body } = await ask("POST", file);
   assert.equal(status, 200);
   const { stored_name: stored, ...rest } = body.data;
-  assert.deepEqual(rest, { upload_id: UPLOAD, capability: "cap", parts_url: `${API}/api/v1/obo/uploads/${UPLOAD}/parts`, name: "Plans.zip", content_type: "application/zip" });
+  assert.deepEqual(rest, { upload_id: UPLOAD, capability: "cap", parts_url: `${API}/api/obo/uploads/${UPLOAD}/parts`, name: "Plans.zip", content_type: "application/zip" });
   assert.match(stored!, /^\d{8}-\d{6}-[0-9a-z]{6}-Plans\.zip$/);
   assert.deepEqual(bodies.reserve, { operation_id: OPERATION, parent_path: "", name: stored, content_type: "application/zip", size: 20971520, sha256: DIGEST });
   assert.deepEqual(routes, ["user-verification", "reserve", "revoke"]);
@@ -82,7 +82,7 @@ test("publishing commits that upload and opens its link; bytes that are not all 
   const stored = "20261225-101112-k3f9a2-Plans.zip";
   const { status, body } = await ask("PUT", { operation: OPERATION, upload: UPLOAD, name: stored });
   assert.equal(status, 200);
-  assert.deepEqual(body.data, { url: `${API}/api/v1/public/${OWNER}/apps/webkit/${stored}?view=inline` });
+  assert.deepEqual(body.data, { url: `${API}/api/public/${OWNER}/apps/webkit/${stored}?view=inline` });
   assert.deepEqual(bodies.commit, { operation_id: OPERATION, upload_id: UPLOAD });
   assert.equal(bodies["link-access"]!.entry_id, ENTRY);
   answers.commit = [409, { error: { code: "delegated_upload_not_staged" } }];

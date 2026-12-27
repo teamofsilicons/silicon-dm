@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
 
 /** The newest messages; null when the service did not give them (the browser then asks, and shows what it answers). */
 function newestMessages(address: string, view: string | string[] | undefined): Promise<Page<Message> | null> {
-  return tryApiFetch<{ data: Page<Message> }>(`/api/v1/conversations/${encodeAddress(address)}/messages`, {
+  return tryApiFetch<{ data: Page<Message> }>(`/api/conversations/${encodeAddress(address)}/messages`, {
     query: { limit: 50, for: typeof view === "string" ? view : undefined },
     signal: AbortSignal.timeout(5_000),
   }).then(result => result.data?.data ?? null, () => null);

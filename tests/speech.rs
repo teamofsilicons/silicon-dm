@@ -55,7 +55,7 @@ async fn render_queue(app: &TestApp) -> Result<usize, BoxError> {
 }
 
 async fn sync(app: &TestApp, token: &str, query: &str) -> Result<Value, BoxError> {
-    let page = app.get(&format!("/api/v1/sync?{query}"), token).await?;
+    let page = app.get(&format!("/api/sync?{query}"), token).await?;
     expect_status(&page, StatusCode::OK)?;
     Ok(page.1)
 }
@@ -81,7 +81,7 @@ async fn spoken_messages_are_pinned_rendered_and_announced() -> Result<(), BoxEr
 
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &scout,
             json!({"recipient_id": "c:ada",
                 "speech": {"script": "[excited] It works! [laughs]"},
@@ -137,7 +137,7 @@ async fn spoken_messages_are_pinned_rendered_and_announced() -> Result<(), BoxEr
     );
     assert_eq!(session.injections, vec!["[excited] It works! [laughs]"]);
 
-    let path = format!("/api/v1/conversations/c:ada::si:scout/messages/{message}");
+    let path = format!("/api/conversations/c:ada::si:scout/messages/{message}");
     let ready = app.get(&path, &ada).await?;
     expect_status(&ready, StatusCode::OK)?;
     assert_eq!(ready.1["speech"]["status"], "ready");
@@ -156,7 +156,7 @@ async fn spoken_messages_are_pinned_rendered_and_announced() -> Result<(), BoxEr
     // Every participant hears about it, so clients refresh the message.
     let announced = sync(&app, &ada, &format!("cursor={cursor}")).await?;
     assert_eq!(events_for(&announced, &message), 1, "{announced}");
-    let listed = app.get("/api/v1/conversations", &ada).await?;
+    let listed = app.get("/api/conversations", &ada).await?;
     assert_eq!(
         listed.1["items"][0]["last_message"]["speech"]["status"], "ready",
         "{}",
@@ -172,7 +172,7 @@ async fn voices_are_pinned_on_messages_and_edits_keep_theirs() -> Result<(), Box
     let p = people(&app).await;
     let scout = app.accounts.token(&p.scout);
     let ada = app.accounts.token(&p.ada);
-    let conversation = "/api/v1/conversations/c:ada::si:scout/messages";
+    let conversation = "/api/conversations/c:ada::si:scout/messages";
     let before = app
         .post(
             conversation,
@@ -186,7 +186,7 @@ async fn voices_are_pinned_on_messages_and_edits_keep_theirs() -> Result<(), Box
     let changed = app
         .call(
             Method::PUT,
-            "/api/v1/voices/si:scout",
+            "/api/voices/si:scout",
             Some(&ada),
             Some(json!({"voice": "hope"})),
             &[],
@@ -266,14 +266,14 @@ async fn listening_serves_cached_audio_with_ranges_etags_and_renders_misses() ->
     let ada = app.accounts.token(&p.ada);
     let spoken = app
         .post(
-            "/api/v1/conversations/c:ada::si:scout/messages",
+            "/api/conversations/c:ada::si:scout/messages",
             &scout,
             json!({"speech": {"script": "[warmly] Hello there."}}),
         )
         .await?;
     render_queue(&app).await?;
     let speech = format!(
-        "/api/v1/conversations/c:ada::si:scout/messages/{}/speech",
+        "/api/conversations/c:ada::si:scout/messages/{}/speech",
         code(&spoken.1)
     );
     let (status, headers, body) = app.get_raw(&speech, &ada, &[]).await?;
@@ -366,13 +366,13 @@ async fn listening_serves_cached_audio_with_ranges_etags_and_renders_misses() ->
     // A text message is read in its sender's current voice, rendered on the first listen.
     let text = app
         .post(
-            "/api/v1/conversations/c:ada::si:scout/messages",
+            "/api/conversations/c:ada::si:scout/messages",
             &ada,
             json!({"message": "See [docs] at https://example.com/x now"}),
         )
         .await?;
     let listen = format!(
-        "/api/v1/conversations/c:ada::si:scout/messages/{}/speech",
+        "/api/conversations/c:ada::si:scout/messages/{}/speech",
         code(&text.1)
     );
     let (status, headers, _) = app.get_raw(&listen, &scout, &[]).await?;
@@ -400,8 +400,8 @@ async fn listening_needs_words_a_live_message_and_read_access() -> Result<(), Bo
     let ada = app.accounts.token(&p.ada);
     let bob = app.accounts.token(&p.bob);
     // DM creates a Silicon's conversation with its custodian when it first sees the Silicon.
-    expect_status(&app.get("/api/v1/me", &scout).await?, StatusCode::OK)?;
-    let base = "/api/v1/conversations/c:ada::si:scout/messages";
+    expect_status(&app.get("/api/me", &scout).await?, StatusCode::OK)?;
+    let base = "/api/conversations/c:ada::si:scout/messages";
     let gif = app
         .post(
             base,
@@ -443,14 +443,14 @@ async fn listening_needs_words_a_live_message_and_read_access() -> Result<(), Bo
     // conversation can.
     let with_bob = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &scout,
             json!({"recipient_id": "c:bob", "speech": {"script": "Hi Bob."}}),
         )
         .await?;
     expect_status(&with_bob, StatusCode::ACCEPTED)?;
     let bob_path = format!(
-        "/api/v1/conversations/c:bob::si:scout/messages/{}/speech",
+        "/api/conversations/c:bob::si:scout/messages/{}/speech",
         code(&with_bob.1)
     );
     let (status, _, _) = app
@@ -485,7 +485,7 @@ async fn listening_needs_words_a_live_message_and_read_access() -> Result<(), Bo
     // that completes the message.
     let later = app
         .post(
-            "/api/v1/conversations/c:bob::si:scout/messages",
+            "/api/conversations/c:bob::si:scout/messages",
             &scout,
             json!({"speech": {"script": "Later, Bob."}}),
         )
@@ -497,7 +497,7 @@ async fn listening_needs_words_a_live_message_and_read_access() -> Result<(), Bo
     .execute(app.state.store.pool())
     .await?;
     let later_path = format!(
-        "/api/v1/conversations/c:bob::si:scout/messages/{}",
+        "/api/conversations/c:bob::si:scout/messages/{}",
         code(&later.1)
     );
     let (status, headers, _) = app
@@ -530,7 +530,7 @@ async fn rendering_scripts_and_the_per_account_limits() -> Result<(), BoxError> 
         json!({"type": "speech.render", "data": data})
     };
     let (status, headers, body) = app
-        .post_envelope("/api/v1/speech", &ada, &render("Hi.", Some("mark")))
+        .post_envelope("/api/speech", &ada, &render("Hi.", Some("mark")))
         .await?;
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
     assert_eq!(headers["content-type"], "audio/wav");
@@ -538,7 +538,7 @@ async fn rendering_scripts_and_the_per_account_limits() -> Result<(), BoxError> 
     assert_eq!(headers["x-dm-voice"], "mark");
     assert_eq!(&body[..4], b"RIFF");
     let (_, headers, _) = app
-        .post_envelope("/api/v1/speech", &ada, &render("Hi.", Some("mark")))
+        .post_envelope("/api/speech", &ada, &render("Hi.", Some("mark")))
         .await?;
     assert_eq!(
         headers["x-dm-cache"], "hit",
@@ -546,13 +546,13 @@ async fn rendering_scripts_and_the_per_account_limits() -> Result<(), BoxError> 
     );
     // Without a voice: the caller's own.
     let (status, headers, _) = app
-        .post_envelope("/api/v1/speech", &ada, &render("Hello.", None))
+        .post_envelope("/api/speech", &ada, &render("Hello.", None))
         .await?;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["x-dm-voice"], default_voice("a8K").as_str());
     // A third render this minute is refused; cached audio still plays.
     let (status, headers, body) = app
-        .post_envelope("/api/v1/speech", &ada, &render("One more.", Some("mark")))
+        .post_envelope("/api/speech", &ada, &render("One more.", Some("mark")))
         .await?;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     let error = data_of(&body);
@@ -560,12 +560,12 @@ async fn rendering_scripts_and_the_per_account_limits() -> Result<(), BoxError> 
     assert_eq!(error["error"]["details"]["limit"], 2);
     assert!(headers.contains_key("retry-after"));
     let (status, _, _) = app
-        .post_envelope("/api/v1/speech", &ada, &render("Hi.", Some("mark")))
+        .post_envelope("/api/speech", &ada, &render("Hi.", Some("mark")))
         .await?;
     assert_eq!(status, StatusCode::OK);
     // Bad input is explained.
     let (status, _, body) = app
-        .post_envelope("/api/v1/speech", &ada, &render("[excited It works", None))
+        .post_envelope("/api/speech", &ada, &render("[excited It works", None))
         .await?;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let error = data_of(&body);
@@ -577,7 +577,7 @@ async fn rendering_scripts_and_the_per_account_limits() -> Result<(), BoxError> 
         "{error}"
     );
     let (status, _, body) = app
-        .post_envelope("/api/v1/speech", &ada, &render("Hi.", Some("george")))
+        .post_envelope("/api/speech", &ada, &render("Hi.", Some("george")))
         .await?;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(data_of(&body)["error"]["code"], "voice_not_found");
@@ -592,7 +592,7 @@ async fn rendering_scripts_and_the_per_account_limits() -> Result<(), BoxError> 
     .await?;
     let p = people(&app).await;
     let scout = app.accounts.token(&p.scout);
-    let base = "/api/v1/conversations/c:ada::si:scout/messages";
+    let base = "/api/conversations/c:ada::si:scout/messages";
     within_one_minute().await;
     let first = app
         .post(base, &scout, json!({"speech": {"script": "First."}}))
@@ -679,7 +679,7 @@ async fn provider_failures_are_explained_and_pre_renders_retry_then_fail() -> Re
     ] {
         deepgram.set_agent_mode(mode);
         let (got, headers, body) = app
-            .post_envelope("/api/v1/speech", &ada, &render(&format!("Mode {mode:?}.")))
+            .post_envelope("/api/speech", &ada, &render(&format!("Mode {mode:?}.")))
             .await?;
         assert_eq!(got, status, "{mode:?}");
         assert_eq!(data_of(&body)["error"]["code"], error, "{mode:?}");
@@ -695,13 +695,13 @@ async fn provider_failures_are_explained_and_pre_renders_retry_then_fail() -> Re
     deepgram.fail_next(5);
     let spoken = app
         .post(
-            "/api/v1/conversations/c:ada::si:scout/messages",
+            "/api/conversations/c:ada::si:scout/messages",
             &scout,
             json!({"speech": {"script": "Try again."}}),
         )
         .await?;
     let path = format!(
-        "/api/v1/conversations/c:ada::si:scout/messages/{}",
+        "/api/conversations/c:ada::si:scout/messages/{}",
         code(&spoken.1)
     );
     let start = sync(&app, &ada, "reset=true").await?;
@@ -740,7 +740,7 @@ async fn provider_failures_are_explained_and_pre_renders_retry_then_fail() -> Re
     // A script the provider refuses fails at once.
     deepgram.set_agent_mode(AgentMode::FailToSpeak);
     app.post(
-        "/api/v1/conversations/c:ada::si:scout/messages",
+        "/api/conversations/c:ada::si:scout/messages",
         &scout,
         json!({"speech": {"script": "Refused."}}),
     )
@@ -760,7 +760,7 @@ async fn scripts_are_validated_and_one_recording_per_message() -> Result<(), Box
     let app = TestApp::start_with_speech(&deepgram, |_| {}).await?;
     let p = people(&app).await;
     let scout = app.accounts.token(&p.scout);
-    let base = "/api/v1/conversations/c:ada::si:scout/messages";
+    let base = "/api/conversations/c:ada::si:scout/messages";
     for (script, needle) in [
         ("It works]", "position 9"),
         ("[] hi", "empty cue"),
@@ -824,7 +824,7 @@ async fn scripts_are_validated_and_one_recording_per_message() -> Result<(), Box
     }
     let bundle = app
         .post(
-            "/api/v1/conversations/c:ada::si:scout/bundles",
+            "/api/conversations/c:ada::si:scout/bundles",
             &scout,
             json!({"message_ids": codes, "display_message": {"speech": {"script": "One and two."}}}),
         )
@@ -843,7 +843,7 @@ async fn without_a_speech_provider_speech_is_refused_clearly() -> Result<(), Box
     let ada = app.accounts.token(&p.ada);
     let spoken = app
         .post(
-            "/api/v1/conversations/c:ada::si:scout/messages",
+            "/api/conversations/c:ada::si:scout/messages",
             &scout,
             json!({"speech": {"script": "Hello."}}),
         )
@@ -853,7 +853,7 @@ async fn without_a_speech_provider_speech_is_refused_clearly() -> Result<(), Box
     assert!(spoken.1["error"]["hint"].is_string());
     let (status, _, body) = app
         .post_envelope(
-            "/api/v1/speech",
+            "/api/speech",
             &ada,
             &json!({"type": "speech.render", "data": {"script": "Hello."}}),
         )
@@ -862,7 +862,7 @@ async fn without_a_speech_provider_speech_is_refused_clearly() -> Result<(), Box
     assert_eq!(data_of(&body)["error"]["code"], "speech_not_configured");
     let text = app
         .post(
-            "/api/v1/conversations/c:ada::si:scout/messages",
+            "/api/conversations/c:ada::si:scout/messages",
             &ada,
             json!({"message": "Plain text still works."}),
         )
@@ -871,7 +871,7 @@ async fn without_a_speech_provider_speech_is_refused_clearly() -> Result<(), Box
     let (status, _, body) = app
         .get_raw(
             &format!(
-                "/api/v1/conversations/c:ada::si:scout/messages/{}/speech",
+                "/api/conversations/c:ada::si:scout/messages/{}/speech",
                 code(&text.1)
             ),
             &scout,
@@ -886,7 +886,7 @@ async fn without_a_speech_provider_speech_is_refused_clearly() -> Result<(), Box
 
 /// The cache never answers one account with another's audio: a message's rendering is kept
 /// for its conversation, a preview for the account that asked. Before, any signed-in account
-/// could ask `POST /api/v1/speech` for a guessed script and learn from a fast `hit` that a
+/// could ask `POST /api/speech` for a guessed script and learn from a fast `hit` that a
 /// message in a conversation it cannot read said exactly that.
 #[tokio::test]
 async fn the_cache_tells_nobody_what_another_conversation_said() -> Result<(), BoxError> {
@@ -899,7 +899,7 @@ async fn the_cache_tells_nobody_what_another_conversation_said() -> Result<(), B
     let secret = "[sighs] Your one-time code is 4821, do not share it.";
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &scout,
             json!({"recipient_id": "c:ada", "speech": {"script": secret, "voice": "hope"}}),
         )
@@ -907,15 +907,15 @@ async fn the_cache_tells_nobody_what_another_conversation_said() -> Result<(), B
     expect_status(&sent, StatusCode::ACCEPTED)?;
     assert_eq!(render_queue(&app).await?, 1);
     let guess = json!({"type": "speech.render", "data": {"script": secret, "voice": "hope"}});
-    let (status, headers, _) = app.post_envelope("/api/v1/speech", &bob, &guess).await?;
+    let (status, headers, _) = app.post_envelope("/api/speech", &bob, &guess).await?;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         headers["x-dm-cache"], "miss",
         "Bob is not in that conversation, and finds nothing of it"
     );
-    let (_, headers, _) = app.post_envelope("/api/v1/speech", &bob, &guess).await?;
+    let (_, headers, _) = app.post_envelope("/api/speech", &bob, &guess).await?;
     assert_eq!(headers["x-dm-cache"], "hit", "his own rendering is his");
-    let (_, headers, _) = app.post_envelope("/api/v1/speech", &ada, &guess).await?;
+    let (_, headers, _) = app.post_envelope("/api/speech", &ada, &guess).await?;
     assert_eq!(
         headers["x-dm-cache"], "miss",
         "a preview is the caller's own, even for someone in the conversation"
@@ -924,7 +924,7 @@ async fn the_cache_tells_nobody_what_another_conversation_said() -> Result<(), B
     let (status, headers, _) = app
         .get_raw(
             &format!(
-                "/api/v1/conversations/c:ada::si:scout/messages/{}/speech",
+                "/api/conversations/c:ada::si:scout/messages/{}/speech",
                 code(&sent.1)
             ),
             &ada,
@@ -936,7 +936,7 @@ async fn the_cache_tells_nobody_what_another_conversation_said() -> Result<(), B
     // A text message someone listened to is no oracle either.
     let text = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &scout,
             json!({"recipient_id": "c:ada", "message": "The offer is 120000, keep it quiet."}),
         )
@@ -944,7 +944,7 @@ async fn the_cache_tells_nobody_what_another_conversation_said() -> Result<(), B
     let (status, _, _) = app
         .get_raw(
             &format!(
-                "/api/v1/conversations/c:ada::si:scout/messages/{}/speech",
+                "/api/conversations/c:ada::si:scout/messages/{}/speech",
                 code(&text.1)
             ),
             &ada,
@@ -955,7 +955,7 @@ async fn the_cache_tells_nobody_what_another_conversation_said() -> Result<(), B
     let voice = default_voice("Sc0");
     let (_, headers, _) = app
         .post_envelope(
-            "/api/v1/speech",
+            "/api/speech",
             &bob,
             &json!({"type": "speech.render", "data": {"script": "The offer is 120000, keep it quiet.", "voice": voice}}),
         )
@@ -976,7 +976,7 @@ async fn a_render_under_way_in_another_process_is_waited_for() -> Result<(), Box
     let scout = app.accounts.token(&p.scout);
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &scout,
             json!({"recipient_id": "c:ada", "speech": {"script": "Rendered elsewhere, once."}}),
         )
@@ -990,7 +990,7 @@ async fn a_render_under_way_in_another_process_is_waited_for() -> Result<(), Box
     .execute(app.state.store.pool())
     .await?;
     let path = format!(
-        "/api/v1/conversations/c:ada::si:scout/messages/{}/speech",
+        "/api/conversations/c:ada::si:scout/messages/{}/speech",
         code(&sent.1)
     );
     let listener = {
@@ -1038,7 +1038,7 @@ async fn renders_the_provider_fails_cost_no_characters() -> Result<(), BoxError>
     let script = "This one will not render.";
     let (status, _, body) = app
         .post_envelope(
-            "/api/v1/speech",
+            "/api/speech",
             &ada,
             &json!({"type": "speech.render", "data": {"script": script, "voice": "mark"}}),
         )
@@ -1063,7 +1063,7 @@ async fn renders_the_provider_fails_cost_no_characters() -> Result<(), BoxError>
     deepgram.set_agent_mode(AgentMode::Speak);
     let (status, _, _) = app
         .post_envelope(
-            "/api/v1/speech",
+            "/api/speech",
             &ada,
             &json!({"type": "speech.render", "data": {"script": script, "voice": "mark"}}),
         )
@@ -1091,7 +1091,7 @@ async fn long_audio_streams_whole_and_by_range() -> Result<(), BoxError> {
     let script = format!("{}.", words.join(" "));
     let (status, headers, whole) = app
         .post_envelope(
-            "/api/v1/speech",
+            "/api/speech",
             &ada,
             &json!({"type": "speech.render", "data": {"script": script, "voice": "mark"}}),
         )
@@ -1106,7 +1106,7 @@ async fn long_audio_streams_whole_and_by_range() -> Result<(), BoxError> {
     assert_eq!(&whole[..4], b"RIFF");
     let (_, again_headers, again) = app
         .post_envelope(
-            "/api/v1/speech",
+            "/api/speech",
             &ada,
             &json!({"type": "speech.render", "data": {"script": script, "voice": "mark"}}),
         )
@@ -1117,14 +1117,14 @@ async fn long_audio_streams_whole_and_by_range() -> Result<(), BoxError> {
     let scout = app.accounts.token(&p.scout);
     let sent = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &scout,
             json!({"recipient_id": "c:ada", "speech": {"script": script}}),
         )
         .await?;
     assert_eq!(render_queue(&app).await?, 1);
     let path = format!(
-        "/api/v1/conversations/c:ada::si:scout/messages/{}/speech",
+        "/api/conversations/c:ada::si:scout/messages/{}/speech",
         code(&sent.1)
     );
     let (_, _, full) = app.get_raw(&path, &ada, &[]).await?;

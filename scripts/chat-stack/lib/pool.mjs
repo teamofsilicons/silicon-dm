@@ -3,8 +3,8 @@
 //
 // How a credential is made (nothing here talks to a deployed service; every URL must be on this machine):
 //   Carbon   its account-site browser session (the sa_session cookie, 900 days, never rotates) -> POST
-//            /v1/me/short-lived-tokens -> an SLT for an app -> the app exchanges it (POST /v1/oauth/token, app secret)
-//   Silicon  its STK -> POST /v1/silicons/login (a first-party token) -> the same SLT and exchange
+//            /me/short-lived-tokens -> an SLT for an app -> the app exchanges it (POST /oauth/token, app secret)
+//   Silicon  its STK -> POST /silicons/login (a first-party token) -> the same SLT and exchange
 // Each `token`/`cookie` call is a new sign-in of its own (its own refresh token), so parallel tests never share a
 // rotating refresh token and never trip reuse detection.
 import { createCipheriv, createHash, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
@@ -116,7 +116,7 @@ export async function siliconFirstParty(identity, stack = stackFile()) {
   const kept = cache[identity.uuid];
   if (kept && kept.stk === stkTag && kept.api === api && Date.parse(kept.expires_at) - Date.now() > 120_000) return kept.access_token;
   const address = `10.${randomBytes(3).join('.')}`;
-  const answer = await http('POST', `${api}/v1/silicons/login`, {
+  const answer = await http('POST', `${api}/silicons/login`, {
     headers: { 'x-forwarded-for': address }, json: { id: identity.id, stk: identity.stk, client_label: 'chat stack pool' },
   });
   if (answer.status !== 200 || !answer.json?.access_token) throw new StackError(`Signing ${identity.id} in with its STK failed: ${describe(answer)}`, 'Repair the pool: node scripts/chat-stack/identities.mjs init (it rotates a lost STK).');
@@ -133,7 +133,7 @@ export function forgetFirstParty(identity) {
   writeJsonPrivate(FIRST_PARTY_CACHE, cache);
 }
 
-/** Headers for /v1/me/… as this identity: the Carbon's browser session, or the Silicon's first-party token. */
+/** Headers for /me/… as this identity: the Carbon's browser session, or the Silicon's first-party token. */
 export async function accountHeaders(identity, stack = stackFile()) {
   const { site } = stackUrls(stack);
   if (identity.kind === 'carbon') return sessionHeaders(identity, site);
@@ -143,11 +143,11 @@ export async function accountHeaders(identity, stack = stackFile()) {
 /** A fresh short-lived token for `app` (default dm): works once, for 2 minutes. */
 export async function mintSlt(identity, app = 'dm', stack = stackFile()) {
   const { api } = stackUrls(stack);
-  let answer = await http('POST', `${api}/v1/me/short-lived-tokens`, { headers: await accountHeaders(identity, stack), json: { app_id: app } });
+  let answer = await http('POST', `${api}/me/short-lived-tokens`, { headers: await accountHeaders(identity, stack), json: { app_id: app } });
   if (answer.status === 401 && identity.kind === 'silicon') {
     // The cached sign-in ended (an STK rotation, a sign-out): sign in again once.
     forgetFirstParty(identity);
-    answer = await http('POST', `${api}/v1/me/short-lived-tokens`, { headers: await accountHeaders(identity, stack), json: { app_id: app } });
+    answer = await http('POST', `${api}/me/short-lived-tokens`, { headers: await accountHeaders(identity, stack), json: { app_id: app } });
   }
   if (answer.status !== 201 && answer.status !== 200) throw new StackError(`A short-lived token for ${identity.id} at ${app} was refused: ${describe(answer)}`, identity.kind === 'carbon' && answer.status === 401 ? 'The Carbon\'s account-site session ended; repair the pool: node scripts/chat-stack/identities.mjs init' : undefined);
   return answer.json.slt;
@@ -157,7 +157,7 @@ export async function mintSlt(identity, app = 'dm', stack = stackFile()) {
 export async function appTokens(identity, app = 'dm', stack = stackFile()) {
   const { api } = stackUrls(stack);
   const slt = await mintSlt(identity, app, stack);
-  const answer = await http('POST', `${api}/v1/oauth/token`, {
+  const answer = await http('POST', `${api}/oauth/token`, {
     basic: [app, appSecret(stack, app)],
     form: { grant_type: 'urn:silicon:params:oauth:grant-type:slt', slt },
   });
@@ -175,7 +175,7 @@ export async function appTokens(identity, app = 'dm', stack = stackFile()) {
 export async function issueProof(identity, { receiving = 'briefcase', scopes, app = 'dm', ttl = 600 }, stack = stackFile()) {
   const { api } = stackUrls(stack);
   const tokens = await appTokens(identity, app, stack);
-  const answer = await http('POST', `${api}/v1/proofs/user-verification`, {
+  const answer = await http('POST', `${api}/proofs/user-verification`, {
     basic: [app, appSecret(stack, app)],
     headers: { 'idempotency-key': `chat-stack-${randomUUID()}` },
     json: { subject_token: tokens.access_token, receiving_app: receiving, scopes, access_ttl_seconds: ttl },

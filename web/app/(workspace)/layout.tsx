@@ -26,9 +26,9 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   if (apiBrowserOrigin) preconnect(apiBrowserOrigin, { crossOrigin: "use-credentials" });
   // The invitations too: their line sits above the list, and arriving after it moved every row down under a tap.
   const [me, conversations, invitations] = await Promise.all([
-    tryApiFetch<Envelope<Me>>("/api/v1/me"),
-    tryApiFetch<Envelope<Page<ConversationSummary>>>("/api/v1/conversations", { query: { limit: 50 } }),
-    tryApiFetch<Envelope<{ items: Invitation[] }>>("/api/v1/invitations"),
+    tryApiFetch<Envelope<Me>>("/api/me"),
+    tryApiFetch<Envelope<Page<ConversationSummary>>>("/api/conversations", { query: { limit: 50 } }),
+    tryApiFetch<Envelope<{ items: Invitation[] }>>("/api/invitations"),
   ]);
   return (
     <Providers session={{ signedIn: true, account: session.account, expiresAt: session.expiresAt }}>

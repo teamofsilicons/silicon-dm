@@ -80,14 +80,14 @@ interface Sent {
 }
 
 const send = (who: string, address: string, data: Record<string, unknown>) =>
-  dmApi<Sent>(who, "POST", `/api/v1/conversations/${encodeURIComponent(address)}/messages`, { type: "message.create", data });
+  dmApi<Sent>(who, "POST", `/api/conversations/${encodeURIComponent(address)}/messages`, { type: "message.create", data });
 
 const stamp = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** A group of Ada's with Bo in it (accepted), named for this run. */
 async function newGroup(label: string): Promise<string> {
-  const group = await dmApi<{ id: string }>("ada", "POST", "/api/v1/groups", { type: "create_group", data: { name: `${label} ${stamp()}`, member_ids: ["c:dmc-bo"] } });
-  await dmApi("bo", "POST", `/api/v1/groups/${encodeURIComponent(group.id)}/accept`);
+  const group = await dmApi<{ id: string }>("ada", "POST", "/api/groups", { type: "create_group", data: { name: `${label} ${stamp()}`, member_ids: ["c:dmc-bo"] } });
+  await dmApi("bo", "POST", `/api/groups/${encodeURIComponent(group.id)}/accept`);
   return group.id;
 }
 
@@ -225,7 +225,7 @@ test("a message reaches the other Carbon live, turns Read when read there; typin
   // Bo types: Ada's header and the end of her thread say so (presence is read every 15 s), where the DM service says
   // what someone does per conversation (features.presence_activity); a service that does not is never taken at its
   // word for this conversation (lib/chat/presence.ts; e2e/foundation.spec.ts checks that case).
-  const contracts = (await (await fetch(`${DM_API}/api/v1/contracts`)).json()) as { data?: { features?: { presence_activity?: { scope?: string } } } };
+  const contracts = (await (await fetch(`${DM_API}/api/contracts`)).json()) as { data?: { features?: { presence_activity?: { scope?: string } } } };
   if (contracts.data?.features?.presence_activity?.scope === "conversation") {
     await friend.bringToFront();
     const theirField = friend.getByRole("textbox", { name: /^Message / });
@@ -261,7 +261,7 @@ test("a reply quote and a link go to their message; older pages load above witho
   const answer = `The answer, at last ${stamp()}`;
   const last = await send("bo", group, { message: answer, reply: { "message-id": first["message-id"] } });
   // Ada has read it all: the thread opens at the bottom (with unread messages it would open at the first of them).
-  await dmApi("ada", "POST", `/api/v1/conversations/${encodeURIComponent(group)}/receipts`, { type: "receipts.read", data: { up_to: last["message-id"] } });
+  await dmApi("ada", "POST", `/api/conversations/${encodeURIComponent(group)}/receipts`, { type: "receipts.read", data: { up_to: last["message-id"] } });
 
   const ada = await signedIn(browser, "ada");
   const page = await ada.newPage();
@@ -681,7 +681,7 @@ test("one message's toolbar at a time, never over another: beside it, or under t
 /* A conversation of several, and drafts on opening ----------------------------------------------------------------- */
 
 test("a conversation of several says how many people it has; opening it asks for a draft at most once", async ({ browser }) => {
-  const several = await dmApi<{ id: string }>("ada", "POST", "/api/v1/conversations", { type: "create_conversation", data: { participant_ids: ["c:dmc-bo", "c:dmc-cy"] } });
+  const several = await dmApi<{ id: string }>("ada", "POST", "/api/conversations", { type: "create_conversation", data: { participant_ids: ["c:dmc-bo", "c:dmc-cy"] } });
   const ada = await signedIn(browser, "ada");
   const page = await ada.newPage();
   const errors = threadErrors(page);
@@ -706,7 +706,7 @@ test("a conversation of several says how many people it has; opening it asks for
 
 test("a custodian's view offers only what a custodian may do: read, listen for the Silicon (and delete its messages)", async ({ browser }) => {
   // Bo and Scout talk; Ada looks after Scout.
-  const conversation = await dmApi<{ id: string }>("bo", "POST", "/api/v1/conversations", { type: "create_conversation", data: { participant_ids: ["si:dmc-scout"] } });
+  const conversation = await dmApi<{ id: string }>("bo", "POST", "/api/conversations", { type: "create_conversation", data: { participant_ids: ["si:dmc-scout"] } });
   const words = `From Scout to Bo ${stamp()}`;
   const sent = await send("scout", conversation.id, { message: words });
 
@@ -742,7 +742,7 @@ test("one action layer at a time: a menu, the Edited popover or an account card 
   const group = await newGroup("Thread layers");
   const words = `Layers ${stamp()}`;
   const first = await send("bo", group, { message: `${words} draft` });
-  await dmApi("bo", "PATCH", `/api/v1/conversations/${encodeURIComponent(group)}/messages/${first["message-id"]}`, { type: "message.updated", data: { message: `${words} final` } });
+  await dmApi("bo", "PATCH", `/api/conversations/${encodeURIComponent(group)}/messages/${first["message-id"]}`, { type: "message.updated", data: { message: `${words} final` } });
   const after = `After ${stamp()}`;
   await send("bo", group, { message: after });
 
@@ -833,7 +833,7 @@ test("photos keep their shape: one alone at its own, two side by side sharing a 
 
 test("Message details say who, when and where in names, with the ids under them; nothing is cut on a phone", async ({ browser }) => {
   const group = await newGroup("Thread details");
-  const name = (await dmApi<{ group: { name: string } }>("ada", "GET", `/api/v1/groups/${encodeURIComponent(group)}`)).group.name;
+  const name = (await dmApi<{ group: { name: string } }>("ada", "GET", `/api/groups/${encodeURIComponent(group)}`)).group.name;
   const words = `Details ${stamp()}`;
   const sent = await send("bo", group, { message: words, attachments: ["https://img.example.test/a-photo.svg"] });
 
@@ -866,9 +866,9 @@ test("Message details say who, when and where in names, with the ids under them;
 /* Offline ------------------------------------------------------------------------------------------------------------- */
 
 test("offline, the header stops saying who is online and says it waits for the network", async ({ browser }) => {
-  const direct = await dmApi<{ id: string }>("ada", "POST", "/api/v1/conversations", { type: "create_conversation", data: { participant_ids: ["c:dmc-bo"] } });
+  const direct = await dmApi<{ id: string }>("ada", "POST", "/api/conversations", { type: "create_conversation", data: { participant_ids: ["c:dmc-bo"] } });
   const device = `e2e-offline-${stamp()}`;
-  await dmApi("bo", "PUT", `/api/v1/presence/devices/${device}`, { type: "renew_presence", data: { activity: null } });
+  await dmApi("bo", "PUT", `/api/presence/devices/${device}`, { type: "renew_presence", data: { activity: null } });
   const ada = await signedIn(browser, "ada");
   const page = await ada.newPage();
   const errors = threadErrors(page);
@@ -900,7 +900,7 @@ test("offline, the header stops saying who is online and says it waits for the n
     await expect(status).toContainText("online", { timeout: 20_000 });
     await expect(status).not.toContainText("waiting");
   } finally {
-    await dmApi("bo", "DELETE", `/api/v1/presence/devices/${device}`).catch(() => undefined);
+    await dmApi("bo", "DELETE", `/api/presence/devices/${device}`).catch(() => undefined);
   }
   // Offline, the page's own requests fail on purpose; what a Carbon would mind is checked above.
   expect(errors().filter(error => !/Failed to fetch|ERR_INTERNET_DISCONNECTED|network/i.test(error))).toEqual([]);
@@ -911,9 +911,9 @@ test("offline, the header stops saying who is online and says it waits for the n
 
 test("a message routed to an intent says so in a group; a custodian deletes the viewed Silicon's own messages only", async ({ browser }) => {
   // Bo's group with Ada, her Silicon Scout and his Silicon Atlas; Scout routes one message to Atlas's notes intent.
-  const created = await dmApi<{ id: string }>("bo", "POST", "/api/v1/groups", { type: "create_group", data: { name: `Thread custody ${stamp()}`, member_ids: ["c:dmc-ada", "si:dmc-scout", "si:dmc-atlas"] } });
+  const created = await dmApi<{ id: string }>("bo", "POST", "/api/groups", { type: "create_group", data: { name: `Thread custody ${stamp()}`, member_ids: ["c:dmc-ada", "si:dmc-scout", "si:dmc-atlas"] } });
   const group = created.id;
-  for (const who of ["ada", "scout", "atlas"]) await dmApi(who, "POST", `/api/v1/groups/${encodeURIComponent(group)}/accept`).catch(() => undefined);
+  for (const who of ["ada", "scout", "atlas"]) await dmApi(who, "POST", `/api/groups/${encodeURIComponent(group)}/accept`).catch(() => undefined);
   const mark = stamp();
   const one = await send("scout", group, { message: `Scout one ${mark}` });
   await send("scout", group, { message: `Scout routed ${mark}`, recipient_id: "notes@si:dmc-atlas" });
@@ -959,7 +959,7 @@ test("a message routed to an intent says so in a group; a custodian deletes the 
   await page.keyboard.press("Delete");
   await page.waitForTimeout(300);
   await expect(page.getByText("Delete for everyone?")).toHaveCount(0);
-  const tombstones = (await dmApi<{ items: Array<{ "message-id": string; deleted_at: string | null }> }>("bo", "GET", `/api/v1/conversations/${encodeURIComponent(group)}/messages?limit=10`)).items.filter(item => item.deleted_at).map(item => item["message-id"]);
+  const tombstones = (await dmApi<{ items: Array<{ "message-id": string; deleted_at: string | null }> }>("bo", "GET", `/api/conversations/${encodeURIComponent(group)}/messages?limit=10`)).items.filter(item => item.deleted_at).map(item => item["message-id"]);
   expect(tombstones.sort()).toEqual([one["message-id"], three["message-id"]].sort());
   expect(errors()).toEqual([]);
   await ada.close();
@@ -970,7 +970,7 @@ test("a message routed to an intent says so in a group; a custodian deletes the 
 test("switching conversations gives the message field the keyboard; on a phone's layout Back gives it to the row", async ({ browser }) => {
   const one = await newGroup("Switch one");
   const two = await newGroup("Switch two");
-  const [nameOne, nameTwo] = await Promise.all([one, two].map(async id => (await dmApi<{ group: { name: string } }>("ada", "GET", `/api/v1/groups/${encodeURIComponent(id)}`)).group.name));
+  const [nameOne, nameTwo] = await Promise.all([one, two].map(async id => (await dmApi<{ group: { name: string } }>("ada", "GET", `/api/groups/${encodeURIComponent(id)}`)).group.name));
   const ada = await signedIn(browser, "ada");
   const page = await ada.newPage();
   const errors = threadErrors(page);
@@ -1158,7 +1158,7 @@ test("a conversation that is not here, or a group only invited to, is said in a 
   await expect(page.getByRole("main")).not.toContainText(/dm groups|GET \/api/);
 
   // Bo, invited to Ada's group but not in it yet: the way in is his invitations.
-  const group = await dmApi<{ id: string }>("ada", "POST", "/api/v1/groups", { type: "create_group", data: { name: `Invited ${stamp()}`, member_ids: ["c:dmc-bo"] } });
+  const group = await dmApi<{ id: string }>("ada", "POST", "/api/groups", { type: "create_group", data: { name: `Invited ${stamp()}`, member_ids: ["c:dmc-bo"] } });
   const bo = await signedIn(browser, "bo");
   const friend = await bo.newPage();
   const friendErrors = threadErrors(friend);
@@ -1167,7 +1167,7 @@ test("a conversation that is not here, or a group only invited to, is said in a 
   await expect(friend.getByRole("main")).toContainText("Accept the invitation to read its messages and write in it.");
   await friend.getByRole("button", { name: "Open your invitations" }).click();
   await expect(friend.getByRole("dialog", { name: /Invitations/ })).toBeVisible();
-  await dmApi("bo", "POST", `/api/v1/groups/${encodeURIComponent(group.id)}/decline`).catch(() => undefined);
+  await dmApi("bo", "POST", `/api/groups/${encodeURIComponent(group.id)}/decline`).catch(() => undefined);
 
   expect(errors()).toEqual([]);
   expect(friendErrors()).toEqual([]);
@@ -1183,7 +1183,7 @@ test("on a phone, a tapped message stays under the finger: what follows makes ro
   let last: Sent | null = null;
   for (let index = 1; index <= 8; index++) last = await send(index % 2 ? "bo" : "ada", group, { message: `Tap ${index} ${mark}: long enough to fill most of the column on a phone, so its toolbar opens under it.` });
   // Ada has read them all: the thread opens at its bottom.
-  await dmApi("ada", "POST", `/api/v1/conversations/${encodeURIComponent(group)}/receipts`, { type: "receipts.read", data: { up_to: last!["message-id"] } });
+  await dmApi("ada", "POST", `/api/conversations/${encodeURIComponent(group)}/receipts`, { type: "receipts.read", data: { up_to: last!["message-id"] } });
   const ada = await signedIn(browser, "ada", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await ada.newPage();
   const errors = threadErrors(page);

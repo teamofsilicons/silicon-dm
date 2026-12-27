@@ -23,7 +23,7 @@ async fn tokens_are_verified_locally_with_exact_failures() -> Result<(), BoxErro
     app.accounts.add_account(&ada).await;
 
     // A valid token is accepted and the account is remembered with its current id.
-    let me = app.get("/api/v1/me", &app.accounts.token(&ada)).await?;
+    let me = app.get("/api/me", &app.accounts.token(&ada)).await?;
     expect_status(&me, StatusCode::OK)?;
     assert_eq!(me.1["account"]["id"], "c:ada");
     assert_eq!(me.1["account"]["uuid"], "a8K");
@@ -77,7 +77,7 @@ async fn tokens_are_verified_locally_with_exact_failures() -> Result<(), BoxErro
     ];
     for (name, token, code) in cases {
         let response = app
-            .call(Method::GET, "/api/v1/me", token.as_deref(), None, &[])
+            .call(Method::GET, "/api/me", token.as_deref(), None, &[])
             .await?;
         assert_eq!(
             response.0,
@@ -90,7 +90,7 @@ async fn tokens_are_verified_locally_with_exact_failures() -> Result<(), BoxErro
     let wrong_audience = app
         .call(
             Method::GET,
-            "/api/v1/me",
+            "/api/me",
             Some(&app.accounts.token_with(&ada, &json!({"aud": "briefcase"}))),
             None,
             &[],
@@ -108,7 +108,7 @@ async fn tokens_are_verified_locally_with_exact_failures() -> Result<(), BoxErro
     let stranger = TestKey::new(9, "other-key");
     let forged = stranger.sign(&app.accounts.claims(&ada));
     let refused = app
-        .call(Method::GET, "/api/v1/me", Some(&forged), None, &[])
+        .call(Method::GET, "/api/me", Some(&forged), None, &[])
         .await?;
     assert_eq!(refused.0, StatusCode::UNAUTHORIZED);
     assert!(
@@ -119,7 +119,7 @@ async fn tokens_are_verified_locally_with_exact_failures() -> Result<(), BoxErro
     // Same kid, different key: a bad signature.
     let tampered = TestKey::new(9, "test-key-1").sign(&app.accounts.claims(&ada));
     let refused = app
-        .call(Method::GET, "/api/v1/me", Some(&tampered), None, &[])
+        .call(Method::GET, "/api/me", Some(&tampered), None, &[])
         .await?;
     assert_eq!(refused.0, StatusCode::UNAUTHORIZED);
     app.close().await
@@ -132,7 +132,7 @@ async fn a_rotated_signing_key_is_picked_up_from_the_jwks() -> Result<(), BoxErr
     app.accounts.add_account(&ada).await;
     // DM caches the first key set.
     expect_status(
-        &app.get("/api/v1/me", &app.accounts.token(&ada)).await?,
+        &app.get("/api/me", &app.accounts.token(&ada)).await?,
         StatusCode::OK,
     )?;
     // Accounts rotates: the JWKS now also publishes a new key; DM refetches on the unknown kid.
@@ -148,7 +148,7 @@ async fn a_rotated_signing_key_is_picked_up_from_the_jwks() -> Result<(), BoxErr
         .await;
     app.accounts.add_account(&ada).await;
     let token = rotated.sign(&app.accounts.claims(&ada));
-    expect_status(&app.get("/api/v1/me", &token).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/me", &token).await?, StatusCode::OK)?;
     app.close().await
 }
 
@@ -160,7 +160,7 @@ async fn sign_outs_cut_off_older_tokens_except_dms_own_revocation() -> Result<()
     let earlier = app
         .accounts
         .token_with(&ada, &json!({"iat": now() - 120, "nbf": now() - 120}));
-    expect_status(&app.get("/api/v1/me", &earlier).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/me", &earlier).await?, StatusCode::OK)?;
 
     // DM revoked one refresh family itself (one machine's `dm logout`): nothing else ends.
     let event = time::OffsetDateTime::now_utc();
@@ -171,7 +171,7 @@ async fn sign_outs_cut_off_older_tokens_except_dms_own_revocation() -> Result<()
         &at,
     );
     assert_eq!(app.deliver(&headers, &body).await?, StatusCode::NO_CONTENT);
-    expect_status(&app.get("/api/v1/me", &earlier).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/me", &earlier).await?, StatusCode::OK)?;
 
     // The STK was rotated: every token issued before the event is refused from now on.
     let (headers, body) = webhook(
@@ -180,7 +180,7 @@ async fn sign_outs_cut_off_older_tokens_except_dms_own_revocation() -> Result<()
         &at,
     );
     assert_eq!(app.deliver(&headers, &body).await?, StatusCode::NO_CONTENT);
-    let refused = app.get("/api/v1/me", &earlier).await?;
+    let refused = app.get("/api/me", &earlier).await?;
     assert_eq!(refused.0, StatusCode::UNAUTHORIZED);
     assert_eq!(refused.1["error"]["code"], "session_revoked");
     // A sign-in after the event works, even one in the same second (iat has whole seconds:
@@ -193,17 +193,17 @@ async fn sign_outs_cut_off_older_tokens_except_dms_own_revocation() -> Result<()
     app.accounts
         .introspection_of(&same_second, true, "a8K", Some(1))
         .await;
-    expect_status(&app.get("/api/v1/me", &same_second).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/me", &same_second).await?, StatusCode::OK)?;
     let later = app
         .accounts
         .token_with(&ada, &json!({"iat": now() + 1, "nbf": now() - 1}));
-    expect_status(&app.get("/api/v1/me", &later).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/me", &later).await?, StatusCode::OK)?;
     // One second earlier is certainly before the sign-out.
     let second_before = app.accounts.token_with(
         &ada,
         &json!({"iat": event.unix_timestamp() - 1, "nbf": event.unix_timestamp() - 2}),
     );
-    let refused = app.get("/api/v1/me", &second_before).await?;
+    let refused = app.get("/api/me", &second_before).await?;
     assert_eq!(refused.1["error"]["code"], "session_revoked");
     app.close().await
 }
@@ -225,7 +225,7 @@ async fn a_token_from_the_cutoffs_own_second_is_decided_by_silicon_accounts() ->
         .accounts
         .token_with(&ada, &json!({"iat": second, "nbf": second - 1}));
     // The original sign-in is still live before access is removed.
-    expect_status(&app.get("/api/v1/me", &ended).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/me", &ended).await?, StatusCode::OK)?;
     app.accounts
         .introspection_of(&ended, false, "a8K", Some(1))
         .await;
@@ -240,10 +240,10 @@ async fn a_token_from_the_cutoffs_own_second_is_decided_by_silicon_accounts() ->
     );
     assert_eq!(app.deliver(&headers, &body).await?, StatusCode::NO_CONTENT);
     for _ in 0..2 {
-        let refused = app.get("/api/v1/me", &ended).await?;
+        let refused = app.get("/api/me", &ended).await?;
         assert_eq!(refused.0, StatusCode::UNAUTHORIZED, "{}", refused.1);
         assert_eq!(refused.1["error"]["code"], "session_revoked");
-        expect_status(&app.get("/api/v1/me", &fresh).await?, StatusCode::OK)?;
+        expect_status(&app.get("/api/me", &fresh).await?, StatusCode::OK)?;
     }
     // An ended token stays refused and each use of the fresh token is checked live.
     app.accounts.server.verify().await;
@@ -268,7 +268,7 @@ async fn sensitive_routes_never_rest_on_a_cached_live_answer() -> Result<(), Box
         .await;
     let allowed = app
         .post(
-            "/api/v1/allow-list",
+            "/api/allow-list",
             &token,
             json!({"account_ids": ["c:bob"]}),
         )
@@ -277,7 +277,7 @@ async fn sensitive_routes_never_rest_on_a_cached_live_answer() -> Result<(), Box
     let refused = app
         .call(
             Method::DELETE,
-            "/api/v1/allow-list",
+            "/api/allow-list",
             Some(&token),
             Some(json!({"account_ids": ["c:bob"]})),
             &[],
@@ -298,7 +298,7 @@ async fn sensitive_routes_ask_accounts_whether_the_sign_in_is_still_live() -> Re
     // Allow-list changes are sensitive: introspection says the sign-in ended.
     let refused = app
         .post(
-            "/api/v1/allow-list",
+            "/api/allow-list",
             &app.accounts.token(&cos),
             json!({"account_ids": ["c:ada"]}),
         )
@@ -307,7 +307,7 @@ async fn sensitive_routes_ask_accounts_whether_the_sign_in_is_still_live() -> Re
     assert_eq!(refused.1["error"]["code"], "session_revoked");
     // Ordinary reads also check the sign-in live.
     expect_status(
-        &app.get("/api/v1/allow-list", &app.accounts.token(&cos))
+        &app.get("/api/allow-list", &app.accounts.token(&cos))
             .await?,
         StatusCode::UNAUTHORIZED,
     )?;
@@ -351,7 +351,7 @@ async fn proofs_from_allowed_apps_act_for_the_account_on_their_scopes_only() -> 
     let sent = app
         .call(
             Method::POST,
-            "/api/v1/messages",
+            "/api/messages",
             None,
             Some(json!({"recipient_id": "c:bob", "message": "hi from Interface"})),
             &with_proof("sap_interface_ada"),
@@ -376,7 +376,7 @@ async fn proofs_from_allowed_apps_act_for_the_account_on_their_scopes_only() -> 
     let listed = app
         .call(
             Method::GET,
-            "/api/v1/conversations",
+            "/api/conversations",
             None,
             None,
             &with_proof("sap_interface_ada"),
@@ -388,7 +388,7 @@ async fn proofs_from_allowed_apps_act_for_the_account_on_their_scopes_only() -> 
     let bob_token = app.accounts.token(&bob);
     let own = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob_token,
             json!({"recipient_id": "c:ada", "message": "hi Ada"}),
         )
@@ -396,7 +396,7 @@ async fn proofs_from_allowed_apps_act_for_the_account_on_their_scopes_only() -> 
     expect_status(&own, StatusCode::ACCEPTED)?;
     assert!(own.1.get("via_app").is_none(), "{}", own.1);
     let read = app
-        .get("/api/v1/conversations/c:ada/messages", &bob_token)
+        .get("/api/conversations/c:ada/messages", &bob_token)
         .await?;
     expect_status(&read, StatusCode::OK)?;
     let via: Vec<_> = read.1["items"]
@@ -429,7 +429,7 @@ async fn proofs_from_allowed_apps_act_for_the_account_on_their_scopes_only() -> 
         let feed = app
             .call(
                 Method::GET,
-                &format!("/api/v1/sync?reset=true{include}"),
+                &format!("/api/sync?reset=true{include}"),
                 None,
                 None,
                 &with_proof(proof),
@@ -446,7 +446,7 @@ async fn proofs_from_allowed_apps_act_for_the_account_on_their_scopes_only() -> 
     let refused = app
         .call(
             Method::POST,
-            "/api/v1/messages",
+            "/api/messages",
             None,
             Some(json!({"recipient_id": "c:bob", "message": "x"})),
             &with_proof("sap_stranger_ada"),
@@ -458,7 +458,7 @@ async fn proofs_from_allowed_apps_act_for_the_account_on_their_scopes_only() -> 
     let refused = app
         .call(
             Method::POST,
-            "/api/v1/messages",
+            "/api/messages",
             None,
             Some(json!({"recipient_id": "c:bob", "message": "x"})),
             &with_proof("sap_readonly_ada"),
@@ -469,7 +469,7 @@ async fn proofs_from_allowed_apps_act_for_the_account_on_their_scopes_only() -> 
     let refused = app
         .call(
             Method::POST,
-            "/api/v1/groups",
+            "/api/groups",
             None,
             Some(json!({"name": "Team"})),
             &with_proof("sap_interface_ada"),
@@ -481,7 +481,7 @@ async fn proofs_from_allowed_apps_act_for_the_account_on_their_scopes_only() -> 
     let refused = app
         .call(
             Method::GET,
-            "/api/v1/conversations",
+            "/api/conversations",
             None,
             None,
             &with_proof("sap_forged"),
@@ -496,19 +496,19 @@ async fn proofs_from_allowed_apps_act_for_the_account_on_their_scopes_only() -> 
 async fn discovery_needs_no_sign_in_and_names_accounts() -> Result<(), BoxError> {
     let app = TestApp::start().await?;
     let discovery = app
-        .call(Method::GET, "/api/v1/accounts", None, None, &[])
+        .call(Method::GET, "/api/accounts", None, None, &[])
         .await?;
     expect_status(&discovery, StatusCode::OK)?;
     assert_eq!(discovery.1["app_id"], "dm");
     assert_eq!(discovery.1["accounts_url"], app.accounts.issuer());
     assert_eq!(discovery.1["contract_version"], 4);
     assert_eq!(discovery.1["delivery"]["ting_enabled"], false);
-    assert_eq!(discovery.1["delivery"]["sync_path"], "/api/v1/sync");
+    assert_eq!(discovery.1["delivery"]["sync_path"], "/api/sync");
     // Contract 3 clients are told to upgrade; old IAM routes are gone.
     let old = app
         .call(
             Method::GET,
-            "/api/v1/accounts",
+            "/api/accounts",
             None,
             None,
             &[("x-dm-contract-version", "3".to_owned())],
@@ -516,9 +516,9 @@ async fn discovery_needs_no_sign_in_and_names_accounts() -> Result<(), BoxError>
         .await?;
     assert_eq!(old.0, StatusCode::NOT_ACCEPTABLE);
     for path in [
-        "/api/v1/iam",
-        "/api/v1/auth/me",
-        "/api/v1/testing-environments",
+        "/api/iam",
+        "/api/auth/me",
+        "/api/testing-environments",
     ] {
         let gone = app.call(Method::GET, path, None, None, &[]).await?;
         assert_eq!(gone.0, StatusCode::NOT_FOUND, "{path}");
@@ -532,13 +532,13 @@ async fn canonical_uuid128_accounts_sign_in_and_message_each_other() -> Result<(
     let ada = TestAccount::carbon("a750a68a-1bc2-4b3f-888e-0349c9d7289a", "c:uuid-ada");
     let bea = TestAccount::carbon("b750a68a-1bc2-4b3f-888e-0349c9d7289b", "c:uuid-bea");
     app.accounts.add_accounts(&[&ada, &bea]).await;
-    let me = app.get("/api/v1/me", &app.accounts.token(&ada)).await?;
+    let me = app.get("/api/me", &app.accounts.token(&ada)).await?;
     expect_status(&me, StatusCode::OK)?;
     assert_eq!(me.1["account"]["uuid"], ada.uuid);
     let sent = app
         .call(
             Method::POST,
-            "/api/v1/messages",
+            "/api/messages",
             Some(&app.accounts.token(&ada)),
             Some(json!({"recipient_id":bea.uuid,"message":"Canonical UUID delivery"})),
             &[("idempotency-key", "uuid128-message".to_owned())],
@@ -548,7 +548,7 @@ async fn canonical_uuid128_accounts_sign_in_and_message_each_other() -> Result<(
     assert_eq!(sent.1["sender"]["uuid"], ada.uuid);
     let history = app
         .get(
-            &format!("/api/v1/conversations/{}/messages", ada.uuid),
+            &format!("/api/conversations/{}/messages", ada.uuid),
             &app.accounts.token(&bea),
         )
         .await?;
@@ -564,7 +564,7 @@ async fn retired_uuid_tokens_cannot_recreate_the_old_account() -> Result<(), Box
     app.accounts.add_account(&ada).await;
     sqlx::query("INSERT INTO accounts_uuid128_map(old_uuid,new_uuid,kind,mapping_sha256) VALUES($1,$2,'carbon','test')")
         .bind(&ada.uuid).bind("a750a68a-1bc2-4b3f-888e-0349c9d7289a").execute(app.state.store.pool()).await?;
-    let result = app.get("/api/v1/me", &app.accounts.token(&ada)).await?;
+    let result = app.get("/api/me", &app.accounts.token(&ada)).await?;
     expect_status(&result, StatusCode::UNAUTHORIZED)?;
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM accounts WHERE uuid=$1")
         .bind(&ada.uuid)
@@ -593,7 +593,7 @@ async fn the_websites_own_pages_sign_in_with_their_cookie() -> Result<(), BoxErr
             .header("accept-encoding", "gzip")
     };
 
-    let me = request(Method::GET, "/api/v1/me", &website).body(Body::empty())?;
+    let me = request(Method::GET, "/api/me", &website).body(Body::empty())?;
     let (status, headers, body) = app.raw(me).await?;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["access-control-allow-origin"], website.as_str());
@@ -605,7 +605,7 @@ async fn the_websites_own_pages_sign_in_with_their_cookie() -> Result<(), BoxErr
     // A change from the website is one like any other; from another page it is signed out, and
     // that page may not read an answer to a cookie either.
     let draft = |origin: &str| {
-        request(Method::POST, "/api/v1/groups", origin)
+        request(Method::POST, "/api/groups", origin)
             .header("content-type", "application/json")
             .header("idempotency-key", "website-cookie-1")
             .body(Body::from(
@@ -620,7 +620,7 @@ async fn the_websites_own_pages_sign_in_with_their_cookie() -> Result<(), BoxErr
     );
     for forged in [
         draft("https://elsewhere.example")?,
-        request(Method::GET, "/api/v1/me", "https://elsewhere.example").body(Body::empty())?,
+        request(Method::GET, "/api/me", "https://elsewhere.example").body(Body::empty())?,
     ] {
         let (status, headers, _) = app.raw(forged).await?;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -630,7 +630,7 @@ async fn the_websites_own_pages_sign_in_with_their_cookie() -> Result<(), BoxErr
     // What a browser asks before a change, once in two hours.
     let preflight = Request::builder()
         .method(Method::OPTIONS)
-        .uri("/api/v1/groups")
+        .uri("/api/groups")
         .header("origin", &website)
         .header("access-control-request-method", "POST")
         .header(

@@ -56,17 +56,17 @@ async function makeConversation(browser: Browser): Promise<{ address: string; fi
   const stamp = Date.now().toString(36);
   const friend = await accountsSession(browser, "friend");
   await signIn(await friend.newPage(), runAccounts().friend.email, appConfig.home);
-  const group = await api<{ id: string }>(signedIn, "POST", "/api/v1/groups", { type: "create_group", data: { name: `A11y check ${stamp}`, member_ids: [runAccounts().friend.id] } });
+  const group = await api<{ id: string }>(signedIn, "POST", "/api/groups", { type: "create_group", data: { name: `A11y check ${stamp}`, member_ids: [runAccounts().friend.id] } });
   const address = encodeURIComponent(group.id);
-  await api(friend, "POST", `/api/v1/groups/${address}/accept`);
-  const send = (context: BrowserContext, data: object) => api<{ "message-id": string }>(context, "POST", `/api/v1/conversations/${address}/messages`, { type: "message.create", data });
+  await api(friend, "POST", `/api/groups/${address}/accept`);
+  const send = (context: BrowserContext, data: object) => api<{ "message-id": string }>(context, "POST", `/api/conversations/${address}/messages`, { type: "message.create", data });
   const first = `Morning! The **staging** build is green ${stamp}.`;
   await send(friend, { message: `${first}\n\n- \`cargo test\` passes\n- the *docs* site builds\n- notes at https://docs.dm.teamofsilicons.com/start/` });
   const question = await send(signedIn, { message: "Lovely. Could you paste the command?" });
-  await api(signedIn, "PATCH", `/api/v1/conversations/${address}/messages/${question["message-id"]}`, { type: "message.updated", data: { message: "Lovely, thank you. Could you paste the exact command you ran?" } });
+  await api(signedIn, "PATCH", `/api/conversations/${address}/messages/${question["message-id"]}`, { type: "message.updated", data: { message: "Lovely, thank you. Could you paste the exact command you ran?" } });
   await send(friend, { message: "```sh\ncargo test --locked --workspace --all-targets --all-features -- --test-threads=1 --nocapture\n```", reply: { "message-id": question["message-id"] } });
   const mistake = await send(signedIn, { message: "Sent to the wrong conversation" });
-  await api(signedIn, "DELETE", `/api/v1/conversations/${address}/messages/${mistake["message-id"]}`);
+  await api(signedIn, "DELETE", `/api/conversations/${address}/messages/${mistake["message-id"]}`);
   await send(friend, { message: "One more thing: the release notes are long, so they wrap over several lines in a narrow window, and that is fine." });
   await friend.close();
   return { address: group.id, first };
@@ -84,8 +84,8 @@ test.afterAll(async () => {
   // Ada leaves the run's group, so her list does not keep it (Bo, its other member, stays its owner).
   if (conversation) {
     const group = encodeURIComponent(conversation.address);
-    await api(signedIn, "POST", `/api/v1/groups/${group}/owners`, { type: "add_group_owners", data: { member_ids: [runAccounts().friend.id] } }).catch(() => undefined);
-    await api(signedIn, "POST", `/api/v1/groups/${group}/leave`).catch(() => undefined);
+    await api(signedIn, "POST", `/api/groups/${group}/owners`, { type: "add_group_owners", data: { member_ids: [runAccounts().friend.id] } }).catch(() => undefined);
+    await api(signedIn, "POST", `/api/groups/${group}/leave`).catch(() => undefined);
   }
   await signedIn?.close();
 });

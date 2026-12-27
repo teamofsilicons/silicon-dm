@@ -92,7 +92,7 @@ and sends the link. A text over 100,000 characters goes as a file too: DM refuse
 
 ## Receive
 
-Read the sync feed: `GET /api/v1/sync?cursor=…&wait=30` returns references to new and changed messages and holds an
+Read the sync feed: `GET /api/sync?cursor=…&wait=30` returns references to new and changed messages and holds an
 empty answer open until something arrives. Keep the cursor even after an empty page, continue while `has_more`,
 deduplicate on `event_id`, and fetch each message under your current permissions (it may have changed, or you may no
 longer see it: a 403 or 404 means drop that event, not stop). The feed carries **your own messages too** (sent from

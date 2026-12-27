@@ -21,7 +21,7 @@ async fn preference(app: &TestApp, token: &str, enabled: bool) -> Result<(), Box
     let r = app
         .call(
             Method::PUT,
-            "/api/v1/direct-settings",
+            "/api/direct-settings",
             Some(token),
             Some(json!({"contacts_only":enabled})),
             &[],
@@ -33,7 +33,7 @@ async fn preference(app: &TestApp, token: &str, enabled: bool) -> Result<(), Box
 }
 
 async fn pending(app: &TestApp, token: &str) -> Result<Vec<Value>, BoxError> {
-    let r = app.get("/api/v1/chat-requests", token).await?;
+    let r = app.get("/api/chat-requests", token).await?;
     expect_status(&r, StatusCode::OK)?;
     Ok(r.1["items"].as_array().ok_or("no request list")?.clone())
 }
@@ -49,12 +49,12 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
     let a = app.accounts.token(&ada);
     let b = app.accounts.token(&bo);
     let s = app.accounts.token(&scout);
-    let settings = app.get("/api/v1/direct-settings", &b).await?;
+    let settings = app.get("/api/direct-settings", &b).await?;
     expect_status(&settings, StatusCode::OK)?;
     assert_eq!(settings.1["contacts_only"], false);
     let opened = app
         .post(
-            "/api/v1/conversations",
+            "/api/conversations",
             &a,
             json!({"participant_ids":["c:bo"]}),
         )
@@ -62,21 +62,21 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
     expect_status(&opened, StatusCode::CREATED)?;
     preference(&app, &b, true).await?;
     Mock::given(method("POST"))
-        .and(path("/v1/integrations/dm/contact-check"))
+        .and(path("/integrations/dm/contact-check"))
         .and(header("Authorization", "Proof sap_app"))
         .and(body_json(json!({"recipient":"Bob","sender":"Ada"})))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"saved":false})))
         .mount(&app.accounts.server)
         .await;
     let thread = opened.1["id"].as_str().ok_or("thread id")?;
-    let send_path = format!("/api/v1/conversations/{thread}/messages");
+    let send_path = format!("/api/conversations/{thread}/messages");
     for (path, body) in [
         (
-            "/api/v1/messages",
+            "/api/messages",
             json!({"recipient_id":"c:bo","message":"private draft"}),
         ),
         (send_path.as_str(), json!({"message":"private draft"})),
-        ("/api/v1/conversations", json!({"participant_ids":["c:bo"]})),
+        ("/api/conversations", json!({"participant_ids":["c:bo"]})),
     ] {
         let refused = app.post(path, &a, body).await?;
         expect_status(&refused, StatusCode::CONFLICT)?;
@@ -86,7 +86,7 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
     assert_eq!(inbox.len(), 1);
     assert_eq!(inbox[0]["sender"]["id"], "c:ada");
     let answer = format!(
-        "/api/v1/chat-requests/{}",
+        "/api/chat-requests/{}",
         inbox[0]["id"].as_str().ok_or("request id")?
     );
     let accept = Some(json!({"accept":true}));
@@ -104,7 +104,7 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
         .post(&send_path, &a, json!({"message":"approved message"}))
         .await?;
     expect_status(&sent, StatusCode::ACCEPTED)?;
-    let check = "/v1/integrations/dm/contact-check";
+    let check = "/integrations/dm/contact-check";
     Mock::given(method("POST"))
         .and(path(check))
         .and(body_json(json!({"recipient":"Bob","sender":"Sct"})))
@@ -113,7 +113,7 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
         .await;
     let declined = app
         .post(
-            "/api/v1/conversations",
+            "/api/conversations",
             &s,
             json!({"participant_ids":["c:bo"]}),
         )
@@ -121,7 +121,7 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
     expect_status(&declined, StatusCode::CONFLICT)?;
     let inbox = pending(&app, &b).await?;
     let answer = format!(
-        "/api/v1/chat-requests/{}",
+        "/api/chat-requests/{}",
         inbox[0]["id"].as_str().ok_or("request id")?
     );
     let declined = app
@@ -144,7 +144,7 @@ async fn contacts_only_requests_cover_new_and_existing_direct_threads() -> Resul
         .await;
     let saved = app
         .post(
-            "/api/v1/conversations",
+            "/api/conversations",
             &s,
             json!({"participant_ids":["c:bo"]}),
         )
@@ -164,16 +164,16 @@ async fn a_request_between_two_accounts_new_to_dm_can_be_accepted() -> Result<()
     // Neither ever wrote a message or was in a conversation.
     preference(&app, &b, true).await?;
     Mock::given(method("POST"))
-        .and(path("/v1/integrations/dm/contact-check"))
+        .and(path("/integrations/dm/contact-check"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"saved":false})))
         .mount(&app.accounts.server)
         .await;
     let hello = json!({"recipient_id":"c:bob","message":"hello"});
-    let asked = app.post("/api/v1/messages", &a, hello.clone()).await?;
+    let asked = app.post("/api/messages", &a, hello.clone()).await?;
     expect_status(&asked, StatusCode::CONFLICT)?;
     let inbox = pending(&app, &b).await?;
     let answer = format!(
-        "/api/v1/chat-requests/{}",
+        "/api/chat-requests/{}",
         inbox[0]["id"].as_str().ok_or("request id")?
     );
     let accept = Some(json!({"accept":true}));
@@ -196,7 +196,7 @@ async fn a_request_between_two_accounts_new_to_dm_can_be_accepted() -> Result<()
         )
         .await?;
     expect_status(&declined, StatusCode::NOT_FOUND)?;
-    let sent = app.post("/api/v1/messages", &a, hello).await?;
+    let sent = app.post("/api/messages", &a, hello).await?;
     expect_status(&sent, StatusCode::ACCEPTED)?;
     app.close().await
 }
@@ -212,12 +212,12 @@ async fn standalone_people_use_private_contact_names_trust_and_fuzzy_search() ->
     let saved = |uuid: &str, id: &str, name: &str, trust: u8, blocked: bool| json!({"uuid":uuid,"name":name,"trust":trust,"blocked":blocked,"photo_id":"e15b0802-b722-4097-89c0-c86ebc40ef8d","account":{"uuid":uuid,"id":id,"kind":"silicon","display_name":"public","pfp_url":"https://example.test/photo.png"}});
     let contacts = json!({"items":[saved("Met","si:meteor","Meteor",3,false),saved("Mas","si:master","Master",190,false),saved("Mst","si:mister","Mister",255,true)],"total":3});
     Mock::given(method("GET"))
-        .and(path("/v1/contacts"))
+        .and(path("/contacts"))
         .and(header("Authorization", "Proof sap_user"))
         .respond_with(ResponseTemplate::new(200).set_body_json(contacts))
         .mount(&app.accounts.server)
         .await;
-    let result = app.get("/api/v1/people?q=mtr", &token).await?;
+    let result = app.get("/api/people?q=mtr", &token).await?;
     expect_status(&result, StatusCode::OK)?;
     let matches = result.1["items"].as_array().ok_or("expected suggestions")?;
     assert_eq!(matches.len(), 2);
@@ -227,17 +227,17 @@ async fn standalone_people_use_private_contact_names_trust_and_fuzzy_search() ->
     assert_eq!(matches[1]["id"], "si:meteor");
     assert_eq!(
         matches[0]["pfp_url"],
-        "/api/v1/contact-photos/e15b0802-b722-4097-89c0-c86ebc40ef8d"
+        "/api/contact-photos/e15b0802-b722-4097-89c0-c86ebc40ef8d"
     );
     Mock::given(method("GET"))
-        .and(path("/v1/lookup"))
+        .and(path("/lookup"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
             json!({"uuid":"Mas","id":"si:master","kind":"silicon","display_name":"Public account"}),
         ))
         .mount(&app.accounts.server)
         .await;
     Mock::given(method("GET"))
-        .and(path("/v1/contacts/Mas"))
+        .and(path("/contacts/Mas"))
         .and(header("Authorization", "Proof sap_user"))
         .respond_with(ResponseTemplate::new(200).set_body_json(saved(
             "Mas",
@@ -249,7 +249,7 @@ async fn standalone_people_use_private_contact_names_trust_and_fuzzy_search() ->
         .mount(&app.accounts.server)
         .await;
     let exact = app
-        .get("/api/v1/people/lookup?q=si%3Amaster", &token)
+        .get("/api/people/lookup?q=si%3Amaster", &token)
         .await?;
     expect_status(&exact, StatusCode::OK)?;
     assert_eq!(exact.1, matches[0]);
@@ -263,7 +263,7 @@ async fn standalone_people_use_private_contact_names_trust_and_fuzzy_search() ->
             .await
             .unwrap_or_default()
             .iter()
-            .filter(|r| r.url.path() == "/v1/proofs/revoke")
+            .filter(|r| r.url.path() == "/proofs/revoke")
             .count();
         if revoked >= 2 {
             break;

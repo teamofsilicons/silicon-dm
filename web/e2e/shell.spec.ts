@@ -48,10 +48,10 @@ test("toasts never cover the composer: beside it on wide screens, above it on a 
   await signIn(await bo.newPage(), runAccounts().friend.email);
   // Bo's group with Ada in it, so Ada can leave it afterwards (Bo stays its owner) and her list stays clean.
   const write = { headers: sameOrigin({ "Idempotency-Key": crypto.randomUUID(), "Content-Type": "application/json" }) };
-  const created = await bo.request.post("/api/api/v1/groups", { ...write, data: JSON.stringify({ type: "create_group", data: { name: `Toast check ${stamp}`, member_ids: [runAccounts().carbon.id] } }) });
+  const created = await bo.request.post("/api/api/groups", { ...write, data: JSON.stringify({ type: "create_group", data: { name: `Toast check ${stamp}`, member_ids: [runAccounts().carbon.id] } }) });
   expect(created.ok(), await created.text()).toBe(true);
   const group = ((await created.json()) as { data: { id: string } }).data.id;
-  const accepted = await ada.request.post(`/api/api/v1/groups/${encodeURIComponent(group)}/accept`, { headers: sameOrigin() });
+  const accepted = await ada.request.post(`/api/api/groups/${encodeURIComponent(group)}/accept`, { headers: sameOrigin() });
   expect(accepted.ok(), await accepted.text()).toBe(true);
   await page.goto(`/c/${group}`);
   const composer = page.locator("[data-composer]");
@@ -84,7 +84,7 @@ test("toasts never cover the composer: beside it on wide screens, above it on a 
     if (viewport.width < 768) expect(toast.y + toast.height, "the toast sits above the composer").toBeLessThanOrEqual(field.y);
   }
   await ada.setOffline(false);
-  await ada.request.post(`/api/api/v1/groups/${encodeURIComponent(group)}/leave`, { headers: sameOrigin() });
+  await ada.request.post(`/api/api/groups/${encodeURIComponent(group)}/leave`, { headers: sameOrigin() });
   expect(errors).toEqual([]);
   await ada.close();
   await bo.close();
@@ -113,7 +113,7 @@ test("on a phone, a tall dialog keeps its actions on screen, and a group renamed
 
   // Bo's own group (he is its owner, so he may rename it): Save and Cancel sit inside the sheet, whole.
   const write = { headers: sameOrigin({ "Idempotency-Key": crypto.randomUUID(), "Content-Type": "application/json" }) };
-  const created = await bo.request.post("/api/api/v1/groups", { ...write, data: JSON.stringify({ type: "create_group", data: { name: `Layout check ${stamp}`, description: "A long enough description to wrap onto a second line on a phone.", member_ids: [] } }) });
+  const created = await bo.request.post("/api/api/groups", { ...write, data: JSON.stringify({ type: "create_group", data: { name: `Layout check ${stamp}`, description: "A long enough description to wrap onto a second line on a phone.", member_ids: [] } }) });
   expect(created.ok(), await created.text()).toBe(true);
   const group = ((await created.json()) as { data: { id: string } }).data.id;
   await page.goto(`/c/${group}`);
@@ -134,7 +134,7 @@ test("on a phone, a tall dialog keeps its actions on screen, and a group renamed
   await sheet.getByRole("button", { name: "Cancel editing", exact: true }).tap();
   await expect(sheet.getByRole("button", { name: `Group name: Layout check ${stamp}` })).toBeVisible();
   await page.waitForTimeout(500);
-  const after = await bo.request.get(`/api/api/v1/groups/${encodeURIComponent(group)}`, { headers: sameOrigin({ "x-dm-contract-version": "4" }) });
+  const after = await bo.request.get(`/api/api/groups/${encodeURIComponent(group)}`, { headers: sameOrigin({ "x-dm-contract-version": "4" }) });
   expect(((await after.json()) as { data: { group: { name: string } } }).data.group.name, "nothing was saved").toBe(`Layout check ${stamp}`);
   expect(errors).toEqual([]);
   await bo.close();

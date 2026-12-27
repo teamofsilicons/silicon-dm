@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Accounts' voices (spec §4.2, §6.6): reading one (`GET /api/v1/voices/{account}`), choosing one (`PUT`, saved a moment
+ * Accounts' voices (spec §4.2, §6.6): reading one (`GET /api/voices/{account}`), choosing one (`PUT`, saved a moment
  * after the last change, so arrowing through the five voices sends one request), and going back to the default
  * (`DELETE`). The choice shows at once; when the service refuses (403 voice_change_forbidden, say), the voice it had
  * comes back and the service's words say why.

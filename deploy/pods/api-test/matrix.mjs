@@ -142,8 +142,8 @@ function ask(route, line, more = {}) {
 export async function everyRoute(s) {
   const routes = table(s);
   begin('the table');
-  const named = Object.keys(routes).map((route) => route.replace(' ', ' /api/v1'));
-  const rest = routerRoutes().filter((route) => !named.includes(route) && ![...PUBLIC].map((one) => one.replace(' ', ' /api/v1')).includes(route) && !PROBES.includes(route) && route !== 'POST /webhook/');
+  const named = Object.keys(routes).map((route) => route.replace(' ', ' /api'));
+  const rest = routerRoutes().filter((route) => !named.includes(route) && ![...PUBLIC].map((one) => one.replace(' ', ' /api')).includes(route) && !PROBES.includes(route) && route !== 'POST /webhook/');
   check('names every route that needs a sign-in', rest.length === 0, rest.join(', '));
   excuse(['sign-in', 'app'], 'needs no sign-in', ...PUBLIC, ...PROBES);
   excuse(['others'], 'the same for everybody', ...PUBLIC, ...PROBES);
@@ -260,7 +260,7 @@ export function tooLarge(path, as, bytes, headers = {}) {
   return new Promise((done) => {
     let sent = 0;
     const chunk = Buffer.alloc(64 * 1024, 32);
-    const request = http.request(`${COPIES[0]}/api/v1${path}`, { method: 'POST', headers: { authorization: `Bearer ${as.token}`, 'content-type': 'application/json', 'idempotency-key': randomUUID(), ...headers } }, (response) => {
+    const request = http.request(`${COPIES[0]}/api${path}`, { method: 'POST', headers: { authorization: `Bearer ${as.token}`, 'content-type': 'application/json', 'idempotency-key': randomUUID(), ...headers } }, (response) => {
       const chunks = [];
       response.on('data', (part) => chunks.push(part));
       response.on('end', () => {

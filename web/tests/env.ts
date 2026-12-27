@@ -30,7 +30,7 @@ export const TEST_ENV: Record<string, string> = {
 export const DISCOVERY = {
   issuer: "http://localhost:9590",
   authorization_endpoint: "http://localhost:9590/authorize",
-  token_endpoint: "http://127.0.0.1:9589/v1/oauth/token",
+  token_endpoint: "http://127.0.0.1:9589/oauth/token",
   jwks_uri: "http://127.0.0.1:9589/.well-known/jwks.json",
 };
 

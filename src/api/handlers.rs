@@ -27,7 +27,7 @@ use crate::{
     infrastructure::postgres::{ActivityView, Reviser},
 };
 
-/// `GET /api/v1/conversations[?for=si:x]`: the caller's conversations, or (for a
+/// `GET /api/conversations[?for=si:x]`: the caller's conversations, or (for a
 /// custodian) those of a Silicon it looks after.
 pub(super) async fn list_conversations(
     State(state): State<AppState>,
@@ -92,7 +92,7 @@ pub(super) async fn unpin_conversation(
         .map(Json)
 }
 
-/// `GET /api/v1/conversations/{conversation}[?for=si:x]`: one conversation summary, with
+/// `GET /api/conversations/{conversation}[?for=si:x]`: one conversation summary, with
 /// the unread facts of the caller (or of the Silicon a custodian names with `for`).
 pub(super) async fn get_conversation(
     State(state): State<AppState>,
@@ -131,7 +131,7 @@ pub(super) async fn looked_after(
             ),
         )
         .with_hint(
-            "Drop for to act as yourself. GET /api/v1/me (dm whoami) lists the Silicons you look after in custodian_of.",
+            "Drop for to act as yourself. GET /api/me (dm whoami) lists the Silicons you look after in custodian_of.",
         ));
     }
     Ok(account.actor())
@@ -546,7 +546,7 @@ pub(super) async fn get_draft(
         .map_err(|error| {
             if matches!(error, AppError::NotFound) {
                 AppError::not_found("There is no draft in this conversation.").with_hint(
-                    "PUT /api/v1/conversations/{conversation}/draft saves one (dm drafts put); sending the drafted message clears it.",
+                    "PUT /api/conversations/{conversation}/draft saves one (dm drafts put); sending the drafted message clears it.",
                 )
             } else {
                 error
@@ -617,7 +617,7 @@ fn require_participant_access(access: ConversationAccess) -> AppResult<()> {
     }
 }
 
-/// `GET /api/v1/presence/{account}[?conversation=…][&for=si:x]`: availability, last seen and
+/// `GET /api/presence/{account}[?conversation=…][&for=si:x]`: availability, last seen and
 /// what the account is doing, seen by the caller (or, for a custodian's `for`, by the Silicon
 /// it looks after). Activity is about one conversation and shown only to accounts in it:
 /// with `conversation`, only activity about that conversation (none when the viewer is not in
@@ -639,7 +639,7 @@ pub(super) async fn get_presence(
             "{} shares its presence only with the accounts it has a conversation with (and a Silicon with its custodian).",
             account.display_id()
         ))
-        .with_hint("Presence follows conversations: once you share one, GET /api/v1/presence/{account} answers."));
+        .with_hint("Presence follows conversations: once you share one, GET /api/presence/{account} answers."));
     }
     let view = match query.conversation.as_deref().map(str::trim) {
         Some(value) => {
@@ -659,7 +659,7 @@ async fn viewer_conversation(
     viewer: &ActorRef,
     value: &str,
 ) -> AppResult<Option<Uuid>> {
-    const HINT: &str = "Name a conversation you are in by its address or UUID (GET /api/v1/conversations, dm conversations list), or leave conversation out for availability and last seen alone.";
+    const HINT: &str = "Name a conversation you are in by its address or UUID (GET /api/conversations, dm conversations list), or leave conversation out for availability and last seen alone.";
     if value.is_empty() {
         return Err(AppError::invalid(
             "conversation is empty: it names the conversation whose activity you want to see.",

@@ -176,7 +176,7 @@ function browserOffline(): boolean {
 
 /**
  * The words for a request that never got an answer (offline, the service down, DNS), the same everywhere, for the
- * Carbon who reads them: what happened and what to do, never the request ("GET /api/v1/…" means nothing to them; the
+ * Carbon who reads them: what happened and what to do, never the request ("GET /api/…" means nothing to them; the
  * method and path stay on the error's fields for logs and code). A read is asked for again by itself (the sync loop,
  * the list, every panel), so its words say DM keeps trying; a change is not, so they say to try again.
  */

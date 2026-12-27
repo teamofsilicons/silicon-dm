@@ -45,7 +45,7 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
     for text in ["one", "two", "three"] {
         let sent = app
             .post(
-                "/api/v1/messages",
+                "/api/messages",
                 &bob_token,
                 json!({"recipient_id": "c:ada", "message": text}),
             )
@@ -56,14 +56,14 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
     let edited = app
         .call(
             Method::PATCH,
-            &format!("/api/v1/conversations/{pair}/messages/{}", codes[1]),
+            &format!("/api/conversations/{pair}/messages/{}", codes[1]),
             Some(&bob_token),
             Some(json!({"message": "two, edited"})),
             &[],
         )
         .await?;
     expect_status(&edited, StatusCode::OK)?;
-    let old_cursor = app.get("/api/v1/sync", &ada_token).await?;
+    let old_cursor = app.get("/api/sync", &ada_token).await?;
     expect_status(&old_cursor, StatusCode::OK)?;
     assert!(
         old_cursor.1["events"]
@@ -72,7 +72,7 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
         "three messages and an edit: {}",
         old_cursor.1
     );
-    let early_cursor = app.get("/api/v1/sync?limit=1", &ada_token).await?;
+    let early_cursor = app.get("/api/sync?limit=1", &ada_token).await?;
     let early_cursor = early_cursor.1["cursor"]
         .as_str()
         .unwrap_or_default()
@@ -119,23 +119,23 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
     assert_eq!(app.state.store.prune_sync_history(cutoff).await?.total(), 0);
     let history = app
         .get(
-            &format!("/api/v1/conversations/{pair}/messages"),
+            &format!("/api/conversations/{pair}/messages"),
             &ada_token,
         )
         .await?;
     assert_eq!(history.1["items"].as_array().map(Vec::len), Some(3));
 
     // A scan without a cursor starts at the floor; a cursor below it is told to reset.
-    let fresh = app.get("/api/v1/sync", &ada_token).await?;
+    let fresh = app.get("/api/sync", &ada_token).await?;
     expect_status(&fresh, StatusCode::OK)?;
     assert_eq!(fresh.1["events"], json!([]));
     let stale = app
-        .get(&format!("/api/v1/sync?cursor={early_cursor}"), &ada_token)
+        .get(&format!("/api/sync?cursor={early_cursor}"), &ada_token)
         .await?;
     assert_eq!(stale.0, StatusCode::CONFLICT, "{}", stale.1);
     assert_eq!(stale.1["error"]["code"], "sync_reset_required");
     let cursor = fresh.1["cursor"].as_str().unwrap_or_default().to_owned();
-    let bob_cursor = app.get("/api/v1/sync?reset=true", &bob_token).await?;
+    let bob_cursor = app.get("/api/sync?reset=true", &bob_token).await?;
     let bob_cursor = bob_cursor.1["cursor"]
         .as_str()
         .unwrap_or_default()
@@ -146,7 +146,7 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
     let read = app
         .post(
             &format!(
-                "/api/v1/conversations/{pair}/messages/{}/receipts",
+                "/api/conversations/{pair}/messages/{}/receipts",
                 codes[0]
             ),
             &ada_token,
@@ -157,7 +157,7 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
     assert!(read.1["read_at"].is_string(), "{}", read.1);
     let (status, _, body) = app
         .post_envelope(
-            &format!("/api/v1/conversations/{pair}/receipts"),
+            &format!("/api/conversations/{pair}/receipts"),
             &ada_token,
             &json!({"type": "receipts.read", "data": {"up_to": codes[2]}}),
         )
@@ -166,14 +166,14 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
     for message in &codes {
         let seen = app
             .get(
-                &format!("/api/v1/conversations/{pair}/messages/{message}"),
+                &format!("/api/conversations/{pair}/messages/{message}"),
                 &bob_token,
             )
             .await?;
         assert!(seen.1["read_at"].is_string(), "{message}: {}", seen.1);
     }
     let statuses = app
-        .get(&format!("/api/v1/sync?cursor={bob_cursor}"), &bob_token)
+        .get(&format!("/api/sync?cursor={bob_cursor}"), &bob_token)
         .await?;
     assert_eq!(
         statuses.1["events"].as_array().map(|events| events
@@ -190,7 +190,7 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
     let again = app
         .call(
             Method::PATCH,
-            &format!("/api/v1/conversations/{pair}/messages/{}", codes[1]),
+            &format!("/api/conversations/{pair}/messages/{}", codes[1]),
             Some(&bob_token),
             Some(json!({"message": "two, edited again"})),
             &[],
@@ -216,7 +216,7 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
         "{revisions:?}"
     );
     let page = app
-        .get(&format!("/api/v1/sync?cursor={cursor}"), &ada_token)
+        .get(&format!("/api/sync?cursor={cursor}"), &ada_token)
         .await?;
     assert!(
         page.1["events"].as_array().is_some_and(|events| events
@@ -229,7 +229,7 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
     // A handoff still waiting to be sent is never deleted, however old.
     let pending = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob_token,
             json!({"recipient_id": "c:ada", "message": "four"}),
         )
@@ -250,7 +250,7 @@ async fn old_events_go_and_what_needed_them_keeps_working() -> Result<(), BoxErr
     // A delivery is only ever deleted at or below its account's floor.
     let newest = app
         .post(
-            "/api/v1/messages",
+            "/api/messages",
             &bob_token,
             json!({"recipient_id": "c:ada", "message": "five"}),
         )
@@ -284,7 +284,7 @@ async fn who_a_message_reached_is_recorded_by_the_database() -> Result<(), BoxEr
     let cy_token = app.accounts.token(&cy);
     let group = app
         .post(
-            "/api/v1/groups",
+            "/api/groups",
             &ada_token,
             json!({"name": "Recipients", "member_ids": ["c:bob", "c:cy"]}),
         )
@@ -293,14 +293,14 @@ async fn who_a_message_reached_is_recorded_by_the_database() -> Result<(), BoxEr
     let id = group.1["id"].as_str().unwrap_or_default().to_owned();
     for token in [&bob_token, &cy_token] {
         expect_status(
-            &app.post(&format!("/api/v1/groups/{id}/accept"), token, json!(null))
+            &app.post(&format!("/api/groups/{id}/accept"), token, json!(null))
                 .await?,
             StatusCode::OK,
         )?;
     }
     let sent = app
         .post(
-            &format!("/api/v1/conversations/{id}/messages"),
+            &format!("/api/conversations/{id}/messages"),
             &ada_token,
             json!({"message": "who got this"}),
         )
@@ -325,7 +325,7 @@ async fn who_a_message_reached_is_recorded_by_the_database() -> Result<(), BoxEr
     for (token, everyone) in [(&bob_token, false), (&cy_token, true)] {
         let (status, _, body) = app
             .post_envelope(
-                &format!("/api/v1/conversations/{id}/receipts"),
+                &format!("/api/conversations/{id}/receipts"),
                 token,
                 &json!({"type": "receipts.read", "data": {"up_to": message}}),
             )
@@ -333,7 +333,7 @@ async fn who_a_message_reached_is_recorded_by_the_database() -> Result<(), BoxEr
         assert_eq!(status, StatusCode::OK, "{}", data_of(&body));
         let seen = app
             .get(
-                &format!("/api/v1/conversations/{id}/messages/{message}"),
+                &format!("/api/conversations/{id}/messages/{message}"),
                 &ada_token,
             )
             .await?;

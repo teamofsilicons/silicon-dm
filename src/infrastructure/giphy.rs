@@ -84,7 +84,7 @@ impl GiphyClient {
                     "Giphy is limiting the GIF searches DM makes for everyone right now.",
                 )
                 .with_hint(format!(
-                    "Try again in {seconds} seconds (Retry-After). GIFs you sent recently are still in GET /api/v1/gifs/recent."
+                    "Try again in {seconds} seconds (Retry-After). GIFs you sent recently are still in GET /api/gifs/recent."
                 ))
                 .with_retry_after(seconds));
             }

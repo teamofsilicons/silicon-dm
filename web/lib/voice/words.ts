@@ -1,6 +1,6 @@
 /**
  * Voice failures in a Carbon's words (spec §2 rule 5: what happened, why, what to do). The service writes its errors
- * for Silicons and for whoever runs it: they name routes and settings ("choose another voice from GET /api/v1/voices",
+ * for Silicons and for whoever runs it: they name routes and settings ("choose another voice from GET /api/voices",
  * "the operator sets DM_DEEPGRAM_API_KEY", "retry the same request after the Retry-After delay"). Listening, a voice
  * sample, a voice message's transcript and dictation show these words instead. The code stays the service's, so what
  * branches on it still works (a network failure still falls back to the copy this browser kept). Anything not listed

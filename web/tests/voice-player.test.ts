@@ -13,7 +13,7 @@ import { BUSY_RETRIES, busyWait, bytesWithin, noteSource, voiceBusy, whileBusy }
 import { voiceWords } from "../lib/voice/words";
 
 test("a request that never got an answer is told in plain words, not as the request", () => {
-  const network = new ApiError({ status: 0, code: "network_error", message: "Could not reach this site for GET /api/v1/conversations/c%3Aa/messages/01a/speech: Failed to fetch.", hint: "Check your connection, then try again.", method: "GET", path: "/api/v1/conversations/c%3Aa/messages/01a/speech" });
+  const network = new ApiError({ status: 0, code: "network_error", message: "Could not reach this site for GET /api/conversations/c%3Aa/messages/01a/speech: Failed to fetch.", hint: "Check your connection, then try again.", method: "GET", path: "/api/conversations/c%3Aa/messages/01a/speech" });
   const said = playbackError(network);
   assert.equal(said.code, "network_error", "still a network error (the offline copy is used for it)");
   assert.ok(said.isNetwork);
@@ -33,7 +33,7 @@ test("the service's own words pass through where they already read well for a Ca
 const developerWords = /GET |POST |\/api\/|DM_[A-Z_]+|Retry-After|request|Deepgram|operator|details\./;
 
 test("listening failures are told in a Carbon's words, keeping the service's code", () => {
-  const rejected = new ApiError({ status: 422, code: "speech_rejected", message: "Deepgram refused the voice; retrying the same script and voice will not help.", hint: "Change the script (plain words, cues in square brackets) or choose another voice from GET /api/v1/voices." });
+  const rejected = new ApiError({ status: 422, code: "speech_rejected", message: "Deepgram refused the voice; retrying the same script and voice will not help.", hint: "Change the script (plain words, cues in square brackets) or choose another voice from GET /api/voices." });
   const heard = playbackError(rejected);
   assert.equal(heard.code, "speech_rejected");
   assert.match(heard.message, /^The voice could not say these words/);
@@ -43,7 +43,7 @@ test("listening failures are told in a Carbon's words, keeping the service's cod
   const unavailable = new ApiError({ status: 503, code: "speech_unavailable", message: "Deepgram did not answer. Nothing was lost; retry in a few seconds.", hint: "Retry the same request after the Retry-After delay.", retryAfter: 3 });
   assert.equal(playbackError(unavailable).hint, "Nothing is lost. Try again in 3 seconds.");
 
-  const off = new ApiError({ status: 503, code: "speech_not_configured", message: "This DM service has no speech provider configured (DM_DEEPGRAM_API_KEY is not set), so it cannot render speech or transcribe audio.", hint: "Send text instead; speech works once the operator of this DM sets DM_DEEPGRAM_API_KEY. GET /api/v1/accounts says whether speech is enabled." });
+  const off = new ApiError({ status: 503, code: "speech_not_configured", message: "This DM service has no speech provider configured (DM_DEEPGRAM_API_KEY is not set), so it cannot render speech or transcribe audio.", hint: "Send text instead; speech works once the operator of this DM sets DM_DEEPGRAM_API_KEY. GET /api/accounts says whether speech is enabled." });
   assert.equal(playbackError(off).message, "Listening is not set up on this DM service yet.");
 
   const limited = new ApiError({ status: 429, code: "speech_rate_limited", message: "This account already had 30 speech renders this minute, the most DM allows.", hint: "Retry in 20 seconds.", retryAfter: 20, details: { limit: 30, retry_after_seconds: 20 } });
@@ -54,7 +54,7 @@ test("listening failures are told in a Carbon's words, keeping the service's cod
   const budget = new ApiError({ status: 429, code: "speech_budget_exceeded", message: "This would take the account past its 200000 characters of speech for today (UTC).", hint: "Send text instead, or retry after midnight UTC (5000 seconds).", details: { limit: 200000, retry_after_seconds: 5000 } });
   assert.equal(playbackError(budget).message, "DM reads at most 200,000 characters aloud a day for each account, and you reached that.");
 
-  const broken = new ApiError({ status: 502, code: "server_unavailable", message: "GET /v1/conversations/x/messages/0a1/speech failed: the service could not be reached (HTTP 502), and the answer had no error details.", hint: "Wait a moment and try again." });
+  const broken = new ApiError({ status: 502, code: "server_unavailable", message: "GET /conversations/x/messages/0a1/speech failed: the service could not be reached (HTTP 502), and the answer had no error details.", hint: "Wait a moment and try again." });
   assert.match(playbackError(broken).message, /^The audio could not be loaded/);
 
   for (const error of [rejected, unavailable, off, limited, budget, broken]) {
@@ -86,9 +86,9 @@ test("a voice message's words and dictation fail in a Carbon's words too", () =>
     }
   }
   // Looking at and choosing voices: a request that never got an answer, and a voice no longer offered.
-  const lost = new ApiError({ status: 0, code: "network_error", message: "Could not reach this site for GET /api/v1/voices/si:scout: Failed to fetch.", hint: "Check your connection, then try again." });
+  const lost = new ApiError({ status: 0, code: "network_error", message: "Could not reach this site for GET /api/voices/si:scout: Failed to fetch.", hint: "Check your connection, then try again." });
   assert.equal(voiceWords(lost, "voices").message, "DM could not be reached.");
-  const gone = new ApiError({ status: 422, code: "voice_not_found", message: "There is no voice `george`. The voices are: mark, brittney.", hint: "Use one of the keys in details.voices (GET /api/v1/voices describes each)." });
+  const gone = new ApiError({ status: 422, code: "voice_not_found", message: "There is no voice `george`. The voices are: mark, brittney.", hint: "Use one of the keys in details.voices (GET /api/voices describes each)." });
   assert.equal(voiceWords(gone, "voices").message, "That voice is not one DM offers any more.");
   const forbidden = new ApiError({ status: 403, code: "voice_change_forbidden", message: "You cannot change the voice of si:atlas.", hint: "Only si:atlas itself or its custodian c:bo can choose its voice; ask them." });
   assert.equal(voiceWords(forbidden, "voices"), forbidden, "the service's own words, which name who may");
@@ -98,7 +98,7 @@ test("a voice message's words and dictation fail in a Carbon's words too", () =>
 });
 
 test("a voice note is read through this site when it is a Briefcase file; other https links play as they are", () => {
-  const briefcase = noteSource("https://briefcase.teamofsilicons.com/api/v1/public/0193f3b2-7c41-7a3e-8f00-000000000000/apps/dm/voice-note.webm?view=inline");
+  const briefcase = noteSource("https://briefcase.teamofsilicons.com/api/public/0193f3b2-7c41-7a3e-8f00-000000000000/apps/dm/voice-note.webm?view=inline");
   assert.ok(briefcase);
   assert.match(briefcase.url, /^\/api\/uploads\/file\?url=/);
   assert.equal(briefcase.fetchable, true);

@@ -38,7 +38,7 @@ with `state: "failed"` and the service's error in `response.error`
 ([Errors and durable results](#errors-and-durable-results)):
 
 ```json
-{"response":{"state":"failed","error":{"code":"invitation_pending","message":"You are invited to this group but have not accepted yet, so its messages, drafts and members are not yours to read or write.","hint":"GET /api/v1/invitations (dm groups invitations) shows the invitation; POST /api/v1/groups/{group}/accept (dm groups accept GROUP) joins, with the whole history.","status":403,"request_id":"…","body":{"error":{…}}},…}}
+{"response":{"state":"failed","error":{"code":"invitation_pending","message":"You are invited to this group but have not accepted yet, so its messages, drafts and members are not yours to read or write.","hint":"GET /api/invitations (dm groups invitations) shows the invitation; POST /api/groups/{group}/accept (dm groups accept GROUP) joins, with the whole history.","status":403,"request_id":"…","body":{"error":{…}}},…}}
 ```
 
 The whole answer of the service is in `response.error.body`, `details` included. Argument errors exit 2 and are JSON

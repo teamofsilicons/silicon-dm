@@ -62,7 +62,7 @@ test("the tray: upload, retry and restore; one GIF and one voice note per messag
   items = trayReducer(items, { type: "retry", id: "a" });
   assert.deepEqual([items[0]!.status, (items[0] as Extract<TrayItem, { kind: "file" }>).error, (items[0] as Extract<TrayItem, { kind: "file" }>).queued], ["uploading", undefined, true]);
   assert.equal(trayBusy(items), true);
-  items = trayReducer(items, { type: "ready", id: "a", url: "https://api.briefcase.test/api/v1/public/u/apps/dm/a.pdf?view=inline", size: 12 });
+  items = trayReducer(items, { type: "ready", id: "a", url: "https://api.briefcase.test/api/public/u/apps/dm/a.pdf?view=inline", size: 12 });
   assert.equal(trayHasContent(items), true);
   assert.deepEqual(trayReducer(items, { type: "retry", id: "a" }), items, "Retry applies to a failed file only");
   const gif = (id: string): TrayItem => ({ id, kind: "gif", status: "ready", gif: { provider_id: id, url: `https://media.giphy.com/media/${id}/giphy.gif` } });
@@ -73,9 +73,9 @@ test("the tray: upload, retry and restore; one GIF and one voice note per messag
 });
 
 test("what a message carries: ready files with their details, links, the GIF, the voice note with its words", () => {
-  const voice = { permanent_url: "https://api.briefcase.test/api/v1/public/u/apps/dm/note.webm?view=inline", duration_milliseconds: 3000 };
+  const voice = { permanent_url: "https://api.briefcase.test/api/public/u/apps/dm/note.webm?view=inline", duration_milliseconds: 3000 };
   const items: TrayItem[] = [
-    file("a", "ready", { url: "https://api.briefcase.test/api/v1/public/u/apps/dm/a.pdf?view=inline" }),
+    file("a", "ready", { url: "https://api.briefcase.test/api/public/u/apps/dm/a.pdf?view=inline" }),
     file("b", "uploading"),
     file("c", "failed"),
     { id: "l", kind: "link", url: "https://example.com/doc", status: "ready" },
@@ -83,7 +83,7 @@ test("what a message carries: ready files with their details, links, the GIF, th
     { id: "v", kind: "voice", status: "ready", progress: 1, voice, transcript: "On my way." },
   ];
   assert.deepEqual(trayPayload(items), {
-    attachments: [{ permanent_url: "https://api.briefcase.test/api/v1/public/u/apps/dm/a.pdf?view=inline", name: "a.pdf", content_type: "application/pdf", size: 10 }, "https://example.com/doc"],
+    attachments: [{ permanent_url: "https://api.briefcase.test/api/public/u/apps/dm/a.pdf?view=inline", name: "a.pdf", content_type: "application/pdf", size: 10 }, "https://example.com/doc"],
     gif: { provider_id: "x", url: "https://media.giphy.com/media/x/giphy.gif", title: "Wave" },
     voice,
     voice_transcript: "On my way.",
@@ -93,7 +93,7 @@ test("what a message carries: ready files with their details, links, the GIF, th
 
 test("kept in this browser: only what is ready, read back with every field checked", () => {
   const items: TrayItem[] = [
-    file("a", "ready", { url: "https://api.briefcase.test/api/v1/public/u/apps/dm/a.pdf?view=inline" }),
+    file("a", "ready", { url: "https://api.briefcase.test/api/public/u/apps/dm/a.pdf?view=inline" }),
     file("b", "uploading"),
     file("c", "failed"),
     file("d", "ready"),
@@ -145,7 +145,7 @@ test("an uploaded file takes the name the website saved it under", () => {
   assert.equal(kept[0]!.kind === "file" && kept[0]!.name, "b.pdf", "no name in the answer keeps the file's own");
 });
 
-const voiceNote = { permanent_url: "https://api.briefcase.test/api/v1/public/u/apps/dm/note.webm?view=inline", duration_milliseconds: 2000 };
+const voiceNote = { permanent_url: "https://api.briefcase.test/api/public/u/apps/dm/note.webm?view=inline", duration_milliseconds: 2000 };
 
 function recorder(tray: ReturnType<typeof trayActions>, words = "On my way") {
   const calls: string[] = [];

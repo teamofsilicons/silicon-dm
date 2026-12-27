@@ -32,7 +32,7 @@ silicon-dm-client = { version = "0.17", features = ["accounts"] }
 
 ## Credentials
 
-`Client::new` accepts a DM origin or an `/api/v1` base; HTTPS is required except for this machine (`localhost`,
+`Client::new` accepts a DM origin or an `/api` base; HTTPS is required except for this machine (`localhost`,
 `127.0.0.1`). Redirects are disabled and calls time out after 45 seconds (rendering and transcribing speech get longer).
 
 ```rust,no_run

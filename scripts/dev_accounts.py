@@ -14,11 +14,11 @@
      gives a runtime role exactly the grants of deploy/runtime-grants.sql (dm-api runs as that role, as in
      production);
   4. points DM's webhook at Silicon Accounts to http://127.0.0.1:<base+1>/webhook/ with DM's own app credentials
-     (PUT /v1/apps/dm/webhook), remembering the setup it replaced so `down` can put it back;
+     (PUT /apps/dm/webhook), remembering the setup it replaced so `down` can put it back;
   5. starts dm-api on 127.0.0.1:<base+1>; with --ting also a Ting stand-in on 127.0.0.1:<base+2>
      (scripts/dev_ting_stub.py) and dm-api with SILICON_TING_BACKEND_URL pointing at it; with --restart a running dm-api is
      stopped before the migrations, so a rebuilt binary and its migrations start together;
-  6. proves a test delivery (POST /v1/apps/dm/webhook/test) reaches dm-api and verifies; a stale signing secret
+  6. proves a test delivery (POST /apps/dm/webhook/test) reaches dm-api and verifies; a stale signing secret
      is rotated (POST .../webhook/rotate-secret) and dm-api restarted with the new one.
 
 The webhook signing secret (when the stack made a new one) and DM_DATA_KEY are kept in <dir>/dev (mode 0600,
@@ -392,18 +392,18 @@ def app_call(config, method, path, body=None, idempotent=False):
 def point_webhook(config):
     """PUT DM's webhook URL to the local dm-api; remembers the setup it replaced. Returns the URL it replaced."""
     files = paths(config)
-    status, current = app_call(config, "GET", f"/v1/apps/{APP_ID}/webhook")
+    status, current = app_call(config, "GET", f"/apps/{APP_ID}/webhook")
     if status != 200:
-        raise Failure(f"GET /v1/apps/{APP_ID}/webhook answered {status}: {current}")
+        raise Failure(f"GET /apps/{APP_ID}/webhook answered {status}: {current}")
     previous = current.get("url")
     if previous != config["webhook_url"] and not files["webhook_previous"].exists():
         write_private(files["webhook_previous"], json.dumps({"url": previous, "events": current.get("events")}))
     if previous == config["webhook_url"]:
         return previous
-    status, saved = app_call(config, "PUT", f"/v1/apps/{APP_ID}/webhook", {"url": config["webhook_url"]},
+    status, saved = app_call(config, "PUT", f"/apps/{APP_ID}/webhook", {"url": config["webhook_url"]},
                              idempotent=True)
     if status != 200:
-        raise Failure(f"PUT /v1/apps/{APP_ID}/webhook answered {status}: {saved}")
+        raise Failure(f"PUT /apps/{APP_ID}/webhook answered {status}: {saved}")
     if saved.get("secret"):
         # The stack had no secret stored, so it made one; it is shown only now.
         write_private(files["webhook_secret"], saved["secret"])
@@ -419,7 +419,7 @@ def restore_webhook(config):
     if not previous.get("url"):
         files["webhook_previous"].unlink()
         return None
-    status, saved = app_call(config, "PUT", f"/v1/apps/{APP_ID}/webhook",
+    status, saved = app_call(config, "PUT", f"/apps/{APP_ID}/webhook",
                              {"url": previous["url"], "events": previous.get("events")}, idempotent=True)
     if status != 200:
         raise Failure(f"restoring DM's webhook answered {status}: {saved}")
@@ -429,14 +429,14 @@ def restore_webhook(config):
 
 def prove_delivery(config):
     """Queues a ping and waits for its outcome: 'delivered', 'refused' (signature) or 'failed: …'."""
-    status, queued = app_call(config, "POST", f"/v1/apps/{APP_ID}/webhook/test", {}, idempotent=True)
+    status, queued = app_call(config, "POST", f"/apps/{APP_ID}/webhook/test", {}, idempotent=True)
     if status != 202:
-        raise Failure(f"POST /v1/apps/{APP_ID}/webhook/test answered {status}: {queued}")
+        raise Failure(f"POST /apps/{APP_ID}/webhook/test answered {status}: {queued}")
     delivery = queued["delivery_id"]
     deadline = time.time() + 30
     last = {}
     while time.time() < deadline:
-        status, last = app_call(config, "GET", f"/v1/apps/{APP_ID}/webhook/deliveries/{delivery}")
+        status, last = app_call(config, "GET", f"/apps/{APP_ID}/webhook/deliveries/{delivery}")
         if status == 200 and last.get("status") == "delivered":
             return "delivered"
         if status == 200 and last.get("last_status") == 401:
@@ -448,7 +448,7 @@ def prove_delivery(config):
 def ensure_secret_works(config, ting):
     outcome = prove_delivery(config)
     if outcome == "refused":
-        status, rotated = app_call(config, "POST", f"/v1/apps/{APP_ID}/webhook/rotate-secret", {}, idempotent=True)
+        status, rotated = app_call(config, "POST", f"/apps/{APP_ID}/webhook/rotate-secret", {}, idempotent=True)
         if status != 200 or not rotated.get("secret"):
             raise Failure(f"rotating DM's webhook secret answered {status}")
         write_private(paths(config)["webhook_secret"], rotated["secret"])

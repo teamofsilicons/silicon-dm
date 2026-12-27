@@ -6,7 +6,7 @@ import type { AccountRef, VoiceOption } from "@/lib/chat/types";
 
 /**
  * The index of an account's default voice: u64(first 8 bytes of SHA-256(account uuid), big-endian) mod the number of
- * voices. The service's rule (`GET /api/v1/voices` → `default_rule`, src/domain/speech.rs `default_for`), computed
+ * voices. The service's rule (`GET /api/voices` → `default_rule`, src/domain/speech.rs `default_for`), computed
  * here so Settings can mark the default even while another voice is chosen.
  */
 export async function defaultVoiceIndex(accountUuid: string, count: number): Promise<number> {

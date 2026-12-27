@@ -229,7 +229,7 @@ export interface StickerPack {
   updated_at: string;
 }
 
-/** One page of the store (GET /api/v1/sticker-packs). */
+/** One page of the store (GET /api/sticker-packs). */
 export interface StickerPackPage {
   items: StickerPack[];
   total: number;
@@ -237,7 +237,7 @@ export interface StickerPackPage {
   offset: number;
 }
 
-/** One of your own custom emoji (GET /api/v1/emojis). */
+/** One of your own custom emoji (GET /api/emojis). */
 export interface CustomEmoji extends MessageEmoji {
   id: string;
   created_at: string;
@@ -273,7 +273,7 @@ export interface GroupDetails extends GroupSummary {
 
 export type LastMessageStatus = "sent" | "delivered" | "read" | null;
 
-/** One row of GET /api/v1/conversations (and, with `group` details, a single conversation). */
+/** One row of GET /api/conversations (and, with `group` details, a single conversation). */
 export interface ConversationSummary {
   id: string;
   participants: AccountRef[];
@@ -301,7 +301,7 @@ export interface Page<T> {
 }
 
 /**
- * A change to a conversation as it concerns you (DM 0.17, only with `include=conversations`; GET /api/v1/contracts
+ * A change to a conversation as it concerns you (DM 0.17, only with `include=conversations`; GET /api/contracts
  * announces it as `features.conversation_events`): it was created with you, you were invited, added, or took part in
  * an invitation's answer, you left or were removed, the group was renamed, described or changed its members or
  * owners, or you read it (on any device: `read`, with its unread count and read position as of the event's place in

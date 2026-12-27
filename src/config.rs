@@ -486,7 +486,7 @@ pub const DEFAULT_TING_APP_ID: &str = "ting";
 #[derive(Clone, Debug)]
 pub struct TingSettings {
     /// Ting API origin, without a path prefix or credentials. `None` disables delivery
-    /// through Ting: messages are still stored and clients sync over `/api/v1/sync`.
+    /// through Ting: messages are still stored and clients sync over `/api/sync`.
     pub base_url: Option<Url>,
     /// Ting's app id in Silicon Accounts: the receiving app of the proofs DM sends it
     /// (`DM_TING_APP_ID`, default `ting`).
@@ -1077,7 +1077,7 @@ mod tests {
                     assert_eq!(settings.accounts.issuer, None, "its own discovery names it");
                     assert_eq!(
                         settings.server.public_base_url.as_str(),
-                        "http://localhost:4121/api/v1/"
+                        "http://localhost:4121/api/"
                     );
                     assert_eq!(settings.accounts.api_url.as_str(), "http://localhost:9590/");
                     assert!(
@@ -1182,7 +1182,7 @@ mod tests {
                             ting.as_deref().unwrap_or_default(),
                         ],
                         [
-                            "https://backend.dm.teamofsilicons.com/api/v1/",
+                            "https://backend.dm.teamofsilicons.com/api/",
                             "https://dm.teamofsilicons.com/",
                             "https://backend.accounts.teamofsilicons.com/",
                             "https://accounts.teamofsilicons.com",
@@ -1286,7 +1286,7 @@ mod tests {
         hosted.retain(|(name, _)| !name.starts_with("SILICON_"));
         hosted.extend([
             ("ACCOUNTS_URL", "https://accounts.example.test"),
-            ("DM_PUBLIC_BASE_URL", "https://api.dm.example.test/api/v1"),
+            ("DM_PUBLIC_BASE_URL", "https://api.dm.example.test/api"),
         ]);
         run_child(TEST_NAME, "default_addresses", &hosted);
         run_child(

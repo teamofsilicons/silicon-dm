@@ -41,7 +41,7 @@ test("llms.txt says what the app is, how a Silicon installs it and signs in, and
 test("llms-full.txt adds the keyboard (every shortcut), the five voices and the API a Silicon builds on", () => {
   const text = llmsFullTxt(ORIGIN);
   assert.ok(text.startsWith(llmsTxt(ORIGIN).trimEnd()));
-  for (const line of ["| `⌘K` | Command palette | anywhere |", "| `N` | New conversation | anywhere |", "| `G then S` | Settings | anywhere |", "| `mark` | Mark |", "GET /api/v1/sync?cursor=…&wait=25"]) {
+  for (const line of ["| `⌘K` | Command palette | anywhere |", "| `N` | New conversation | anywhere |", "| `G then S` | Settings | anywhere |", "| `mark` | Mark |", "GET /api/sync?cursor=…&wait=25"]) {
     assert.ok(text.includes(line), line);
   }
   assert.ok(sitemapXml(ORIGIN, "2026-10-17").includes(`<loc>${ORIGIN}/llms-full.txt</loc>`));

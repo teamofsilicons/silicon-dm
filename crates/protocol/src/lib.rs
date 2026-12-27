@@ -25,7 +25,7 @@ impl<T> Envelope<T> {
 pub fn http_type(method: &str, path: &str) -> &'static str {
     let path = path.split('?').next().unwrap_or(path);
     let path = path
-        .strip_prefix("/api/v1/")
+        .strip_prefix("/api/")
         .unwrap_or(path)
         .trim_matches('/');
     let p: Vec<_> = path.split('/').collect();
@@ -358,11 +358,11 @@ mod creation_tests {
             );
         }
         assert_eq!(
-            super::http_type("POST", "/api/v1/messages"),
+            super::http_type("POST", "/api/messages"),
             "message.create"
         );
         assert_eq!(
-            super::http_response_type("POST", "/api/v1/messages"),
+            super::http_response_type("POST", "/api/messages"),
             "message.create.successful"
         );
     }
@@ -370,62 +370,62 @@ mod creation_tests {
     #[test]
     fn voices_speech_receipts_and_conversations_have_their_types() {
         for (method, path, request, response) in [
-            ("GET", "/api/v1/voices", "voices", "voices"),
-            ("GET", "/api/v1/voices/si:scout", "voice", "voice"),
-            ("PUT", "/api/v1/voices/si:scout", "voice.set", "voice"),
-            ("DELETE", "/api/v1/voices/si:scout", "voice", "voice"),
-            ("POST", "/api/v1/speech", "speech.render", "speech.render"),
+            ("GET", "/api/voices", "voices", "voices"),
+            ("GET", "/api/voices/si:scout", "voice", "voice"),
+            ("PUT", "/api/voices/si:scout", "voice.set", "voice"),
+            ("DELETE", "/api/voices/si:scout", "voice", "voice"),
+            ("POST", "/api/speech", "speech.render", "speech.render"),
             (
                 "POST",
-                "/api/v1/speech/transcriptions",
+                "/api/speech/transcriptions",
                 "transcription",
                 "transcription",
             ),
             (
                 "GET",
-                "/api/v1/conversations/c:a::si:b/messages/00a/speech",
+                "/api/conversations/c:a::si:b/messages/00a/speech",
                 "speech",
                 "speech",
             ),
             (
                 "POST",
-                "/api/v1/conversations/c:a::si:b/receipts",
+                "/api/conversations/c:a::si:b/receipts",
                 "receipts",
                 "receipts",
             ),
             (
                 "GET",
-                "/api/v1/conversations/c:a::si:b",
+                "/api/conversations/c:a::si:b",
                 "conversation",
                 "conversation",
             ),
             (
                 "PUT",
-                "/api/v1/conversations/c:a::si:b/pin",
+                "/api/conversations/c:a::si:b/pin",
                 "conversation.pin",
                 "conversation",
             ),
             (
                 "DELETE",
-                "/api/v1/conversations/c:a::si:b/pin",
+                "/api/conversations/c:a::si:b/pin",
                 "conversation.unpin",
                 "conversation",
             ),
             (
                 "GET",
-                "/api/v1/conversations/c:a::si:b/pinned-messages",
+                "/api/conversations/c:a::si:b/pinned-messages",
                 "pinned_messages",
                 "pinned_messages",
             ),
             (
                 "PUT",
-                "/api/v1/conversations/c:a::si:b/messages/00a/pin",
+                "/api/conversations/c:a::si:b/messages/00a/pin",
                 "message.pin",
                 "message",
             ),
             (
                 "DELETE",
-                "/api/v1/conversations/c:a::si:b/messages/00a/pin",
+                "/api/conversations/c:a::si:b/messages/00a/pin",
                 "message.unpin",
                 "message",
             ),
@@ -438,7 +438,7 @@ mod creation_tests {
             );
         }
         assert_eq!(
-            super::http_type("POST", "/api/v1/conversations/x/messages/00a/receipts"),
+            super::http_type("POST", "/api/conversations/x/messages/00a/receipts"),
             "receipt"
         );
     }

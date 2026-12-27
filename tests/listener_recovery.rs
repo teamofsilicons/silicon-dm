@@ -28,7 +28,7 @@ async fn health(app: &TestApp) -> Result<String, BoxError> {
 }
 
 async fn sync(app: &TestApp, to: &str, query: &str) -> Result<Value, BoxError> {
-    let (status, page) = app.get(&format!("/api/v1/sync?{query}"), to).await?;
+    let (status, page) = app.get(&format!("/api/sync?{query}"), to).await?;
     assert_eq!(status, StatusCode::OK);
     Ok(page)
 }
@@ -57,7 +57,7 @@ async fn send_while_waiting(app: &TestApp, waits: &[u16]) -> Result<(), BoxError
         sleep(Duration::from_millis(300)).await;
         let (status, _) = app
             .post(
-                "/api/v1/messages",
+                "/api/messages",
                 &from,
                 json!({
                     "recipient_id": "si:lab", "message": "test"
@@ -135,7 +135,7 @@ async fn a_deadline_rechecks_the_feed_even_without_a_running_hub() -> Result<(),
     let app = TestApp::start().await?;
     assert!(health(&app).await?.contains("sync=degraded"));
     let (status, contracts) = app
-        .call(Method::GET, "/api/v1/contracts", None, None, &[])
+        .call(Method::GET, "/api/contracts", None, None, &[])
         .await?;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(

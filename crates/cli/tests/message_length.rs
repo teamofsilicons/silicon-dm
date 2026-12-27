@@ -41,7 +41,7 @@ async fn send_guard_precedes_queue_and_override_warns_only_after_delivery() -> R
         // Put the target on page two, including both a Silicon and a Carbon
         // in guarded cases. Explicit --to must not evade group visibility.
         Mock::given(method("GET"))
-            .and(path("/api/v1/conversations"))
+            .and(path("/api/conversations"))
             .respond_with(response(json!({"items":[], "next_cursor":"page-two"})))
             .mount(&server)
             .await;
@@ -49,7 +49,7 @@ async fn send_guard_precedes_queue_and_override_warns_only_after_delivery() -> R
         if carbon {
             participants.push(json!({"type":"carbon","id":"c:saket"}));
         }
-        Mock::given(method("GET")).and(path("/api/v1/conversations"))
+        Mock::given(method("GET")).and(path("/api/conversations"))
             .and(query_param("cursor", "page-two"))
             .respond_with(response(json!({"items":[{"id":id,"participants":participants,"last_message":null,"created_at":"now","updated_at":"now"}]})))
             .with_priority(1).mount(&server).await;

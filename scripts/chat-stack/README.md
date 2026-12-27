@@ -103,7 +103,7 @@ own homes):
 The pictures and the PDF are small HTML pages rendered by the website's Playwright (`lib/demo-assets.mjs`, kept in
 `.dev/demo/assets`) and uploaded into the sender's own Briefcase (the stand-in) with User verification proofs, the
 same requests `web/lib/server/briefcase.ts` makes for the website, so the website shows them through its file proxy.
-Mira's voice note is her own voice rendered by `POST /api/v1/speech`. The seed records each step's message code and
+Mira's voice note is her own voice rendered by `POST /api/speech`. The seed records each step's message code and
 creation time in `.dev/demo.json` and checks them against the service on every run: a run after a crash goes on where
 it stopped, a run after `up.sh --fresh-dm` makes everything again. DM cannot backdate messages, so every message has the
 time of the run; the screenshot harness picks a time zone where that time is the morning (`--timezone` to choose).
@@ -144,11 +144,11 @@ never bodies, text or keys.
 ## Uploads
 
 The **Briefcase stand-in** implements Briefcase 4's delegated uploads with the same shapes and error codes:
-`POST /api/v1/obo/uploads/{reserve,commit,status,cancel}`, the byte transfer `PUT /api/v1/obo/uploads/{upload_id}/content`
+`POST /api/obo/uploads/{reserve,commit,status,cancel}`, the byte transfer `PUT /api/obo/uploads/{upload_id}/content`
 (`X-Briefcase-Upload-Capability`, an exact `Content-Length`, no chunked encoding, no `Authorization`),
-the direct one (`POST /api/v1/obo/uploads/{upload_id}/parts` lists a link for every part still missing; the page PUTs each
-to the storage), `POST /api/v1/obo/folders/create`, `POST /api/v1/obo/link-access` and
-`GET /api/v1/public/{owner}/{path}?view=inline|preview|attachment|metadata|contents` (`direct=true` sends a file of 1 MiB
+the direct one (`POST /api/obo/uploads/{upload_id}/parts` lists a link for every part still missing; the page PUTs each
+to the storage), `POST /api/obo/folders/create`, `POST /api/obo/link-access` and
+`GET /api/public/{owner}/{path}?view=inline|preview|attachment|metadata|contents` (`direct=true` sends a file of 1 MiB
 or more on to the storage). The storage is the same stand-in under its other name, `http://localhost:4541`, which is
 what `BRIEFCASE_STORAGE_ORIGINS` in the website's settings names.
 Every proof is verified with the local Accounts stack using briefcase's credentials and must carry the route's

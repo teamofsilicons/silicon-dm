@@ -88,7 +88,7 @@ pub enum ConversationAccess {
 }
 
 /// What happened to a conversation for one account: a conversation event in that account's
-/// sync feed (`GET /api/v1/sync?include=conversations`). Events name the conversation and the
+/// sync feed (`GET /api/sync?include=conversations`). Events name the conversation and the
 /// change only (a `read` event adds the account's unread facts); clients read the
 /// conversation itself with their own permissions.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

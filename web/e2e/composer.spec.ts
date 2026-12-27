@@ -26,17 +26,17 @@ const apiHeaders = () => ({ ...sameOrigin(), "x-dm-contract-version": "4", "cont
 
 /** A new group of Ada's with Bo in it (made through this website's own API proxy). */
 async function newGroup(page: Page, friend: Page, name: string): Promise<string> {
-  const created = await page.request.post("/api/api/v1/groups", { headers: { ...apiHeaders(), "idempotency-key": `composer-${name.replace(/\W+/g, "-")}` }, data: { type: "create_group", data: { name, member_ids: [runAccounts().friend.id] } } });
+  const created = await page.request.post("/api/api/groups", { headers: { ...apiHeaders(), "idempotency-key": `composer-${name.replace(/\W+/g, "-")}` }, data: { type: "create_group", data: { name, member_ids: [runAccounts().friend.id] } } });
   expect(created.status(), await created.text()).toBe(201);
   const group = ((await created.json()) as { data: { id: string } }).data.id;
-  const accepted = await friend.request.post(`/api/api/v1/groups/${encodeURIComponent(group)}/accept`, { headers: apiHeaders() });
+  const accepted = await friend.request.post(`/api/api/groups/${encodeURIComponent(group)}/accept`, { headers: apiHeaders() });
   expect(accepted.ok(), await accepted.text()).toBeTruthy();
   return group;
 }
 
 /** The newest messages of a conversation, as the service has them. */
 async function storedMessages(page: Page, address: string): Promise<Array<{ message: string; attachments: string[] }>> {
-  const answer = await page.request.get(`/api/api/v1/conversations/${encodeURIComponent(address)}/messages?limit=10`, { headers: apiHeaders() });
+  const answer = await page.request.get(`/api/api/conversations/${encodeURIComponent(address)}/messages?limit=10`, { headers: apiHeaders() });
   expect(answer.ok(), await answer.text()).toBeTruthy();
   return ((await answer.json()) as { data: { items: Array<{ message: string; attachments: string[] }> } }).data.items;
 }
@@ -105,7 +105,7 @@ test("a file goes into Silicon Briefcase with its progress, sends when ready, an
   expect(bytes.headers()["content-disposition"]).toMatch(new RegExp(`^inline; filename="${name}"`));
   expect(Buffer.from(await bytes.body()).equals(PNG)).toBe(true);
   // The proxy is no open door: another host is refused.
-  const other = await friend.request.get(`/api/uploads/file?url=${encodeURIComponent("https://example.com/api/v1/public/x/y.png")}`);
+  const other = await friend.request.get(`/api/uploads/file?url=${encodeURIComponent("https://example.com/api/public/x/y.png")}`);
   expect(other.status()).toBe(400);
   expect(errors).toEqual([]);
   await close();
@@ -340,7 +340,7 @@ test("your own HTML file opens at Briefcase, where it can run nothing, never as 
   await expect(mine).toBeVisible({ timeout: 30_000 });
   const hrefs = await mine.locator("a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href") ?? ""));
   expect(hrefs.length).toBeGreaterThan(0);
-  for (const href of hrefs) expect(href, "a blob: URL, or one of this website's, would be a document of DM's own origin").toContain(`${BRIEFCASE}/api/v1/public/`);
+  for (const href of hrefs) expect(href, "a blob: URL, or one of this website's, would be a document of DM's own origin").toContain(`${BRIEFCASE}/api/public/`);
   const file = new URL(hrefs[0]!);
   // Where the links still pass through this website, it answers with a download.
   const relayed = await page.request.get(`/api/uploads/file?url=${encodeURIComponent(`https://${file.host}${file.pathname}?view=inline`)}`);

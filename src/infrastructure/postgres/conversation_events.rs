@@ -1,6 +1,6 @@
 //! Conversation events: per-account references to a conversation that appeared, changed or
 //! went away for that account, written in the transaction that made the change and read by
-//! `/api/v1/sync?include=conversations` in the same stream as message events.
+//! `/api/sync?include=conversations` in the same stream as message events.
 
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;

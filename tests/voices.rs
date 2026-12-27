@@ -50,7 +50,7 @@ async fn the_catalog_is_public_and_every_account_has_a_deterministic_default_voi
     let app = TestApp::start_with_speech(&deepgram, |_| {}).await?;
     let p = people(&app).await;
     let catalog = app
-        .call(Method::GET, "/api/v1/voices", None, None, &[])
+        .call(Method::GET, "/api/voices", None, None, &[])
         .await?;
     expect_status(&catalog, StatusCode::OK)?;
     assert_eq!(catalog.1["model"], "eleven_v4");
@@ -73,7 +73,7 @@ async fn the_catalog_is_public_and_every_account_has_a_deterministic_default_voi
     let ada = app.accounts.token(&p.ada);
     let catalog = VoiceCatalog::default();
     for (who, uuid) in [("c:ada", "a8K"), ("si:scout", "Sc0"), ("Bb2", "Bb2")] {
-        let view = app.get(&format!("/api/v1/voices/{who}"), &ada).await?;
+        let view = app.get(&format!("/api/voices/{who}"), &ada).await?;
         expect_status(&view, StatusCode::OK)?;
         let expected = catalog.default_for(uuid);
         assert_eq!(view.1["voice"]["key"], expected.key.as_str(), "{who}");
@@ -87,24 +87,24 @@ async fn the_catalog_is_public_and_every_account_has_a_deterministic_default_voi
         assert_eq!(view.1["updated_at"], Value::Null);
         assert_eq!(view.1["account"]["uuid"], uuid);
     }
-    let own = app.get("/api/v1/voices/c:ada", &ada).await?;
+    let own = app.get("/api/voices/c:ada", &ada).await?;
     assert_eq!(own.1["account"]["id"], "c:ada");
     assert_eq!(
         own.1["can_change"], true,
         "an account chooses its own voice"
     );
-    let silicon = app.get("/api/v1/voices/si:scout", &ada).await?;
+    let silicon = app.get("/api/voices/si:scout", &ada).await?;
     assert_eq!(
         silicon.1["can_change"], true,
         "a custodian chooses its Silicon's voice"
     );
-    let other = app.get("/api/v1/voices/c:bob", &ada).await?;
+    let other = app.get("/api/voices/c:bob", &ada).await?;
     assert_eq!(other.1["can_change"], false);
     let anonymous = app
-        .call(Method::GET, "/api/v1/voices/c:ada", None, None, &[])
+        .call(Method::GET, "/api/voices/c:ada", None, None, &[])
         .await?;
     assert_eq!(anonymous.0, StatusCode::UNAUTHORIZED);
-    let nobody = app.get("/api/v1/voices/c:nobody-here", &ada).await?;
+    let nobody = app.get("/api/voices/c:nobody-here", &ada).await?;
     assert_eq!(nobody.0, StatusCode::NOT_FOUND, "{}", nobody.1);
     app.close().await
 }
@@ -122,7 +122,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
     // A Silicon chooses its own voice; the answer is a `voice` envelope.
     let request = Request::builder()
         .method(Method::PUT)
-        .uri("/api/v1/voices/si:scout")
+        .uri("/api/voices/si:scout")
         .header("authorization", format!("Bearer {scout}"))
         .header("content-type", "application/json")
         .body(Body::from(
@@ -141,7 +141,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
     let custodian = app
         .call(
             Method::PUT,
-            "/api/v1/voices/si:scout",
+            "/api/voices/si:scout",
             Some(&ada),
             Some(json!({"voice": "hope"})),
             &[],
@@ -151,7 +151,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
     assert_eq!(custodian.1["voice"]["key"], "hope");
     assert_eq!(custodian.1["chosen_by"]["id"], "c:ada");
     assert_eq!(custodian.1["chosen_by"]["type"], "carbon");
-    let seen_by_bob = app.get("/api/v1/voices/si:scout", &bob).await?;
+    let seen_by_bob = app.get("/api/voices/si:scout", &bob).await?;
     assert_eq!(seen_by_bob.1["voice"]["key"], "hope");
     assert_eq!(seen_by_bob.1["can_change"], false);
 
@@ -159,7 +159,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
     let stranger = app
         .call(
             Method::PUT,
-            "/api/v1/voices/si:scout",
+            "/api/voices/si:scout",
             Some(&bob),
             Some(json!({"voice": "mark"})),
             &[],
@@ -177,7 +177,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
     let carbon = app
         .call(
             Method::PUT,
-            "/api/v1/voices/c:ada",
+            "/api/voices/c:ada",
             Some(&bob),
             Some(json!({"voice": "mark"})),
             &[],
@@ -187,7 +187,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
     let reset_by_stranger = app
         .call(
             Method::DELETE,
-            "/api/v1/voices/si:scout",
+            "/api/voices/si:scout",
             Some(&bob),
             None,
             &[],
@@ -199,7 +199,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
     let unknown = app
         .call(
             Method::PUT,
-            "/api/v1/voices/c:ada",
+            "/api/voices/c:ada",
             Some(&ada),
             Some(json!({"voice": "george"})),
             &[],
@@ -214,7 +214,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
     let extra = app
         .call(
             Method::PUT,
-            "/api/v1/voices/c:ada",
+            "/api/voices/c:ada",
             Some(&ada),
             Some(json!({"voice": "mark", "speed": 2})),
             &[],
@@ -232,7 +232,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
         let set = app
             .call(
                 Method::PUT,
-                "/api/v1/voices/c:ada",
+                "/api/voices/c:ada",
                 Some(&ada),
                 Some(json!({"voice": "jamal"})),
                 &key,
@@ -244,7 +244,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
     let conflict = app
         .call(
             Method::PUT,
-            "/api/v1/voices/c:ada",
+            "/api/voices/c:ada",
             Some(&ada),
             Some(json!({"voice": "jessa"})),
             &key,
@@ -256,7 +256,7 @@ async fn voices_are_chosen_by_the_account_or_its_custodian_and_reset_to_the_defa
     let reset = app
         .call(
             Method::DELETE,
-            "/api/v1/voices/si:scout",
+            "/api/voices/si:scout",
             Some(&scout),
             None,
             &[],
@@ -281,7 +281,7 @@ async fn a_chosen_voice_that_left_the_catalog_falls_back_to_the_default() -> Res
     let chosen = app
         .call(
             Method::PUT,
-            "/api/v1/voices/c:ada",
+            "/api/voices/c:ada",
             Some(&ada),
             Some(json!({"voice": "mark"})),
             &[],
@@ -291,7 +291,7 @@ async fn a_chosen_voice_that_left_the_catalog_falls_back_to_the_default() -> Res
     sqlx::query("UPDATE account_voices SET voice_key = 'george' WHERE account_uuid = 'a8K'")
         .execute(app.state.store.pool())
         .await?;
-    let view = app.get("/api/v1/voices/c:ada", &ada).await?;
+    let view = app.get("/api/voices/c:ada", &ada).await?;
     assert_eq!(
         view.1["voice"]["key"],
         VoiceCatalog::default().default_for("a8K").key.as_str()
@@ -306,17 +306,17 @@ async fn sign_in_discovery_and_me_describe_speech() -> Result<(), BoxError> {
     let app = TestApp::start_with_speech(&deepgram, |speech| speech.renders_per_minute = 7).await?;
     let p = people(&app).await;
     let accounts = app
-        .call(Method::GET, "/api/v1/accounts", None, None, &[])
+        .call(Method::GET, "/api/accounts", None, None, &[])
         .await?;
     expect_status(&accounts, StatusCode::OK)?;
     let speech = &accounts.1["speech"];
     assert_eq!(speech["enabled"], true);
     assert_eq!(speech["model"], "eleven_v4");
     assert_eq!(speech["stt_model"], "nova-3");
-    assert_eq!(speech["voices_path"], "/api/v1/voices");
+    assert_eq!(speech["voices_path"], "/api/voices");
     assert_eq!(speech["limits"]["renders_per_minute"], 7);
     assert_eq!(speech["limits"]["script_characters"], 5000);
-    let me = app.get("/api/v1/me", &app.accounts.token(&p.ada)).await?;
+    let me = app.get("/api/me", &app.accounts.token(&p.ada)).await?;
     expect_status(&me, StatusCode::OK)?;
     assert_eq!(me.1["speech"]["enabled"], true);
     assert_eq!(
@@ -325,22 +325,22 @@ async fn sign_in_discovery_and_me_describe_speech() -> Result<(), BoxError> {
     );
     assert_eq!(me.1["speech"]["voice"]["chosen"], false);
     let contracts = app
-        .call(Method::GET, "/api/v1/contracts", None, None, &[])
+        .call(Method::GET, "/api/contracts", None, None, &[])
         .await?;
     assert_eq!(
         contracts.1["features"]["speech"]["voices_path"],
-        "/api/v1/voices"
+        "/api/voices"
     );
     app.close().await?;
 
     // Without a Deepgram key the same documents say speech is off.
     let off = TestApp::start().await?;
     let accounts = off
-        .call(Method::GET, "/api/v1/accounts", None, None, &[])
+        .call(Method::GET, "/api/accounts", None, None, &[])
         .await?;
     assert_eq!(accounts.1["speech"]["enabled"], false);
     let catalog = off
-        .call(Method::GET, "/api/v1/voices", None, None, &[])
+        .call(Method::GET, "/api/voices", None, None, &[])
         .await?;
     assert_eq!(catalog.1["enabled"], false);
     assert_eq!(keys(&catalog.1).len(), 5, "the catalog is still listed");

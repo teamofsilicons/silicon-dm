@@ -13,7 +13,7 @@ use std::time::Duration;
 pub const MAX_SCRIPT_CHARACTERS: usize = 5000;
 /// The largest audio DM transcribes in one request by default (`DM_TRANSCRIBE_MAX_BYTES`).
 pub const DEFAULT_TRANSCRIBE_MAX_BYTES: u64 = 100 * 1024 * 1024;
-/// The audio types `POST /api/v1/speech/transcriptions` accepts.
+/// The audio types `POST /api/speech/transcriptions` accepts.
 pub const TRANSCRIPTION_TYPES: &[&str] = &[
     "audio/webm",
     "audio/ogg",

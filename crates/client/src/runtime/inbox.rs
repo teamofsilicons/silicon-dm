@@ -1,4 +1,4 @@
-//! Reading DM's sync feed (`GET /api/v1/sync`) with a profile's sign-in: one page
+//! Reading DM's sync feed (`GET /api/sync`) with a profile's sign-in: one page
 //! ([`LocalRuntime::sync_page`], `dm sync`) or a stream of new message references with their
 //! current messages ([`LocalRuntime::inbox`], `dm inbox --watch`).
 //!

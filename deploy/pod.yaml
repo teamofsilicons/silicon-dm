@@ -55,6 +55,6 @@ scale: { min: 1, max: 6, cpu_percent: 70 }
 max_request_mb: 128                           # a recording to transcribe is at most 100 MB; everything else 3 MiB
 max_request_seconds: 610                      # a transcription; speech at most 200, a waiting sync 30, all else 15
 stop_seconds: 30                              # done after 25
-live_connections: false                       # clients wait for news with GET /api/v1/sync?wait=30, answered within 30 s
+live_connections: false                       # clients wait for news with GET /api/sync?wait=30, answered within 30 s
 jobs: []                                      # timed work runs inside, once for all copies
 data_today: rds
