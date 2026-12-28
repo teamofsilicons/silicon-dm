@@ -16,8 +16,8 @@ test("Ting receiver connects, wakes DM recovery, and refuses a different account
     const commands: Record<string, unknown>[] = [];
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
-    page.on("request", request => { if (request.url().includes("/api/sync?")) syncs++; });
-    await page.route("http://127.0.0.1:4748/me", route => {
+    page.on("request", request => { if (request.url().includes("/api/v1/sync?")) syncs++; });
+    await page.route("http://127.0.0.1:4748/v1/me", route => {
       checks++;
       return route.fulfill({ contentType: "application/json", headers: { "Access-Control-Allow-Origin": BASE, "Access-Control-Allow-Credentials": "true" }, body: JSON.stringify({ authenticated: true, uuid: identity.uuid, kind: identity.kind }) });
     });

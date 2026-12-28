@@ -18,7 +18,7 @@ use support::{
 const CONVERSATION: &str = "c:ada::c:bob";
 
 fn path(message: &str) -> String {
-    format!("/api/conversations/{CONVERSATION}/messages/{message}/reactions")
+    format!("/api/v1/conversations/{CONVERSATION}/messages/{message}/reactions")
 }
 
 async fn react(
@@ -51,7 +51,7 @@ async fn unreact(
 async fn send(app: &TestApp, token: &str, text: &str) -> Result<Value, BoxError> {
     let sent = app
         .post(
-            &format!("/api/conversations/{CONVERSATION}/messages"),
+            &format!("/api/v1/conversations/{CONVERSATION}/messages"),
             token,
             json!({"message": text}),
         )
@@ -110,20 +110,20 @@ async fn people() -> Result<People, BoxError> {
     // Opens the conversation, so every account is known to DM.
     let opened = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada,
             json!({"recipient_id": "c:bob", "message": "hello"}),
         )
         .await?;
     expect_status(&opened, StatusCode::ACCEPTED)?;
-    app.get("/api/me", &cyd).await?;
+    app.get("/api/v1/me", &cyd).await?;
     Ok(People { app, ada, bob, cyd })
 }
 
 #[tokio::test]
 async fn reactions_reach_everyone_and_count_each_account_once() -> Result<(), BoxError> {
     let People { app, ada, bob, cyd } = people().await?;
-    let start = app.get("/api/sync?reset=true", &ada).await?;
+    let start = app.get("/api/v1/sync?reset=true", &ada).await?;
     let cursor = start.1["cursor"].as_str().unwrap_or_default().to_owned();
     let message = code(&send(&app, &ada, "react to me").await?);
 
@@ -160,7 +160,7 @@ async fn reactions_reach_everyone_and_count_each_account_once() -> Result<(), Bo
 
     // Ada's other devices hear of it in her sync feed, as of an edit.
     let feed = app
-        .get(&format!("/api/sync?cursor={cursor}"), &ada)
+        .get(&format!("/api/v1/sync?cursor={cursor}"), &ada)
         .await?;
     assert!(
         feed.1["events"]
@@ -201,7 +201,7 @@ async fn reactions_reach_everyone_and_count_each_account_once() -> Result<(), Bo
     assert_eq!(reactions(&twice.1)[0].1, 1);
     let read = app
         .get(
-            &format!("/api/conversations/{CONVERSATION}/messages/{message}"),
+            &format!("/api/v1/conversations/{CONVERSATION}/messages/{message}"),
             &bob,
         )
         .await?;
@@ -211,7 +211,7 @@ async fn reactions_reach_everyone_and_count_each_account_once() -> Result<(), Bo
     let deleted = app
         .call(
             Method::DELETE,
-            &format!("/api/conversations/{CONVERSATION}/messages/{message}"),
+            &format!("/api/v1/conversations/{CONVERSATION}/messages/{message}"),
             Some(&ada),
             None,
             &[],
@@ -298,7 +298,7 @@ async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result
     // Ada adds one; her name is lowercased, and the same picture again is the same emoji.
     let added = app
         .post(
-            "/api/emojis",
+            "/api/v1/emojis",
             &ada,
             json!({"name": "S2", "image_url": picture}),
         )
@@ -307,7 +307,7 @@ async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result
     assert_eq!(added.1["name"], "s2");
     let again = app
         .post(
-            "/api/emojis",
+            "/api/v1/emojis",
             &ada,
             json!({"name": "other", "image_url": picture}),
         )
@@ -317,7 +317,7 @@ async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result
     // Another picture under a name she has takes the next number.
     let numbered = app
         .post(
-            "/api/emojis",
+            "/api/v1/emojis",
             &ada,
             json!({"name": "s2", "image_url": "https://example.com/other.png"}),
         )
@@ -326,7 +326,7 @@ async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result
     assert_eq!(numbered.1["name"], "s21");
     let bad = app
         .post(
-            "/api/emojis",
+            "/api/v1/emojis",
             &ada,
             json!({"name": "no spaces", "image_url": picture}),
         )
@@ -334,7 +334,7 @@ async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result
     assert_eq!(bad.0, StatusCode::UNPROCESSABLE_ENTITY, "{}", bad.1);
     let insecure = app
         .post(
-            "/api/emojis",
+            "/api/v1/emojis",
             &ada,
             json!({"name": "plain", "image_url": "http://example.com/a.png"}),
         )
@@ -345,7 +345,7 @@ async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result
         "{}",
         insecure.1
     );
-    let mine = app.get("/api/emojis", &ada).await?;
+    let mine = app.get("/api/v1/emojis", &ada).await?;
     expect_status(&mine, StatusCode::OK)?;
     let names: Vec<&str> = mine.1["items"]
         .as_array()
@@ -388,7 +388,7 @@ async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result
     // Bob saves it: he has no s2 yet. Saving a picture under a name he has numbers it.
     let saved = app
         .post(
-            "/api/emojis",
+            "/api/v1/emojis",
             &bob,
             json!({"name": "s2", "image_url": picture}),
         )
@@ -402,7 +402,7 @@ async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result
     ] {
         let saved = app
             .post(
-                "/api/emojis",
+                "/api/v1/emojis",
                 &bob,
                 json!({"name": "party", "image_url": url}),
             )
@@ -413,16 +413,16 @@ async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result
 
     // Removing it from Ada's collection leaves the message and the reaction as sent.
     let removed = app
-        .call(Method::DELETE, "/api/emojis/s2", Some(&ada), None, &[])
+        .call(Method::DELETE, "/api/v1/emojis/s2", Some(&ada), None, &[])
         .await?;
     assert_eq!(removed.0, StatusCode::NO_CONTENT, "{}", removed.1);
     let gone = app
-        .call(Method::DELETE, "/api/emojis/s2", Some(&ada), None, &[])
+        .call(Method::DELETE, "/api/v1/emojis/s2", Some(&ada), None, &[])
         .await?;
     assert_eq!(gone.0, StatusCode::NOT_FOUND, "{}", gone.1);
     let read = app
         .get(
-            &format!("/api/conversations/{CONVERSATION}/messages/{message}"),
+            &format!("/api/v1/conversations/{CONVERSATION}/messages/{message}"),
             &bob,
         )
         .await?;
@@ -432,7 +432,7 @@ async fn custom_emoji_are_named_sent_reacted_and_saved_with_a_number() -> Result
     let edited = app
         .call(
             Method::PATCH,
-            &format!("/api/conversations/{CONVERSATION}/messages/{message}"),
+            &format!("/api/v1/conversations/{CONVERSATION}/messages/{message}"),
             Some(&ada),
             Some(json!({"message": "now :s21:"})),
             &[],

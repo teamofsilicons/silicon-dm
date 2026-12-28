@@ -142,8 +142,8 @@ function ask(route, line, more = {}) {
 export async function everyRoute(s) {
   const routes = table(s);
   begin('the table');
-  const named = Object.keys(routes).map((route) => route.replace(' ', ' /api'));
-  const rest = routerRoutes().filter((route) => !named.includes(route) && ![...PUBLIC].map((one) => one.replace(' ', ' /api')).includes(route) && !PROBES.includes(route) && route !== 'POST /webhook/');
+  const named = Object.keys(routes).map((route) => route.replace(' ', ' /api/v1'));
+  const rest = routerRoutes().filter((route) => !named.includes(route) && ![...PUBLIC].map((one) => one.replace(' ', ' /api/v1')).includes(route) && !PROBES.includes(route) && route !== 'POST /webhook/');
   check('names every route that needs a sign-in', rest.length === 0, rest.join(', '));
   excuse(['sign-in', 'app'], 'needs no sign-in', ...PUBLIC, ...PROBES);
   excuse(['others'], 'the same for everybody', ...PUBLIC, ...PROBES);

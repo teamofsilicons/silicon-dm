@@ -29,7 +29,7 @@ export async function people(s) {
   good('me, a Carbon', await get('/me', ada), 200, (data) => data.account.id === ada.id && data.account.uuid === ada.uuid && data.account.type === 'carbon' && data.custodian === null && data.custodian_of.some((one) => one.id === lab.id) && data.via_app === null);
   good('me, a Silicon with its custodian', await get('/me', lab), 200, (data) => data.account.id === lab.id && data.account.type === 'silicon' && data.custodian.id === ada.id && data.custodian_of.length === 0 && ['mark', 'brittney', 'jamal', 'jessa', 'hope'].includes(data.speech.voice.key));
   allowed('me shows each account itself alone', await get('/me', cyd), 200, (data) => data.account.id === cyd.id && data.custodian_of.length === 0);
-  good('delivery goes through Ting', await until(() => get('/delivery', ada), (answer) => answer.data?.enrolled), 200, (data) => data.transport === 'ting' && data.enrolled === true && data.sync_path === '/api/sync');
+  good('delivery goes through Ting', await until(() => get('/delivery', ada), (answer) => answer.data?.enrolled), 200, (data) => data.transport === 'ting' && data.enrolled === true && data.sync_path === '/api/v1/sync');
   excuse(['others'], 'says nothing of anybody else', 'GET /delivery', 'GET /gifs/trending', 'GET /gifs/search', 'POST /reports', 'POST /speech/transcriptions');
 
   begin('contacts');
@@ -65,7 +65,7 @@ export async function people(s) {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   const form = (bytes) => ({ body: Buffer.concat([Buffer.from('--edge\r\ncontent-disposition: form-data; name="file"; filename="a.png"\r\ncontent-type: image/png\r\n\r\n'), bytes, Buffer.from('\r\n--edge--\r\n')]), headers: { 'content-type': 'multipart/form-data; boundary=edge' } });
   const photo = await call('POST', '/contact-photos', { as: ada, ...form(png) });
-  good('a photo is taken', photo, 200, (data) => /^[0-9a-f-]{36}$/.test(data.id) && data.url === `/api/contact-photos/${data.id}`);
+  good('a photo is taken', photo, 200, (data) => /^[0-9a-f-]{36}$/.test(data.id) && data.url === `/api/v1/contact-photos/${data.id}`);
   good('and shown', await call('GET', photo.data.url, { as: ada }), 200, (_, answer) => answer.bytes.includes(png) && answer.headers.get('content-type') === 'image/png' && answer.headers.get('x-content-type-options') === 'nosniff' && /private/.test(answer.headers.get('cache-control')));
   refused('input', 'a photo that is no form', await call('POST', '/contact-photos', { as: ada, body: png, headers: { 'content-type': 'image/png' } }), 422, 'validation_error');
   refused('input', 'a photo of an id that is none', await get('/contact-photos/none', ada), 422, 'validation_error');

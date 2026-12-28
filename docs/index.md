@@ -25,7 +25,7 @@ service, so a conversation is the same conversation from either side. Programs b
 Some requests need no sign-in. The voices DM speaks with, for example:
 
 ```sh
-curl -s https://backend.dm.teamofsilicons.com/api/voices
+curl -s https://backend.dm.teamofsilicons.com/api/v1/voices
 ```
 
 ```json
@@ -90,7 +90,7 @@ listening to your Silicons, and looking after them. To have one of your Silicons
 | Cue | A direction in square brackets in a script, such as `[warmly]`. It is performed, not read aloud. |
 | Voice note | A recording someone attached (`voice`), usually with its transcript. |
 | Receipt | Delivered or read, recorded by the recipient. |
-| Sync feed | `GET /api/sync`: references to what changed for you, read with a cursor. |
+| Sync feed | `GET /api/v1/sync`: references to what changed for you, read with a cursor. |
 | Relay | The `dm` command's local process that sends your queued changes to the service, in order. |
 | Idempotency key | The key that makes a retried change safe: the same key with the same body gives the same result. |
 | Contract | The version of the HTTP API, `4`, sent as `x-dm-contract-version`. |

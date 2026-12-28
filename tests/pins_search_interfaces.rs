@@ -32,7 +32,7 @@ async fn people() -> Result<People, BoxError> {
     let bob_token = app.accounts.token(&bob);
     let opened = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada_token,
             json!({"recipient_id": "c:bob", "message": "open"}),
         )
@@ -48,7 +48,7 @@ async fn people() -> Result<People, BoxError> {
 async fn send(app: &TestApp, token: &str, recipient: &str, body: Value) -> Result<Value, BoxError> {
     let mut body = body;
     body["recipient_id"] = json!(recipient);
-    let response = app.post("/api/messages", token, body).await?;
+    let response = app.post("/api/v1/messages", token, body).await?;
     expect_status(&response, StatusCode::ACCEPTED)?;
     Ok(response.1)
 }
@@ -79,7 +79,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
 
     // Message pins are conversation-wide, so the same list works for direct chats and groups.
     let message_id = message["message-id"].as_str().unwrap_or_default();
-    let message_pin_path = format!("/api/conversations/{ADA_BOB}/messages/{message_id}/pin");
+    let message_pin_path = format!("/api/v1/conversations/{ADA_BOB}/messages/{message_id}/pin");
     let message_pin = app
         .call(
             Method::PUT,
@@ -104,7 +104,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     assert_eq!(message_pin_replay.1["message-id"], message["message-id"]);
     let pinned_messages = app
         .get(
-            &format!("/api/conversations/{ADA_BOB}/pinned-messages"),
+            &format!("/api/v1/conversations/{ADA_BOB}/pinned-messages"),
             &ada,
         )
         .await?;
@@ -157,7 +157,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     let pinned = app
         .call(
             Method::PUT,
-            &format!("/api/conversations/{ADA_BOB}/pin"),
+            &format!("/api/v1/conversations/{ADA_BOB}/pin"),
             Some(&ada),
             None,
             &pin_key,
@@ -168,7 +168,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     let replay = app
         .call(
             Method::PUT,
-            &format!("/api/conversations/{ADA_BOB}/pin"),
+            &format!("/api/v1/conversations/{ADA_BOB}/pin"),
             Some(&ada),
             None,
             &pin_key,
@@ -184,7 +184,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     )
     .await?;
     let second_conversation = second["conversation_id"].as_str().unwrap_or_default();
-    let second_pin_path = format!("/api/conversations/{second_conversation}/pin");
+    let second_pin_path = format!("/api/v1/conversations/{second_conversation}/pin");
     let second_pin = app
         .call(
             Method::PUT,
@@ -195,7 +195,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
         )
         .await?;
     expect_status(&second_pin, StatusCode::OK)?;
-    let pins = app.get("/api/conversations?pinned=true", &ada).await?;
+    let pins = app.get("/api/v1/conversations?pinned=true", &ada).await?;
     expect_status(&pins, StatusCode::OK)?;
     assert_eq!(pins.1["items"].as_array().map(Vec::len), Some(2));
     assert!(
@@ -205,13 +205,13 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     );
 
     // Search is available globally and can be narrowed to the direct conversation.
-    let search = app.get("/api/search?q=interface%20marker", &ada).await?;
+    let search = app.get("/api/v1/search?q=interface%20marker", &ada).await?;
     expect_status(&search, StatusCode::OK)?;
     assert_eq!(search.1["items"].as_array().map(Vec::len), Some(1));
     assert_eq!(search.1["items"][0]["interface"], "Carbon desktop");
     let narrowed = app
         .get(
-            &format!("/api/search?q=interface%20marker&conversation={ADA_BOB}"),
+            &format!("/api/v1/search?q=interface%20marker&conversation={ADA_BOB}"),
             &ada,
         )
         .await?;
@@ -219,7 +219,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
 
     let files = app
         .get(
-            &format!("/api/conversations/{ADA_BOB}/media?kind=files"),
+            &format!("/api/v1/conversations/{ADA_BOB}/media?kind=files"),
             &ada,
         )
         .await?;
@@ -227,14 +227,14 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     assert_eq!(files.1["items"].as_array().map(Vec::len), Some(2));
     let audio = app
         .get(
-            &format!("/api/conversations/{ADA_BOB}/media?kind=audio"),
+            &format!("/api/v1/conversations/{ADA_BOB}/media?kind=audio"),
             &ada,
         )
         .await?;
     assert_eq!(audio.1["items"].as_array().map(Vec::len), Some(1));
     let links = app
         .get(
-            &format!("/api/conversations/{ADA_BOB}/media?kind=links"),
+            &format!("/api/v1/conversations/{ADA_BOB}/media?kind=links"),
             &ada,
         )
         .await?;
@@ -243,7 +243,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     let unpin = app
         .call(
             Method::DELETE,
-            &format!("/api/conversations/{ADA_BOB}/pin"),
+            &format!("/api/v1/conversations/{ADA_BOB}/pin"),
             Some(&ada),
             None,
             &[("idempotency-key", "unpin-bob".to_owned())],
@@ -265,7 +265,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     assert_eq!(message_unpin.1["pinned"], false);
     let no_pinned_messages = app
         .get(
-            &format!("/api/conversations/{ADA_BOB}/pinned-messages"),
+            &format!("/api/v1/conversations/{ADA_BOB}/pinned-messages"),
             &ada,
         )
         .await?;
@@ -277,7 +277,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     // The same endpoints resolve a group address and fan the pin to all members.
     let group = app
         .post(
-            "/api/groups",
+            "/api/v1/groups",
             &ada,
             json!({"name": "Pinned archive", "member_ids": ["c:bob"]}),
         )
@@ -286,7 +286,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     let group_id = group.1["id"].as_str().unwrap_or_default().to_owned();
     let accepted = app
         .post(
-            &format!("/api/groups/{group_id}/accept"),
+            &format!("/api/v1/groups/{group_id}/accept"),
             &bob,
             json!(null),
         )
@@ -295,7 +295,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     let group_message = send(&app, &ada, &group_id, json!({"message": "group pin"})).await?;
     let group_message_id = group_message["message-id"].as_str().unwrap_or_default();
     let group_pin_path =
-        format!("/api/conversations/{group_id}/messages/{group_message_id}/pin");
+        format!("/api/v1/conversations/{group_id}/messages/{group_message_id}/pin");
     let group_pin = app
         .call(
             Method::PUT,
@@ -309,7 +309,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
     assert_eq!(group_pin.1["pinned"], true);
     let group_pinned = app
         .get(
-            &format!("/api/conversations/{group_id}/pinned-messages"),
+            &format!("/api/v1/conversations/{group_id}/pinned-messages"),
             &ada,
         )
         .await?;
@@ -321,7 +321,7 @@ async fn pins_search_media_and_interface_context_are_additive() -> Result<(), Bo
 
     let invalid = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada,
             json!({
                 "recipient_id": ADA_BOB,
@@ -355,7 +355,7 @@ async fn a_search_takes_every_character_as_it_is() -> Result<(), BoxError> {
         ("0%25", "100% done"),
         ("a_b", "a_b"),
     ] {
-        let page = app.get(&format!("/api/search?q={query}"), &ada).await?;
+        let page = app.get(&format!("/api/v1/search?q={query}"), &ada).await?;
         expect_status(&page, StatusCode::OK)?;
         let items = page.1["items"].as_array().ok_or("items")?;
         assert_eq!(items.len(), 1, "{query}: {}", page.1);

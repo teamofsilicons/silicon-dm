@@ -163,7 +163,7 @@ def ended():
 def healthy():
     for what, url, check in [
         ('the service', 'http://127.0.0.1:8081/ready', lambda r: r.status == 204),
-        ('speech', 'http://127.0.0.1:8081/api/voices', lambda r: json.loads(r.read())['data']['enabled'] is True),
+        ('speech', 'http://127.0.0.1:8081/api/v1/voices', lambda r: json.loads(r.read())['data']['enabled'] is True),
     ]:
         deadline = time.monotonic() + 30
         while not answers(url, check):

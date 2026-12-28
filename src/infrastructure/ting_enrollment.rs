@@ -129,7 +129,7 @@ async fn enrol(state: &AppState, context: &AuthContext) -> AppResult<()> {
     }
 }
 
-/// `POST {ting}/subscriptions` with a User verification proof; the subscription id or
+/// `POST {ting}/v1/subscriptions` with a User verification proof; the subscription id or
 /// a short failure code.
 async fn subscribe(
     state: &AppState,
@@ -138,7 +138,7 @@ async fn subscribe(
     app_id: &str,
     account: &str,
 ) -> Result<String, String> {
-    endpoint.set_path("/subscriptions");
+    endpoint.set_path("/v1/subscriptions");
     let response = http()
         .post(endpoint)
         .timeout(state.settings.ting.request_timeout)

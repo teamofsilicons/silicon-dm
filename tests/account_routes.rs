@@ -23,34 +23,34 @@ use wiremock::{
 /// Every authenticated route family of contract 4, with a body where one is needed.
 fn route_families() -> Vec<(Method, &'static str, Option<Value>)> {
     vec![
-        (Method::GET, "/api/me", None),
-        (Method::GET, "/api/delivery", None),
-        (Method::GET, "/api/sync", None),
-        (Method::GET, "/api/conversations", None),
+        (Method::GET, "/api/v1/me", None),
+        (Method::GET, "/api/v1/delivery", None),
+        (Method::GET, "/api/v1/sync", None),
+        (Method::GET, "/api/v1/conversations", None),
         (
             Method::POST,
-            "/api/conversations",
+            "/api/v1/conversations",
             Some(json!({"participant_ids": ["c:ada"]})),
         ),
         (
             Method::POST,
-            "/api/messages",
+            "/api/v1/messages",
             Some(json!({"recipient_id": "c:ada", "message": "hi"})),
         ),
-        (Method::GET, "/api/conversations/c:ada/messages", None),
-        (Method::GET, "/api/conversations/c:ada/draft", None),
-        (Method::GET, "/api/groups/g:missing", None),
-        (Method::POST, "/api/groups", Some(json!({"name": "Ops"}))),
-        (Method::GET, "/api/invitations", None),
-        (Method::GET, "/api/allow-list", None),
-        (Method::GET, "/api/presence/c:ada", None),
-        (Method::DELETE, "/api/presence/devices/laptop", None),
-        (Method::GET, "/api/gifs/trending", None),
-        (Method::GET, "/api/gifs/search?q=party", None),
-        (Method::GET, "/api/gifs/recent", None),
+        (Method::GET, "/api/v1/conversations/c:ada/messages", None),
+        (Method::GET, "/api/v1/conversations/c:ada/draft", None),
+        (Method::GET, "/api/v1/groups/g:missing", None),
+        (Method::POST, "/api/v1/groups", Some(json!({"name": "Ops"}))),
+        (Method::GET, "/api/v1/invitations", None),
+        (Method::GET, "/api/v1/allow-list", None),
+        (Method::GET, "/api/v1/presence/c:ada", None),
+        (Method::DELETE, "/api/v1/presence/devices/laptop", None),
+        (Method::GET, "/api/v1/gifs/trending", None),
+        (Method::GET, "/api/v1/gifs/search?q=party", None),
+        (Method::GET, "/api/v1/gifs/recent", None),
         (
             Method::POST,
-            "/api/reports",
+            "/api/v1/reports",
             Some(json!({"message": "broken", "client_version": "dm 0.15.0"})),
         ),
     ]
@@ -102,13 +102,13 @@ async fn every_api_route_needs_the_accounts_own_sign_in() -> Result<(), BoxError
         let expected = match (verb.as_str(), route) {
             (
                 "GET",
-                "/api/sync"
-                | "/api/conversations"
-                | "/api/conversations/c:ada/messages"
-                | "/api/conversations/c:ada/draft"
-                | "/api/groups/g:missing",
+                "/api/v1/sync"
+                | "/api/v1/conversations"
+                | "/api/v1/conversations/c:ada/messages"
+                | "/api/v1/conversations/c:ada/draft"
+                | "/api/v1/groups/g:missing",
             )
-            | ("POST", "/api/conversations" | "/api/messages") => "invalid_proof",
+            | ("POST", "/api/v1/conversations" | "/api/v1/messages") => "invalid_proof",
             _ => "proof_not_accepted",
         };
         assert_eq!(
@@ -119,12 +119,12 @@ async fn every_api_route_needs_the_accounts_own_sign_in() -> Result<(), BoxError
     }
     // Discovery and contract negotiation are the only API routes without a sign-in.
     expect_status(
-        &app.call(Method::GET, "/api/accounts", None, None, &[])
+        &app.call(Method::GET, "/api/v1/accounts", None, None, &[])
             .await?,
         StatusCode::OK,
     )?;
     let contracts = app
-        .call(Method::GET, "/api/contracts", None, None, &[])
+        .call(Method::GET, "/api/v1/contracts", None, None, &[])
         .await?;
     expect_status(&contracts, StatusCode::OK)?;
     assert_eq!(contracts.1["identity"]["provider"], "silicon-accounts");
@@ -134,7 +134,7 @@ async fn every_api_route_needs_the_accounts_own_sign_in() -> Result<(), BoxError
     let old = app
         .call(
             Method::GET,
-            "/api/me",
+            "/api/v1/me",
             Some(&app.accounts.token(&ada)),
             None,
             &[("x-dm-contract-version", "3".to_owned())],
@@ -144,10 +144,10 @@ async fn every_api_route_needs_the_accounts_own_sign_in() -> Result<(), BoxError
     assert_eq!(old.1["error"]["code"], "unsupported_contract");
     // The IAM-era routes are gone.
     for retired in [
-        "/api/iam",
-        "/api/auth/me",
-        "/api/testing-environments",
-        "/api/delivery/authorization",
+        "/api/v1/iam",
+        "/api/v1/auth/me",
+        "/api/v1/testing-environments",
+        "/api/v1/delivery/authorization",
     ] {
         let gone = app
             .call(
@@ -191,42 +191,42 @@ async fn gifs_are_discovered_through_giphy_and_recent_ones_belong_to_each_carbon
         .mount(&app.accounts.server)
         .await;
     let ada_token = app.accounts.token(&ada);
-    let trending = app.get("/api/gifs/trending", &ada_token).await?;
+    let trending = app.get("/api/v1/gifs/trending", &ada_token).await?;
     expect_status(&trending, StatusCode::OK)?;
     assert_eq!(trending.1["items"][0]["provider_id"], "party-1");
     // Silicons may search too.
     let search = app
-        .get("/api/gifs/search?q=party", &app.accounts.token(&cos))
+        .get("/api/v1/gifs/search?q=party", &app.accounts.token(&cos))
         .await?;
     expect_status(&search, StatusCode::OK)?;
     assert_eq!(
         search.1["items"][0]["preview_url"],
         "https://media.giphy.com/party-small.gif"
     );
-    let bad = app.get("/api/gifs/search?q=%20", &ada_token).await?;
+    let bad = app.get("/api/v1/gifs/search?q=%20", &ada_token).await?;
     assert_eq!(bad.0, StatusCode::UNPROCESSABLE_ENTITY, "{}", bad.1);
 
     // c:ada sends a GIF to c:bob: it joins c:ada's recent GIFs, nobody else's.
     let sent = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada_token,
             json!({"recipient_id": "c:bob", "gif": {
                 "provider_id": "party-1", "url": "https://media.giphy.com/party.gif", "title": "Party"}}),
         )
         .await?;
     expect_status(&sent, StatusCode::ACCEPTED)?;
-    let recent = app.get("/api/gifs/recent", &ada_token).await?;
+    let recent = app.get("/api/v1/gifs/recent", &ada_token).await?;
     expect_status(&recent, StatusCode::OK)?;
     assert_eq!(recent.1["items"][0]["provider_id"], "party-1");
     let others = app
-        .get("/api/gifs/recent", &app.accounts.token(&bob))
+        .get("/api/v1/gifs/recent", &app.accounts.token(&bob))
         .await?;
     assert_eq!(others.1["items"].as_array().map(Vec::len), Some(0));
     // A Silicon's GIFs are not remembered (recent GIFs are a Carbon convenience).
     let to_ada = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &app.accounts.token(&cos),
             json!({"recipient_id": "c:ada", "gif": {
                 "provider_id": "party-1", "url": "https://media.giphy.com/party.gif"}}),
@@ -234,7 +234,7 @@ async fn gifs_are_discovered_through_giphy_and_recent_ones_belong_to_each_carbon
         .await?;
     expect_status(&to_ada, StatusCode::ACCEPTED)?;
     let silicon = app
-        .get("/api/gifs/recent", &app.accounts.token(&cos))
+        .get("/api/v1/gifs/recent", &app.accounts.token(&cos))
         .await?;
     assert_eq!(silicon.1["items"].as_array().map(Vec::len), Some(0));
     app.close().await
@@ -252,7 +252,7 @@ async fn reports_and_diagnostics_are_kept_per_account() -> Result<(), BoxError> 
     let first = app
         .call(
             Method::POST,
-            "/api/reports",
+            "/api/v1/reports",
             Some(&ada_token),
             Some(report.clone()),
             std::slice::from_ref(&key),
@@ -265,7 +265,7 @@ async fn reports_and_diagnostics_are_kept_per_account() -> Result<(), BoxError> 
     let replay = app
         .call(
             Method::POST,
-            "/api/reports",
+            "/api/v1/reports",
             Some(&ada_token),
             Some(report.clone()),
             std::slice::from_ref(&key),
@@ -275,7 +275,7 @@ async fn reports_and_diagnostics_are_kept_per_account() -> Result<(), BoxError> 
     let conflict = app
         .call(
             Method::POST,
-            "/api/reports",
+            "/api/v1/reports",
             Some(&ada_token),
             Some(json!({"message": "something else", "client_version": "dm 0.15.0"})),
             std::slice::from_ref(&key),
@@ -286,7 +286,7 @@ async fn reports_and_diagnostics_are_kept_per_account() -> Result<(), BoxError> 
     let bobs = app
         .call(
             Method::POST,
-            "/api/reports",
+            "/api/v1/reports",
             Some(&app.accounts.token(&bob)),
             Some(report.clone()),
             std::slice::from_ref(&key),
@@ -311,7 +311,7 @@ async fn reports_and_diagnostics_are_kept_per_account() -> Result<(), BoxError> 
         let more = app
             .call(
                 Method::POST,
-                "/api/reports",
+                "/api/v1/reports",
                 Some(&ada_token),
                 Some(json!({"message": format!("report {n}"), "client_version": "dm 0.15.0"})),
                 &[],
@@ -322,7 +322,7 @@ async fn reports_and_diagnostics_are_kept_per_account() -> Result<(), BoxError> 
     let limited = app
         .call(
             Method::POST,
-            "/api/reports",
+            "/api/v1/reports",
             Some(&ada_token),
             Some(json!({"message": "one too many", "client_version": "dm 0.15.0"})),
             &[],
@@ -354,7 +354,7 @@ async fn reports_and_diagnostics_are_kept_per_account() -> Result<(), BoxError> 
     let telemetry = app
         .call(
             Method::POST,
-            "/api/telemetry",
+            "/api/v1/telemetry",
             Some(&ada_token),
             Some(json!({"source": "cli", "event": "command", "success": true, "duration_ms": 5})),
             &[],
@@ -381,7 +381,7 @@ async fn requests_are_counted_in_memory_and_written_together() -> Result<(), Box
         .fetch_one(&pool)
     };
     for _ in 0..5 {
-        expect_status(&app.get("/api/me", &token).await?, StatusCode::OK)?;
+        expect_status(&app.get("/api/v1/me", &token).await?, StatusCode::OK)?;
     }
     assert_eq!(
         counted().await?,
@@ -389,7 +389,7 @@ async fn requests_are_counted_in_memory_and_written_together() -> Result<(), Box
         "the first request writes, the rest wait"
     );
     tokio::time::sleep(every).await;
-    expect_status(&app.get("/api/me", &token).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/v1/me", &token).await?, StatusCode::OK)?;
     assert_eq!(counted().await?, 6, "no request is lost");
 
     // A contract retired meanwhile is refused from the next write on, and stays refused.
@@ -401,7 +401,7 @@ async fn requests_are_counted_in_memory_and_written_together() -> Result<(), Box
     .await?;
     tokio::time::sleep(every).await;
     for _ in 0..2 {
-        let refused = app.get("/api/me", &token).await?;
+        let refused = app.get("/api/v1/me", &token).await?;
         expect_status(&refused, StatusCode::GONE)?;
         assert_eq!(refused.1["error"]["code"], "contract_sunset");
     }
@@ -417,9 +417,9 @@ async fn an_old_photo_link_is_handed_out_as_it_is_now_and_stays_saved_as_it_was(
     app.accounts.add_accounts(&[&ada, &bo]).await;
     let (ada_token, bo_token) = (app.accounts.token(&ada), app.accounts.token(&bo));
     for token in [&ada_token, &bo_token] {
-        assert_eq!(app.get("/api/me", token).await?.0, StatusCode::OK);
+        assert_eq!(app.get("/api/v1/me", token).await?.0, StatusCode::OK);
     }
-    let photo = "/photos/0190c3a2-7c1d-7e55-8a44-1f0f6f6f0a11";
+    let photo = "/v1/photos/0190c3a2-7c1d-7e55-8a44-1f0f6f6f0a11";
     let old = format!("https://accounts.teamofsilicons.com{photo}");
     let saved = "SELECT pfp_url FROM accounts WHERE uuid = 'a8K'";
     sqlx::query("UPDATE accounts SET pfp_url = $1 WHERE uuid = 'a8K'")
@@ -428,17 +428,17 @@ async fn an_old_photo_link_is_handed_out_as_it_is_now_and_stays_saved_as_it_was(
         .await?;
 
     let new = format!("https://backend.accounts.teamofsilicons.com{photo}");
-    let (_, me) = app.get("/api/me", &ada_token).await?;
+    let (_, me) = app.get("/api/v1/me", &ada_token).await?;
     assert_eq!(me["account"]["pfp_url"], new, "{me}");
     let (status, sent) = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada_token,
             json!({"recipient_id": "c:ben", "message": "hi"}),
         )
         .await?;
     assert_eq!(status, StatusCode::ACCEPTED, "{sent}");
-    let (_, list) = app.get("/api/conversations", &bo_token).await?;
+    let (_, list) = app.get("/api/v1/conversations", &bo_token).await?;
     assert!(list.to_string().contains(&new), "{list}");
     assert!(!list.to_string().contains(&old), "{list}");
     let kept: String = sqlx::query_scalar(saved)

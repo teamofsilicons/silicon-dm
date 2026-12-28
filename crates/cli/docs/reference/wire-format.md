@@ -12,13 +12,13 @@ related:
 
 # Wire format
 
-DM 0.17 uses HTTP contract **4** (`x-dm-contract-version: 4`). Explicit unsupported contract versions return 406. DM's WebSockets are retired; updates come from `GET /api/sync` (or through Ting where the service is configured for it).
+DM 0.17 uses HTTP contract **4** (`x-dm-contract-version: 4`). Explicit unsupported contract versions return 406. DM's WebSockets are retired; updates come from `GET /api/v1/sync` (or through Ting where the service is configured for it).
 
 Requests and responses use `{"type":"...","data":{...}}`. Full schemas and examples are in `openapi.yaml`.
 
 ## Conversations and identifiers
 
-`GET /api/conversations` lists normal DMs and accessible groups. Participants include everyone with access. Filter its items for groups; there is no separate GET `/groups`. Group summaries omit `is_public`, `version`, and `invited_members`; group administration endpoints retain policy details.
+`GET /api/v1/conversations` lists normal DMs and accessible groups. Participants include everyone with access. Filter its items for groups; there is no separate GET `/groups`. Group summaries omit `is_public`, `version`, and `invited_members`; group administration endpoints retain policy details.
 
 A direct conversation's address is its two accounts' current ids joined by `::` (`c:ada::si:scout`); a group's is its id (`g:engineering`, or a three-part id such as `g:tos:engineering` for groups created before contract 4); a conversation of three or more accounts that is not a group, and one kept only for its history, is addressed by its UUID ([identifiers and addresses](../learn/identifiers.md)). Accounts are named `{"type","id","uuid","display_name"?,"pfp_url"?}` with the current id; a Silicon adds `"custodian"`, its custodian named the same way, one level deep (DM 0.17; absent when DM knows no custodian). Message IDs use conversation-local lowercase base36 codes, starting at `000`, padded to three characters and expanding to `1000` after `zzz`. Legacy message/conversation UUID aliases remain accepted. Bundle IDs independently start at `001` in each conversation. A bundle reference is `{"id":"001","role":"display"}` on its summary or `{"id":"001","role":"member"}` on an original message.
 
@@ -97,8 +97,8 @@ message:
 `sticker` is null on every other message and on a tombstone. The picture is also the message's one attachment, which
 is what a client from before stickers shows; a client that knows stickers shows `sticker` and leaves that attachment
 out. Show it without a bubble at about 160 pixels, with `emoji` as its text alternative. `pack_id` names the pack it
-came from: `GET /api/sticker-packs/{pack_id}` reads the pack with every sticker in it and
-`PUT /api/stickers/{pack_id}` adds it to the reader's own stickers, so whoever gets a sticker can get its pack
+came from: `GET /api/v1/sticker-packs/{pack_id}` reads the pack with every sticker in it and
+`PUT /api/v1/stickers/{pack_id}` adds it to the reader's own stickers, so whoever gets a sticker can get its pack
 (404 once the pack is deleted). A sticker message is never edited (409 `conflict`): delete it and send another.
 
 A pack is `{id, name, description, published, owner?, credit?, installed, editable, installs, link, stickers}` with
@@ -147,7 +147,7 @@ Deletion sets `deleted_at` without appending history. Stored history is retained
 
 ## Updates
 
-`GET /api/sync?cursor=…&wait=30` returns references, not content:
+`GET /api/v1/sync?cursor=…&wait=30` returns references, not content:
 
 ```json
 {"type":"sync","data":{"events":[{"event_id":"5f0c…","sequence":41,"type":"message","conversation_id":"c:ada::si:scout","message_id":"00a"}],"cursor":"eyJ…","has_more":false,"upper_sequence":41}}
@@ -157,7 +157,7 @@ Deletion sets `deleted_at` without appending history. Stored history is retained
 `message_status` (delivered/read changed for a message you sent). Keep the cursor (even after an empty page), continue while `has_more`,
 deduplicate on `event_id` and fetch the message. `wait` (0 to 30 seconds) holds an empty page open
 until something arrives. 409 `sync_reset_required`: get `?reset=true`, refresh, continue. The
-retired `/api/ws` and `/api/ws/shared` answer 410 `delivery_moved`.
+retired `/api/v1/ws` and `/api/v1/ws/shared` answer 410 `delivery_moved`.
 
 With `include=conversations` (DM 0.17) the same feed also carries conversation events, in the same order and with
 their own `event_id` and `sequence`:
@@ -166,10 +166,10 @@ their own `event_id` and `sequence`:
 {"event_id":"0199f2a1-5d0e-7c11-9a43-0c6f9b8e2d11","sequence":42,"type":"conversation","conversation_id":"g:launch-week","change":"renamed"}
 ```
 
-`conversation_id` is the conversation's id as `GET /api/conversations` names it; there is no `message_id`.
+`conversation_id` is the conversation's id as `GET /api/v1/conversations` names it; there is no `message_id`.
 `change` is `created`, `invited`, `added`, `invitation_accepted`, `invitation_declined`, `invitation_cancelled`,
 `left`, `removed` (each about your own place in it), or `renamed`, `description_changed`, `picture_changed`, `permissions_changed`, `members_changed`,
-`owners_changed` (the conversation changed for you). Read the conversation (or `GET /api/invitations`) on any of
+`owners_changed` (the conversation changed for you). Read the conversation (or `GET /api/v1/invitations`) on any of
 them; after `left` or `removed` it is 404, so drop it. `read` means you read messages there on one of your devices;
 it carries what is unread now, so there is nothing to read:
 

@@ -378,7 +378,7 @@ impl AccountsAdapter {
         })
     }
 
-    /// Asks Silicon Accounts about a proof (`POST /proofs/verify` with DM's credentials)
+    /// Asks Silicon Accounts about a proof (`POST /v1/proofs/verify` with DM's credentials)
     /// and remembers the answer under `key`: a User verification proof made for DM, for an
     /// account with a valid uuid, becomes a grant; anything else is refused.
     async fn verify_proof_live(&self, raw: &str, key: [u8; 32]) -> AppResult<Box<ProofGrant>> {

@@ -3,7 +3,7 @@
  *
  * The list loads 50 conversations at a time, so counting its loaded rows missed unread messages further down (an old
  * conversation someone wrote in again is at the top; one with messages nobody read for weeks is not). A DM service that
- * counts them (0.17: the first page of GET /api/conversations carries `unread: {conversations, messages}`) says the
+ * counts them (0.17: the first page of GET /api/v1/conversations carries `unread: {conversations, messages}`) says the
  * total; this keeps the part of it that is in conversations not loaded (`rest`) and adds the loaded rows as they are
  * now, so the title follows every new message, read and refresh the rows follow, at once:
  *

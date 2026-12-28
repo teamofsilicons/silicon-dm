@@ -147,7 +147,7 @@ pub struct StickerRef {
 pub struct MessageSticker {
     /// The sticker's id.
     pub id: Uuid,
-    /// Its pack (GET /api/sticker-packs/{pack_id} shows it, while the pack exists).
+    /// Its pack (GET /api/v1/sticker-packs/{pack_id} shows it, while the pack exists).
     pub pack_id: Uuid,
     /// The picture.
     pub image_url: Url,

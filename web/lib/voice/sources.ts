@@ -11,7 +11,7 @@
  *   and played as a WAV made from the decoded samples, so its length and seeking are exact even for a MediaRecorder
  *   recording, which carries no duration. A long one (past 12 MB, about half an hour; a voice message may last 48
  *   hours) is never downloaded whole: the <audio> element streams it in ranges, with the length the message gives.
- * - Voice samples: POST /api/speech with the sample line, in the voice being tried.
+ * - Voice samples: POST /api/v1/speech with the sample line, in the voice being tried.
  * - A busy voice (503 `speech_unavailable`, Retry-After 5: the service's renders or audio streams are all taken) is
  *   asked again quietly, up to three times after the wait it asks for, while the bubble says "Preparing audio…"
  *   (whileBusy); only then does the failure show.

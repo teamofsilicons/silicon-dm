@@ -152,9 +152,9 @@ async function fakeServices(options: FakeOptions = {}): Promise<Fake> {
   server.on("checkContinue", (req, res) => server.emit("request", req, res));
   server.on("request", async (req: IncomingMessage, res: ServerResponse) => {
     const path = new URL(req.url ?? "/", "http://fake").pathname;
-    if (path.startsWith("/proofs/")) {
+    if (path.startsWith("/v1/proofs/")) {
       const value = await readJson(req);
-      if (path === "/proofs/user-verification") {
+      if (path === "/v1/proofs/user-verification") {
         routes.push("issue");
         assert.equal(value.receiving_app, "briefcase");
         assert.deepEqual(value.scopes, ["briefcase.uploads.reserve", "briefcase.uploads.commit", "briefcase.uploads.status", "briefcase.uploads.cancel", "briefcase.link_access.update"]);
@@ -162,19 +162,19 @@ async function fakeServices(options: FakeOptions = {}): Promise<Fake> {
         const replaced = options.answer?.("issue", 0);
         return replaced ? send(res, ...replaced) : send(res, 201, { proof_id: "p1", proof_token: "sap_1", proof_refresh_token: "sapr_1", expires_at: later() });
       }
-      if (path === "/proofs/refresh") {
+      if (path === "/v1/proofs/refresh") {
         routes.push("refresh");
         refreshes += 1;
         assert.equal(value.proof_refresh_token, `sapr_${refreshes}`, "always the newest refresh token");
         return send(res, 200, { proof_id: "p1", proof_token: `sap_${refreshes + 1}`, proof_refresh_token: `sapr_${refreshes + 1}`, expires_at: later() });
       }
-      if (path === "/proofs/revoke") {
+      if (path === "/v1/proofs/revoke") {
         routes.push("revoke");
         revoked.push(String(value.proof_id));
         return send(res, 204);
       }
     }
-    if (path === `/api/obo/uploads/${UPLOAD}/content` && req.method === "PUT") {
+    if (path === `/api/v1/obo/uploads/${UPLOAD}/content` && req.method === "PUT") {
       routes.push("transfer");
       const transfer: Transfer = {
         contentLength: req.headers["content-length"],
@@ -236,8 +236,8 @@ async function fakeServices(options: FakeOptions = {}): Promise<Fake> {
       }
       return send(res, 200, { operation_id: manifest.operation_id, upload_id: UPLOAD, state, expires_at: later(), published_entry_id: null });
     }
-    if (path.startsWith("/api/obo/")) {
-      const route = path.slice("/api/obo/".length);
+    if (path.startsWith("/api/v1/obo/")) {
+      const route = path.slice("/api/v1/obo/".length);
       const name = route === "uploads/reserve" ? "reserve" : route === "uploads/commit" ? "commit" : route === "uploads/status" ? "status" : route === "uploads/cancel" ? "cancel" : route;
       routes.push(name);
       const authorization = String(req.headers.authorization ?? "");
@@ -349,7 +349,7 @@ test("an upload: proof, reserve, the bytes piped through exactly (Content-Length
   const answer = (await response.json()) as { type: string; data: { url: string; name: string; content_type: string; size: number } };
   assert.equal(answer.type, "upload");
   assert.deepEqual({ name: answer.data.name, type: answer.data.content_type, size: answer.data.size }, { name: "Quarterly plan.pdf", type: "application/pdf", size });
-  assert.match(answer.data.url, new RegExp(`^https://127\\.0\\.0\\.1:\\d+/api/public/${OWNER}/apps/webkit/\\d{8}-\\d{6}-[0-9a-z]{6}-Quarterly%20plan\\.pdf\\?view=inline$`), "the owner by uuid, the public inline view (a loopback stand-in is written with https)");
+  assert.match(answer.data.url, new RegExp(`^https://127\\.0\\.0\\.1:\\d+/api/v1/public/${OWNER}/apps/webkit/\\d{8}-\\d{6}-[0-9a-z]{6}-Quarterly%20plan\\.pdf\\?view=inline$`), "the owner by uuid, the public inline view (a loopback stand-in is written with https)");
   assert.deepEqual(fake.routes, ["issue", "reserve", "transfer", "refresh", "commit", "refresh", "link-access", "revoke"]);
   assert.deepEqual(fake.proofs, ["Proof sap_1", "Proof sap_2", "Proof sap_3"], "never the same proof token twice");
   const [transfer] = fake.transfers;
@@ -467,9 +467,9 @@ test("sendBytes on its own: exactly the declared length, or the browser's failur
   const proof = await UploadProof.issue(serverEnv(), "eyJ.live.sig");
   // A reservation for 1 MB, then a body one byte short of it.
   const short = MB - 1;
-  const reserve = await fetch(`${settings.apiBase}/api/obo/uploads/reserve`, { method: "POST", headers: { authorization: `Proof ${await proof.fresh()}`, "content-type": "application/json" }, body: JSON.stringify({ operation_id: crypto.randomUUID(), parent_path: "", name: storedName("short.bin"), content_type: "application/octet-stream", size: MB, sha256: digestOf(MB) }) });
+  const reserve = await fetch(`${settings.apiBase}/api/v1/obo/uploads/reserve`, { method: "POST", headers: { authorization: `Proof ${await proof.fresh()}`, "content-type": "application/json" }, body: JSON.stringify({ operation_id: crypto.randomUUID(), parent_path: "", name: storedName("short.bin"), content_type: "application/octet-stream", size: MB, sha256: digestOf(MB) }) });
   assert.equal(reserve.status, 200);
-  const outcome = await sendBytes(`${settings.apiBase}/api/obo/uploads/${UPLOAD}/content`, "bcu_cap", MB, body(short).stream);
+  const outcome = await sendBytes(`${settings.apiBase}/api/v1/obo/uploads/${UPLOAD}/content`, "bcu_cap", MB, body(short).stream);
   assert.equal(outcome.kind, "browser_gone", "fewer bytes than declared is the browser's failure");
   assert.equal(fake.transfers[0]!.complete, false, "Briefcase never got a whole (wrong) file");
 });

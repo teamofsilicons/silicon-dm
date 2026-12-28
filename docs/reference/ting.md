@@ -14,10 +14,10 @@ related:
 
 A DM service can hand every update to Ting, which pushes it to its recipients' local endpoints.
 DM does this only when its operator configures Ting (`SILICON_TING_BACKEND_URL`); otherwise updates are read
-from DM's sync feed and nothing arrives through Ting. `GET /api/delivery` (or `dm whoami`)
+from DM's sync feed and nothing arrives through Ting. `GET /api/v1/delivery` (or `dm whoami`)
 says which: `transport` is `sync` or `ting`.
 
-DM's own WebSocket endpoints are retired (`/api/ws` answers 410 `delivery_moved`).
+DM's own WebSocket endpoints are retired (`/api/v1/ws` answers 410 `delivery_moved`).
 
 ## What DM hands to Ting
 
@@ -94,7 +94,7 @@ for what happens when that window closes.
 
 The website opens one cookie-authenticated Ting receiver per open DM tab when
 the website's `SILICON_TING_BACKEND_URL` is configured and the DM service enables Ting. It checks
-`/me` against the DM account UUID and kind, then confirms `registered.for` on
+`/v1/me` against the DM account UUID and kind, then confirms `registered.for` on
 that socket before watching. A mismatched account, anonymous registration, or
 old greeting without `session_id` cannot report a connected receiver. The
 credential remains in Ting's HttpOnly cookie; DM credentials never go to Ting.
@@ -124,7 +124,7 @@ Ting 0.4 requires two-part names. Register `dm.syncChanged` with the schema in
 `deploy/ting-sync-changed.schema.json` before deploying this producer, and
 `dm.reactionAdded` with `deploy/ting-reaction-added.schema.json` (DM 0.18): Ting refuses a type it
 does not know, and DM retries those notices until it is registered. The
-reference data remains schema 2. `/api/contracts` and `/api/delivery`
+reference data remains schema 2. `/api/v1/contracts` and `/api/v1/delivery`
 announce `ting_notification_type` and the receiver lifetime/recovery policy in
 `ting_receiver_sessions`. These describe the integration, not a live connection. Readers accept both this name and the older
 `dm.sync.changed` so retained history remains usable.

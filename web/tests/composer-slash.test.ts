@@ -134,7 +134,7 @@ test("the bridge: /voice and /dictate start what the microphone registered, and 
 
 test("the bridge: a voice note asked to send twice while it uploads goes exactly once, with its transcript", () => {
   const { bridge, sent, latch } = composerHarness();
-  const voice = { permanent_url: "https://api.briefcase.test/api/public/u/apps/dm/note.webm?view=inline", content_type: "audio/webm", size: 2048, duration_milliseconds: 4200 };
+  const voice = { permanent_url: "https://api.briefcase.test/api/v1/public/u/apps/dm/note.webm?view=inline", content_type: "audio/webm", size: 2048, duration_milliseconds: 4200 };
   bridge.dispatchTray({ type: "add", item: { id: "voice-1", kind: "voice", status: "uploading", progress: 0 } });
   bridge.sendWhenReady();
   bridge.sendWhenReady();
@@ -160,7 +160,7 @@ test("the bridge: a failed voice note holds the send (the Carbon decides), and w
   assert.equal(harness.latch.pending, false, "and lets the wish go");
   harness.bridge.dispatchTray({ type: "remove", id: "voice-2" });
   harness.setWords("Running late");
-  const voice = { permanent_url: "https://api.briefcase.test/api/public/u/apps/dm/n2.webm?view=inline", duration_milliseconds: 900 };
+  const voice = { permanent_url: "https://api.briefcase.test/api/v1/public/u/apps/dm/n2.webm?view=inline", duration_milliseconds: 900 };
   harness.bridge.dispatchTray({ type: "add", item: { id: "voice-3", kind: "voice", status: "ready", progress: 1, voice, transcript: "Running late." } });
   harness.bridge.sendWhenReady();
   assert.deepEqual(harness.sent, [{ message: "Running late", voice, voice_transcript: "Running late." }]);

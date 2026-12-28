@@ -74,11 +74,11 @@ async fn every_way_to_write(
     [conversation, message]: [&str; 2],
     text: &str,
 ) -> Result<Vec<(StatusCode, Value)>, BoxError> {
-    let at = format!("/api/conversations/{conversation}");
+    let at = format!("/api/v1/conversations/{conversation}");
     let content = json!({"message": text});
     Ok(vec![
         app.post(
-            "/api/messages",
+            "/api/v1/messages",
             ada,
             json!({"recipient_id": "si:cos", "message": text}),
         )
@@ -115,7 +115,7 @@ async fn a_text_has_at_most_100_000_characters_wherever_it_is_written() -> Resul
     let People { app, ada, cos, .. } = people(TestApp::start().await?).await;
     let first = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &cos,
             json!({"recipient_id": "c:ada", "message": "short"}),
         )
@@ -149,7 +149,7 @@ async fn a_text_has_at_most_100_000_characters_wherever_it_is_written() -> Resul
     }
     let read = app
         .get(
-            &format!("/api/conversations/{}/messages?limit=1", place[0]),
+            &format!("/api/v1/conversations/{}/messages?limit=1", place[0]),
             &ada,
         )
         .await?;
@@ -162,7 +162,7 @@ async fn a_text_has_at_most_100_000_characters_wherever_it_is_written() -> Resul
 async fn what_clients_send_fits() -> Result<(), BoxError> {
     let People { app, ada, .. } = people(TestApp::start().await?).await;
     let full = app
-        .post("/api/messages", &ada, fullest_message())
+        .post("/api/v1/messages", &ada, fullest_message())
         .await?;
     expect_status(&full, StatusCode::ACCEPTED)?;
     assert_eq!(
@@ -173,7 +173,7 @@ async fn what_clients_send_fits() -> Result<(), BoxError> {
     let link = format!("https://pictures.example/{}", "x".repeat(2_000));
     let pack = app
         .post(
-            "/api/sticker-packs",
+            "/api/v1/sticker-packs",
             &ada,
             json!({"name": "Full", "stickers": vec![json!({"image_url": link, "emoji": "👍"}); 120]}),
         )
@@ -188,7 +188,7 @@ async fn a_request_of_countless_values_is_refused() -> Result<(), BoxError> {
     let pieces = json!({"list": vec![json!({"a": 0}); 1_100]});
     let sent = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada,
             json!({"recipient_id": "c:bob", "message": "m", "metadata": pieces}),
         )
@@ -196,7 +196,7 @@ async fn a_request_of_countless_values_is_refused() -> Result<(), BoxError> {
     expect_too_large(&sent, "2000 JSON values")?;
     let group = app
         .post(
-            "/api/groups",
+            "/api/v1/groups",
             &ada,
             json!({"name": "Pieces", "member_ids": vec!["c:bob"; 2_000]}),
         )
@@ -211,12 +211,12 @@ async fn only_messages_and_drafts_may_be_long() -> Result<(), BoxError> {
     let long = "x".repeat(1024 * 1024);
     let group = json!({"name": "Long", "description": long});
     expect_too_large(
-        &app.post("/api/groups", &ada, group.clone()).await?,
+        &app.post("/api/v1/groups", &ada, group.clone()).await?,
         "1048576 bytes",
     )?;
     // Who is not signed in is told that first.
     expect_status(
-        &app.call(Method::POST, "/api/groups", None, Some(group), &[])
+        &app.call(Method::POST, "/api/v1/groups", None, Some(group), &[])
             .await?,
         StatusCode::UNAUTHORIZED,
     )?;
@@ -232,16 +232,16 @@ async fn the_setting_bounds_messages_and_everything_below_it() -> Result<(), Box
     let People { app, ada, .. } = people(app).await;
     let send = |length: usize| json!({"recipient_id": "c:bob", "message": "x".repeat(length)});
     expect_status(
-        &app.post("/api/messages", &ada, send(9_000)).await?,
+        &app.post("/api/v1/messages", &ada, send(9_000)).await?,
         StatusCode::ACCEPTED,
     )?;
     expect_too_large(
-        &app.post("/api/messages", &ada, send(10_000)).await?,
+        &app.post("/api/v1/messages", &ada, send(10_000)).await?,
         "10000 bytes",
     )?;
     let group = json!({"name": "Long", "description": "x".repeat(10_000)});
     expect_too_large(
-        &app.post("/api/groups", &ada, group).await?,
+        &app.post("/api/v1/groups", &ada, group).await?,
         "10000 bytes",
     )?;
     app.close().await
@@ -274,7 +274,7 @@ async fn a_page_of_the_largest_messages_comes_in_parts() -> Result<(), BoxError>
     for _ in 0..8 {
         let sent = app
             .post(
-                "/api/messages",
+                "/api/v1/messages",
                 &ada,
                 json!({
                     "recipient_id": "si:cos", "message": "needle",
@@ -285,7 +285,7 @@ async fn a_page_of_the_largest_messages_comes_in_parts() -> Result<(), BoxError>
             .await?;
         expect_status(&sent, StatusCode::ACCEPTED)?;
         place = format!(
-            "/api/conversations/{}",
+            "/api/v1/conversations/{}",
             sent.1["conversation_id"].as_str().unwrap_or_default()
         );
         let code = sent.1["message-id"].as_str().unwrap_or_default();
@@ -305,7 +305,7 @@ async fn a_page_of_the_largest_messages_comes_in_parts() -> Result<(), BoxError>
         format!("{place}/messages?"),
         format!("{place}/media?kind=files&"),
         format!("{place}/pinned-messages?"),
-        "/api/search?q=needle&".to_owned(),
+        "/api/v1/search?q=needle&".to_owned(),
     ] {
         let (found, largest) = pages(&app, &cos, &path).await?;
         assert_eq!(found, codes, "{path} has every message once, newest first");

@@ -139,7 +139,7 @@ scripts in the session scratchpad `dm-svc/`: `e2e-start.sh`, `e2e-start-runtime.
   and models carry `org_id`, tag/public group fields and testing types. Move them to D5 (device flow, `--slt`,
   `--slt-stdin`, positional SLT and `--token-file` aliases, hidden `dm iam --json`, `dm accounts --json`,
   `dm login status --json`, `dm allow …`, `dm sync [--wait]`, `dm inbox --watch`), actor refs with `uuid`, contract 4
-  (`GET /me`, `GET /accounts`, owners/invitations/leave, `/allow-list`, `/sync?wait=`). The protocol crate keeps the
+  (`GET /api/v1/me`, `GET /api/v1/accounts`, owners/invitations/leave, `/allow-list`, `/sync?wait=`). The protocol crate keeps the
   contract-3 route type names only for that client; drop them with it. Sync `crates/cli/docs/openapi.yaml` (and the
   other bundled topics) from the root `openapi.yaml` / docs with `scripts/sync-cli-docs.py`.
 - **Web stage:** the Next.js BFF calls the service with `Authorization: Bearer` (Carbons only); custodian views use

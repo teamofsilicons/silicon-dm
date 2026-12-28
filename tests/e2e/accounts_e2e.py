@@ -190,7 +190,7 @@ def request(method, url, body=None, auth=None, headers=None, form=None, data=Non
 
 def envelope_type(method, path):
     """The request envelope type DM expects (crates/protocol `http_type`)."""
-    parts = path.split("?")[0].removeprefix("/api/").strip("/").split("/")
+    parts = path.split("?")[0].removeprefix("/api/v1/").strip("/").split("/")
     table = [
         (("POST", ["messages"]), "message.create"), (("POST", ["allow-list"]), "allow_list_add"),
         (("DELETE", ["allow-list"]), "allow_list_remove"), (("POST", ["groups"]), "create_group"),
@@ -342,7 +342,7 @@ def device_login(home, first_party_token, label):
     try:
         first = json.loads(process.stdout.readline())
         user_code = first.get("user_code", "")
-        status, body = accounts("POST", f"/device/{quote(user_code)}/approve", token=first_party_token)
+        status, body = accounts("POST", f"/v1/device/{quote(user_code)}/approve", token=first_party_token)
         if status not in (200, 204):
             process.kill()
             raise Failure(f"device approval refused: {status} {body}")
@@ -435,7 +435,7 @@ def dm_signin_again(account):
 
 
 def silicon(name, custodian):
-    status, created = accounts("POST", "/me/silicons", token=custodian.fp, idempotent=True,
+    status, created = accounts("POST", "/v1/me/silicons", token=custodian.fp, idempotent=True,
                                body={"id": f"si:dm-e2e-{name}-{RUN.number}", "display_name": f"dm e2e {name}"})
     if status != 201:
         raise Failure(f"creating si:dm-e2e-{name}-{RUN.number} answered {status}: {created}")
@@ -449,7 +449,7 @@ def slt(account):
 
 def silicon_token(account):
     """The Silicon signs in to DM the way DM's website would: the server exchanges a short-lived token."""
-    status, tokens = accounts("POST", "/oauth/token", app="dm",
+    status, tokens = accounts("POST", "/v1/oauth/token", app="dm",
                               form={"grant_type": "urn:silicon:params:oauth:grant-type:slt", "slt": slt(account)})
     if status != 200:
         raise Failure(f"exchanging {account.id}'s short-lived token answered {status}: {tokens}")
@@ -476,42 +476,42 @@ def scenario_1(ids):
     RUN.section(1, "a Carbon on the API")
     c1, c2 = ids["c1"], ids["c2"]
     RUN.say(f"  c1 is {c1}, c2 is {c2}")
-    s, v = api("GET", "/api/accounts")
+    s, v = api("GET", "/api/v1/accounts")
     RUN.check("discovery without a sign-in names Silicon Accounts and the app dm",
               s == 200 and v.get("app_id") == "dm" and v.get("accounts_url") == CONFIG["accounts_url"], f"{s} {v}")
-    s, v = api("GET", "/api/me", c1.token)
+    s, v = api("GET", "/api/v1/me", c1.token)
     account = (v or {}).get("account") or {}
     RUN.check("/me: the Carbon signed in on the hosted pages is admitted as itself (uuid, id, kind)",
               s == 200 and account.get("uuid") == c1.uuid and account.get("id") == c1.id
               and account.get("type") == "carbon", f"{s} {v}")
     RUN.check("/me: its name comes from DM's user base at Silicon Accounts", bool(account.get("display_name")), v)
-    s, v = api("GET", "/api/me")
+    s, v = api("GET", "/api/v1/me")
     RUN.check("no credential -> 401", s == 401, f"{s} {v}")
-    s, v = api("GET", "/api/me", c1.fp)
+    s, v = api("GET", "/api/v1/me", c1.fp)
     RUN.check("the Carbon's account-site token (another audience) -> 401 invalid_token",
               s == 401 and code_of(v) == "invalid_token", f"{s} {v}")
-    s, v = api("GET", "/api/me", c1.token[:-6] + ("A" * 6 if not c1.token.endswith("A" * 6) else "B" * 6))
+    s, v = api("GET", "/api/v1/me", c1.token[:-6] + ("A" * 6 if not c1.token.endswith("A" * 6) else "B" * 6))
     RUN.check("a tampered token -> 401", s == 401, f"{s} {v}")
-    s, v = api("GET", "/api/me", c1.token, headers={"x-dm-contract-version": "3"})
+    s, v = api("GET", "/api/v1/me", c1.token, headers={"x-dm-contract-version": "3"})
     RUN.check("contract 3 -> 406 unsupported_contract", s == 406 and code_of(v) == "unsupported_contract", f"{s} {v}")
-    s, v = api("GET", "/api/me", c1.token, headers={"x-org-id": "tos"})
+    s, v = api("GET", "/api/v1/me", c1.token, headers={"x-org-id": "tos"})
     RUN.check("an X-Org-ID header changes nothing (there are no organizations)", s == 200, f"{s} {v}")
 
     text = f"hello c2, this is run {RUN.number}"
     key = f"dm-e2e-{RUN.number}-first-message"
-    s, sent = api("POST", "/api/messages", c1.token, {"recipient_id": c2.id, "message": text}, key=key)
+    s, sent = api("POST", "/api/v1/messages", c1.token, {"recipient_id": c2.id, "message": text}, key=key)
     RUN.check("create: a message to another Carbon -> 202", s == 202 and sent.get("message") == text, f"{s} {sent}")
     conversation, code = sent.get("conversation_id", ""), sent.get("message-id")
     RUN.check("the new conversation is addressed by both current ids",
               set(conversation.split("::")) == {c1.id, c2.id}, conversation)
-    s, again = api("POST", "/api/messages", c1.token, {"recipient_id": c2.id, "message": text}, key=key)
+    s, again = api("POST", "/api/v1/messages", c1.token, {"recipient_id": c2.id, "message": text}, key=key)
     RUN.check("a retry with the same Idempotency-Key returns the same message",
               s in (200, 202) and again.get("message-id") == code, f"{s} {again}")
-    base = f"/api/conversations/{path_of(conversation)}"
+    base = f"/api/v1/conversations/{path_of(conversation)}"
     s, page = api("GET", f"{base}/messages", c1.token)
     RUN.check("list: the conversation's messages include it",
               s == 200 and [m.get("message-id") for m in page.get("items", [])].count(code) == 1, f"{s} {page}")
-    s, listed = api("GET", "/api/conversations", c2.token)
+    s, listed = api("GET", "/api/v1/conversations", c2.token)
     RUN.check("list: the other Carbon has the conversation",
               s == 200 and any(c.get("id") == conversation for c in listed.get("items", [])), f"{s} {listed}")
     s, message = api("GET", f"{base}/messages/{code}", c2.token)
@@ -550,27 +550,27 @@ def scenario_1(ids):
     RUN.check("draft: gone afterwards -> 404", s == 404, f"{s} {v}")
 
     name = f"Release notes {RUN.number}"
-    s, group = api("POST", "/api/groups", c1.token, {"name": name, "description": "notes", "member_ids": [c2.id]})
+    s, group = api("POST", "/api/v1/groups", c1.token, {"name": name, "description": "notes", "member_ids": [c2.id]})
     details = (group or {}).get("group") or {}
     gid = (group or {}).get("id", "")
     RUN.check("group: create -> 201, a g: id, the creator its owner, c2 invited (not yet a member)",
               s == 201 and gid.startswith("g:") and uuids(details.get("owners")) == {c1.uuid}
               and c2.uuid in uuids(details.get("pending_invitations"))
               and c2.uuid not in uuids(details.get("members")), f"{s} {group}")
-    s, shown = api("GET", f"/api/groups/{path_of(gid)}", c1.token)
+    s, shown = api("GET", f"/api/v1/groups/{path_of(gid)}", c1.token)
     version = ((shown or {}).get("group") or {}).get("version")
-    s, updated = api("PATCH", f"/api/groups/{path_of(gid)}", c1.token,
+    s, updated = api("PATCH", f"/api/v1/groups/{path_of(gid)}", c1.token,
                      {"name": f"{name} (renamed)", "description": "updated"}, headers={"if-match": str(version)})
     RUN.check("group: its owner renames it at the current version",
               s == 200 and updated.get("name") == f"{name} (renamed)" and updated.get("version") == (version or 0) + 1,
               f"{s} {updated}")
-    s, v = api("PATCH", f"/api/groups/{path_of(gid)}", c1.token, {"name": "stale"}, headers={"if-match": str(version)})
+    s, v = api("PATCH", f"/api/v1/groups/{path_of(gid)}", c1.token, {"name": "stale"}, headers={"if-match": str(version)})
     RUN.check("group: a stale version -> 409", s == 409, f"{s} {v}")
-    s, v = api("GET", f"/api/groups/{path_of(gid)}", c2.token)
+    s, v = api("GET", f"/api/v1/groups/{path_of(gid)}", c2.token)
     RUN.check("group: the invitee cannot read it before accepting -> 403 invitation_pending",
               s == 403 and code_of(v) == "invitation_pending", f"{s} {v}")
-    s, v = api("POST", f"/api/groups/{path_of(gid)}/accept", c2.token, {})
-    s2, shown = api("GET", f"/api/groups/{path_of(gid)}", c2.token)
+    s, v = api("POST", f"/api/v1/groups/{path_of(gid)}/accept", c2.token, {})
+    s2, shown = api("GET", f"/api/v1/groups/{path_of(gid)}", c2.token)
     RUN.check("group: after accepting, the invitee is a member and reads it",
               s == 200 and s2 == 200 and c2.uuid in uuids(((shown or {}).get("group") or {}).get("members")),
               f"{s} {v} / {s2} {shown}")
@@ -686,10 +686,10 @@ def scenario_4(ids):
     RUN.section(4, "the custodian rule, sharing by id, and Silicons reached by anyone signed in")
     c1, c2, s1, s2 = ids["c1"], ids["c2"], ids["s1"], ids["s2"]
     home, gid = ids["s1_home"], ids["group_s1"]
-    group, history = f"/api/groups/{path_of(gid)}", f"/api/conversations/{path_of(gid)}/messages"
+    group, history = f"/api/v1/groups/{path_of(gid)}", f"/api/v1/conversations/{path_of(gid)}/messages"
     texts = lambda value: [m.get("message") for m in (value or {}).get("items", [])]  # noqa: E731
 
-    s, v = api("GET", f"/api/conversations?for={quote(s1.id)}", c1.token)
+    s, v = api("GET", f"/api/v1/conversations?for={quote(s1.id)}", c1.token)
     RUN.check("the custodian lists its Silicon's conversations (?for=si:...), its group included",
               s == 200 and gid in [c.get("id") for c in v.get("items", [])], f"{s} {v}")
     code, out, err = dm(ids["c1_home"], "--json", "conversations", "list", "--for", s1.id)
@@ -712,7 +712,7 @@ def scenario_4(ids):
     RUN.check("an unrelated Carbon cannot see the group -> 404", s == 404, f"{s} {v}")
     s, v = api("GET", history, c2.token)
     RUN.check("... nor its messages -> 404", s == 404, f"{s} {v}")
-    s, v = api("GET", f"/api/conversations?for={quote(s1.id)}", c2.token)
+    s, v = api("GET", f"/api/v1/conversations?for={quote(s1.id)}", c2.token)
     RUN.check("... nor list the Silicon's conversations -> 403 not_custodian",
               s == 403 and code_of(v) == "not_custodian", f"{s} {v}")
 
@@ -720,7 +720,7 @@ def scenario_4(ids):
     pending = uuids((payload(out) or {}).get("pending_invitations"))
     RUN.check("the Silicon shares its group with c2 by id (dm groups invite): an invitation",
               code == 0 and c2.uuid in pending, (out + err)[-400:])
-    s, v = api("GET", "/api/invitations", c2.token)
+    s, v = api("GET", "/api/v1/invitations", c2.token)
     RUN.check("c2 sees the invitation", s == 200 and gid in [i.get("conversation_id") for i in v.get("items", [])],
               f"{s} {v}")
     s, v = api("POST", f"{group}/accept", c2.token, {})
@@ -735,17 +735,17 @@ def scenario_4(ids):
     s, v = api("GET", history, c2.token)
     RUN.check("... nor its messages -> 404", s == 404, f"{s} {v}")
 
-    s, v = api("POST", "/api/messages", c2.token, {"recipient_id": s1.id, "message": f"hello s1 {RUN.number}"})
+    s, v = api("POST", "/api/v1/messages", c2.token, {"recipient_id": s1.id, "message": f"hello s1 {RUN.number}"})
     RUN.check("c2, a stranger to the Silicon, starts a conversation with it (nothing needs allowing)", s == 202,
               f"{s} {v}")
-    s, v = api("POST", "/api/groups", c2.token, {"name": f"C2 room {RUN.number}", "member_ids": [s1.id]})
+    s, v = api("POST", "/api/v1/groups", c2.token, {"name": f"C2 room {RUN.number}", "member_ids": [s1.id]})
     RUN.check("... and invites it to a group: the invitation waits for the Silicon's answer",
               s == 201 and s1.uuid in uuids(((v or {}).get("group") or {}).get("pending_invitations"))
               and s1.uuid not in uuids(((v or {}).get("group") or {}).get("members")), f"{s} {v}")
     silicon_token(s2)
-    s, v = api("POST", "/api/messages", s2.token, {"recipient_id": s1.id, "message": f"hi from s2 {RUN.number}"})
+    s, v = api("POST", "/api/v1/messages", s2.token, {"recipient_id": s1.id, "message": f"hi from s2 {RUN.number}"})
     RUN.check("another Silicon of the same custodian reaches it too", s == 202, f"{s} {v}")
-    s, v = api("GET", "/api/contracts", None)
+    s, v = api("GET", "/api/v1/contracts", None)
     reach = ((((v or {}).get("features") or {}).get("reach")) or {})
     RUN.check("the contracts say anyone may start a conversation with any Silicon (features.reach)",
               s == 200 and reach.get("anyone_may_start") is True, f"{s} {reach}")
@@ -754,25 +754,25 @@ def scenario_4(ids):
     code, out, err = dm(home, "--json", "allow", "add", c2.id)
     RUN.check("dm allow add still answers, for older scripts", code == 0 and c2.uuid in allowed(payload(out)),
               (out + err)[-400:])
-    s, v = api("GET", f"/api/allow-list?for={quote(s1.id)}", c1.token)
+    s, v = api("GET", f"/api/v1/allow-list?for={quote(s1.id)}", c1.token)
     RUN.check("its custodian still reads the list (?for=si:...)", s == 200 and c2.uuid in allowed(v), f"{s} {v}")
     code, out, err = dm(home, "--json", "allow", "remove", c2.id)
     RUN.check("dm allow remove still answers", code == 0 and c2.uuid not in allowed(payload(out)), (out + err)[-400:])
-    s, v = api("POST", "/api/groups", c2.token, {"name": f"C2 second room {RUN.number}", "member_ids": [s1.id]})
+    s, v = api("POST", "/api/v1/groups", c2.token, {"name": f"C2 second room {RUN.number}", "member_ids": [s1.id]})
     RUN.check("off the list, c2 still invites the Silicon (the list limits nothing)", s == 201, f"{s} {v}")
-    s, v = api("POST", "/api/messages", c2.token, {"recipient_id": s1.id, "message": "still there?"})
+    s, v = api("POST", "/api/v1/messages", c2.token, {"recipient_id": s1.id, "message": "still there?"})
     RUN.check("... and their conversation keeps working", s == 202, f"{s} {v}")
-    s, v = api("POST", f"/api/allow-list?for={quote(s1.id)}", c1.token, {"account_ids": [c2.id]})
+    s, v = api("POST", f"/api/v1/allow-list?for={quote(s1.id)}", c1.token, {"account_ids": [c2.id]})
     RUN.check("the custodian still changes the list for its Silicon", s == 200 and c2.uuid in allowed(v), f"{s} {v}")
-    s, v = api("DELETE", f"/api/allow-list?for={quote(s1.id)}", c1.token, {"account_ids": [c2.id]})
+    s, v = api("DELETE", f"/api/v1/allow-list?for={quote(s1.id)}", c1.token, {"account_ids": [c2.id]})
     RUN.check("... and takes the account off again", s == 200 and c2.uuid not in allowed(v), f"{s} {v}")
-    s, v = api("POST", f"/api/allow-list?for={quote(s1.id)}", c2.token, {"account_ids": [c2.id]})
+    s, v = api("POST", f"/api/v1/allow-list?for={quote(s1.id)}", c2.token, {"account_ids": [c2.id]})
     RUN.check("an unrelated Carbon cannot change it -> 403 not_custodian",
               s == 403 and code_of(v) == "not_custodian", f"{s} {v}")
 
 
 def delivery_of(event_type, uuid):
-    status, page = accounts("GET", "/apps/dm/webhook/deliveries?limit=100", app="dm")
+    status, page = accounts("GET", "/v1/apps/dm/webhook/deliveries?limit=100", app="dm")
     if status != 200:
         return None
     return next((d for d in page.get("items", []) if d.get("type") == event_type and d.get("account_uuid") == uuid),
@@ -780,7 +780,7 @@ def delivery_of(event_type, uuid):
 
 
 def delivery(delivery_id):
-    return accounts("GET", f"/apps/dm/webhook/deliveries/{delivery_id}", app="dm")[1] or {}
+    return accounts("GET", f"/v1/apps/dm/webhook/deliveries/{delivery_id}", app="dm")[1] or {}
 
 
 def answered_again(delivery_id, attempts_before):
@@ -795,22 +795,22 @@ def scenario_5(ids):
     c1, c2, s1 = ids["c1"], ids["c2"], ids["s1"]
     before = silicon_token(s1)
     old_id, new_id = s1.id, f"si:dm-e2e-s1x-{RUN.number}"
-    s, v = accounts("POST", f"/me/silicons/{s1.uuid}/id", token=c1.fp, body={"id": new_id}, idempotent=True)
+    s, v = accounts("POST", f"/v1/me/silicons/{s1.uuid}/id", token=c1.fp, body={"id": new_id}, idempotent=True)
     RUN.check("the custodian changes its Silicon's id at Silicon Accounts", s == 200 and v.get("id") == new_id,
               f"{s} {v}")
     s1.id = new_id
     got = wait_for(lambda: receipts_for("account.id_changed", s1.uuid))
     RUN.check("account.id_changed reaches DM and is applied once", got == ["applied"], got)
-    s, v = api("GET", "/api/me", before)
+    s, v = api("GET", "/api/v1/me", before)
     RUN.check("DM shows the new id, even to a token minted with the old one",
               s == 200 and (v.get("account") or {}).get("id") == new_id, f"{s} {v}")
     address = f"{c1.id}::{new_id}"
-    s, v = api("GET", "/api/conversations", c1.token)
+    s, v = api("GET", "/api/v1/conversations", c1.token)
     RUN.check("the custodian's conversation is now addressed by the new id",
               s == 200 and address in [c.get("id") for c in v.get("items", [])], f"{s} {v}")
-    s, v = api("GET", f"/api/conversations/{path_of(address)}/messages", c1.token)
+    s, v = api("GET", f"/api/v1/conversations/{path_of(address)}/messages", c1.token)
     RUN.check("... and keeps its history", s == 200 and len(v.get("items", [])) >= 1, f"{s} {v}")
-    s, v = api("GET", f"/api/conversations/{path_of(c1.id + '::' + old_id)}/messages", c1.token)
+    s, v = api("GET", f"/api/v1/conversations/{path_of(c1.id + '::' + old_id)}/messages", c1.token)
     RUN.check("the old address no longer names it", s in (400, 404), f"{s} {v}")
     code, out, err = dm(ids["s1_home"], "login", "status", "--json")
     RUN.check("the Silicon's CLI shows its new id", (last_json(out) or {}).get("id") == new_id, out[-300:])
@@ -819,7 +819,7 @@ def scenario_5(ids):
     RUN.check("Silicon Accounts lists the delivery", bool(found), "not found")
     if found:
         attempts = len(delivery(found["id"]).get("attempts") or [])
-        s, v = accounts("POST", "/apps/dm/webhook/replay", app="dm", body={"delivery_ids": [found["id"]]},
+        s, v = accounts("POST", "/v1/apps/dm/webhook/replay", app="dm", body={"delivery_ids": [found["id"]]},
                         idempotent=True)
         RUN.check("Silicon Accounts replays it (the same event_id)", s == 200 and found["id"] in v.get("replayed", []),
                   f"{s} {v}")
@@ -844,15 +844,15 @@ def scenario_5(ids):
     RUN.check("a correctly signed delivery from 10 minutes ago -> 401", s == 401, f"{s} {v}")
     s, v = signed_delivery(b'{"hello": "world"}', secret)
     RUN.check("a correctly signed body that is not an event -> 400", s == 400, f"{s} {v}")
-    s, v = api("GET", "/api/me", c1.token)
+    s, v = api("GET", "/api/v1/me", c1.token)
     RUN.check("nothing forged was applied or recorded",
               (v.get("account") or {}).get("id") == c1.id and receipts(forged_id) == [], f"{s} {v}")
 
     name = f"Ada Renamed {RUN.number}"
-    s, v = accounts("PATCH", "/me", token=c1.fp, body={"display_name": name}, idempotent=True)
+    s, v = accounts("PATCH", "/v1/me", token=c1.fp, body={"display_name": name}, idempotent=True)
     RUN.check("c1 renames itself at Silicon Accounts", s == 200, f"{s} {v}")
-    got = wait_for(lambda: (api("GET", "/api/me", c1.token)[1].get("account") or {}).get("display_name") == name)
-    RUN.check("account.updated reaches DM: the new name shows", got, api("GET", "/api/me", c1.token)[1])
+    got = wait_for(lambda: (api("GET", "/api/v1/me", c1.token)[1].get("account") or {}).get("display_name") == name)
+    RUN.check("account.updated reaches DM: the new name shows", got, api("GET", "/api/v1/me", c1.token)[1])
 
     sa_home = RUN.home("s1-silicon-accounts")
     code, out, err = sa(sa_home, "login", "--silicon", s1.id, "--stk-stdin", stdin=s1.stk)
@@ -865,13 +865,13 @@ def scenario_5(ids):
     RUN.check("`silicon-accounts login --app dm -q | dm login --slt-stdin` signs it in to DM",
               code == 0 and (last_json(out) or {}).get("uuid") == s1.uuid, (out + err)[-300:])
     removed_token = silicon_token(s1)
-    s, v = api("GET", "/api/me", removed_token)
+    s, v = api("GET", "/api/v1/me", removed_token)
     RUN.check("its access token works before it removes DM", s == 200, f"{s} {v}")
     code, out, err = sa(sa_home, "--json", "apps", "remove", "dm")
     RUN.check("the Silicon removes DM (silicon-accounts apps remove dm)", code == 0, (out + err)[-300:])
     got = wait_for(lambda: receipts_for("membership.access_removed", s1.uuid))
     RUN.check("membership.access_removed reaches DM", got == ["applied"], got)
-    s, v = api("GET", "/api/me", removed_token)
+    s, v = api("GET", "/api/v1/me", removed_token)
     RUN.check("its earlier access token is refused afterwards -> 401 session_revoked",
               s == 401 and code_of(v) == "session_revoked", f"{s} {v}")
     code, out, err = dm(cli_home, "login", "status", "--json")
@@ -881,20 +881,20 @@ def scenario_5(ids):
     RUN.check("its other CLI home is refused too, saying why", code != 0 and bool(cli_error(out, err)),
               (out + err)[-300:])
     ids["removed_token"] = removed_token
-    s, v = api("GET", "/api/me", silicon_token(s1))
+    s, v = api("GET", "/api/v1/me", silicon_token(s1))
     RUN.check("signing in to DM again works (access comes back with a new sign-in)", s == 200, f"{s} {v}")
 
-    s, created = api("POST", "/api/groups", c2.token, {"name": f"C2 desk {RUN.number}"})
+    s, created = api("POST", "/api/v1/groups", c2.token, {"name": f"C2 desk {RUN.number}"})
     gid = (created or {}).get("id", "")
     version = ((created or {}).get("group") or {}).get("version", 1)
-    s, v = api("PATCH", f"/api/groups/{path_of(gid)}", c2.token, {"name": f"C2 desk {RUN.number} a"},
+    s, v = api("PATCH", f"/api/v1/groups/{path_of(gid)}", c2.token, {"name": f"C2 desk {RUN.number} a"},
                headers={"if-match": str(version)})
     RUN.check("a group change (checked live at Silicon Accounts) works while c2 is signed in", s == 200, f"{s} {v}")
-    s, v = accounts("POST", "/oauth/revoke", app="dm", form={"token": c2.refresh, "token_type_hint": "refresh_token"})
+    s, v = accounts("POST", "/v1/oauth/revoke", app="dm", form={"token": c2.refresh, "token_type_hint": "refresh_token"})
     RUN.check("DM's website signs c2 out (revokes its refresh token)", s in (200, 204), f"{s} {v}")
     got = wait_for(lambda: receipts_for("membership.signed_out", c2.uuid))
     RUN.check("membership.signed_out (app_revoked) reaches DM, which ends nothing else for it", got == ["ignored"], got)
-    s, v = api("PATCH", f"/api/groups/{path_of(gid)}", c2.token, {"name": f"C2 desk {RUN.number} b"},
+    s, v = api("PATCH", f"/api/v1/groups/{path_of(gid)}", c2.token, {"name": f"C2 desk {RUN.number} b"},
                headers={"if-match": str(version + 1)})
     RUN.check("the next change checked live is refused at once -> 401 session_revoked",
               s == 401 and code_of(v) == "session_revoked", f"{s} {v}")
@@ -910,7 +910,7 @@ def stub_calls(op=None):
 
 
 def issue_proof(subject_token, receiving_app, scopes):
-    return accounts("POST", "/proofs/user-verification", app="interface", idempotent=True,
+    return accounts("POST", "/v1/proofs/user-verification", app="interface", idempotent=True,
                     body={"subject_token": subject_token, "receiving_app": receiving_app, "scopes": scopes})
 
 
@@ -926,53 +926,53 @@ def scenario_6(ids):
               s in (200, 201) and bool((issued or {}).get("proof_token")), f"{s} {issued}")
     proof, proof_id = issued.get("proof_token"), issued.get("proof_id")
     address = f"{c1.id}::{s1.id}"
-    s, v = api("GET", "/api/conversations", proof=proof)
+    s, v = api("GET", "/api/v1/conversations", proof=proof)
     RUN.check("DM accepts it and acts as c1: c1's conversations (dm.conversations.read)",
               s == 200 and address in [c.get("id") for c in v.get("items", [])], f"{s} {v}")
-    s, v = api("GET", f"/api/conversations/{path_of(address)}/messages", proof=proof)
+    s, v = api("GET", f"/api/v1/conversations/{path_of(address)}/messages", proof=proof)
     RUN.check("... their messages (dm.messages.read)", s == 200 and len(v.get("items", [])) >= 1, f"{s} {v}")
-    s, sent = api("POST", "/api/messages", proof=proof,
+    s, sent = api("POST", "/api/v1/messages", proof=proof,
                   data={"recipient_id": c2.id, "message": f"sent through interface {RUN.number}"})
     RUN.check("... sends as c1, recording the app it came through (dm.messages.write)",
               s == 202 and ((sent or {}).get("sender") or {}).get("uuid") == c1.uuid
               and sent.get("via_app") == "interface", f"{s} {sent}")
-    s, v = api("GET", "/api/sync?reset=true", proof=proof)
+    s, v = api("GET", "/api/v1/sync?reset=true", proof=proof)
     RUN.check("... and follows the sync feed (dm.messages.read)", s == 200 and bool(v.get("cursor")), f"{s} {v}")
-    s, v = api("PUT", f"/api/conversations/{path_of(address)}/draft", proof=proof,
+    s, v = api("PUT", f"/api/v1/conversations/{path_of(address)}/draft", proof=proof,
                data={"message_content": "x"}, headers={"if-match": "0"})
     RUN.check("a scope it was not given (dm.drafts.write) -> 403 proof_scope_missing",
               s == 403 and code_of(v) == "proof_scope_missing", f"{s} {v}")
-    for path in ("/api/allow-list", "/api/me"):
+    for path in ("/api/v1/allow-list", "/api/v1/me"):
         s, v = api("GET", path, proof=proof)
         RUN.check(f"a route that needs the account's own sign-in ({path}) -> 403 proof_not_accepted",
                   s == 403 and code_of(v) == "proof_not_accepted", f"{s} {v}")
     s, other = issue_proof(interface["access_token"], "remind", ["dm.messages.read"])
-    status2, v = api("GET", "/api/conversations", proof=(other or {}).get("proof_token"))
+    status2, v = api("GET", "/api/v1/conversations", proof=(other or {}).get("proof_token"))
     RUN.check("a proof made for another receiving app (remind) -> 401 invalid_proof",
               s in (200, 201) and status2 == 401 and code_of(v) == "invalid_proof", f"{s} / {status2} {v}")
-    s, app_proof = accounts("POST", "/proofs/app-verification", app="interface", idempotent=True,
+    s, app_proof = accounts("POST", "/v1/proofs/app-verification", app="interface", idempotent=True,
                             body={"receiving_app": "dm", "scopes": ["dm.messages.read"]})
-    status2, v = api("GET", "/api/conversations", proof=(app_proof or {}).get("proof_token"))
+    status2, v = api("GET", "/api/v1/conversations", proof=(app_proof or {}).get("proof_token"))
     RUN.check("an App verification proof (an app speaking for no account) -> 403 proof_not_accepted",
               s in (200, 201) and status2 == 403 and code_of(v) == "proof_not_accepted", f"{s} / {status2} {v}")
-    s, v = api("GET", "/api/conversations", proof="sap_not-a-real-proof-at-all")
+    s, v = api("GET", "/api/v1/conversations", proof="sap_not-a-real-proof-at-all")
     RUN.check("a made-up proof -> 401 invalid_proof", s == 401 and code_of(v) == "invalid_proof", f"{s} {v}")
-    s, refreshed = accounts("POST", "/proofs/refresh", app="interface",
+    s, refreshed = accounts("POST", "/v1/proofs/refresh", app="interface",
                             body={"proof_refresh_token": issued.get("proof_refresh_token")})
     RUN.check("interface refreshes the proof (the same proof, a new token)",
               s == 200 and refreshed.get("proof_id") == proof_id and refreshed.get("proof_token") != proof, f"{s}")
-    s, v = api("GET", "/api/conversations", proof=refreshed.get("proof_token"))
+    s, v = api("GET", "/api/v1/conversations", proof=refreshed.get("proof_token"))
     RUN.check("DM accepts the refreshed proof", s == 200, f"{s} {v}")
-    s, v = accounts("POST", "/proofs/revoke", app="interface", body={"proof_id": proof_id})
+    s, v = accounts("POST", "/v1/proofs/revoke", app="interface", body={"proof_id": proof_id})
     RUN.check("interface revokes the proof", s == 204, f"{s} {v}")
     started = time.time()
-    refused = wait_for(lambda: api("GET", "/api/conversations", proof=refreshed.get("proof_token"))[0] == 401,
+    refused = wait_for(lambda: api("GET", "/api/v1/conversations", proof=refreshed.get("proof_token"))[0] == 401,
                        seconds=45, interval=2)
     RUN.check(f"DM refuses the revoked proof once its 30-second verification cache has passed "
               f"({time.time() - started:.0f} s)", refused)
     for extra in (other, app_proof):
         if (extra or {}).get("proof_id"):
-            accounts("POST", "/proofs/revoke", app="interface", body={"proof_id": extra["proof_id"]})
+            accounts("POST", "/v1/proofs/revoke", app="interface", body={"proof_id": extra["proof_id"]})
 
     info = dev("restart", "--ting")
     ting_app = CONFIG["dev"]["ting_app"]
@@ -980,7 +980,7 @@ def scenario_6(ids):
               info.get("ting") is True and bool((info.get("ting_stub") or {}).get("pid")), info)
     stub("POST", "/control/reset")
     for account in (c1, s2):
-        api("GET", "/api/me", account.token)
+        api("GET", "/api/v1/me", account.token)
     subscriptions = wait_for(lambda: {c["for"].get("uuid") for c in stub_calls("subscribe")} >= {c1.uuid, s2.uuid})
     calls = stub_calls("subscribe")
     first = next((c for c in calls if c["for"].get("uuid") == c1.uuid), {})
@@ -991,11 +991,11 @@ def scenario_6(ids):
               and proof_seen.get("issuing_app") == "dm" and proof_seen.get("receiving_app") == ting_app
               and proof_seen.get("user_uuid") == c1.uuid and proof_seen.get("scopes") == ["subscriptions.register"]
               and str(first.get("answer", "")).startswith("sub_"), calls)
-    s, v = api("GET", "/api/me", c1.token)
+    s, v = api("GET", "/api/v1/me", c1.token)
     RUN.check("/me reports the account enrolled", s == 200 and (v.get("delivery") or {}).get("enrolled") is True,
               f"{s} {v.get('delivery') if isinstance(v, dict) else v}")
     stub("POST", "/control/refuse", {"op": "send", "code": "recipient_not_registered", "count": 1})
-    s, sent = api("POST", "/api/messages", s2.token, {"recipient_id": c1.id, "message": f"via ting {RUN.number}"})
+    s, sent = api("POST", "/api/v1/messages", s2.token, {"recipient_id": c1.id, "message": f"via ting {RUN.number}"})
     accepted = wait_for(lambda: [c for c in stub_calls("send") if str(c.get("answer", "")).startswith("tng_")],
                         seconds=40)
     sends = stub_calls("send")
@@ -1025,7 +1025,7 @@ def scenario_6(ids):
               bool(rows) and int(rows[0][1]) >= 1, rows or db(handoffs))
     before_ids = {c["proof"]["proof_id"] for c in stub_calls("send") if str(c.get("answer", "")).startswith("tng_")}
     stub("POST", "/control/refuse", {"op": "send", "code": "proof_expired", "count": 1})
-    api("POST", "/api/messages", s2.token, {"recipient_id": c1.id, "message": f"via ting again {RUN.number}"})
+    api("POST", "/api/v1/messages", s2.token, {"recipient_id": c1.id, "message": f"via ting again {RUN.number}"})
     after = wait_for(lambda: [c for c in stub_calls("send") if str(c.get("answer", "")).startswith("tng_")
                               and c["proof"]["proof_id"] not in before_ids], seconds=40)
     RUN.check("after Ting refused DM's proof as expired, DM sends with a newly issued App verification proof",
@@ -1117,32 +1117,32 @@ def scenario_8(ids):
     c1, s2 = ids["c1"], ids["s2"]
     if not getattr(s2, "token", None):
         silicon_token(s2)
-    s, page = api("GET", "/api/sync?reset=true", c1.token)
+    s, page = api("GET", "/api/v1/sync?reset=true", c1.token)
     cursor = (page or {}).get("cursor", "")
     before = (dev("status").get("api") or {}).get("pid")
     info = dev("restart")
     after = (info.get("api") or {}).get("pid")
     RUN.check("dm-api restarted (a new process, the same database)", bool(after) and after != before,
               f"{before} -> {after}")
-    s, v = api("GET", "/api/me", c1.token)
+    s, v = api("GET", "/api/v1/me", c1.token)
     RUN.check("an access token issued before the restart still works (stateless verification)", s == 200,
               f"{s} {v}")
     code, out, err = dm(ids["c1_home"], "login", "status", "--json")
     RUN.check("the CLI's saved sign-in still verifies", (last_json(out) or {}).get("verified") is True, out[-300:])
     code, out, err = dm(ids["c1_home"], "--json", "conversations", "list")
     RUN.check("... and runs commands", code == 0 and len(payload(out).get("items", [])) >= 1, (out + err)[-300:])
-    s, v = api("POST", "/api/messages", s2.token, {"recipient_id": c1.id, "message": f"after restart {RUN.number}"})
-    status2, events = api("GET", f"/api/sync?cursor={quote(cursor)}&wait=10", c1.token)
+    s, v = api("POST", "/api/v1/messages", s2.token, {"recipient_id": c1.id, "message": f"after restart {RUN.number}"})
+    status2, events = api("GET", f"/api/v1/sync?cursor={quote(cursor)}&wait=10", c1.token)
     RUN.check("a sync cursor from before the restart still works and brings the new message",
               s == 202 and status2 == 200 and len((events or {}).get("events", (events or {}).get("items", []))) >= 1,
               f"{s} / {status2} {events}")
-    s, v = api("GET", "/api/me", ids.get("removed_token", ""))
+    s, v = api("GET", "/api/v1/me", ids.get("removed_token", ""))
     RUN.check("the Silicon that removed DM stays refused (the cutoff is stored, not in memory)",
               s == 401 and code_of(v) == "session_revoked", f"{s} {v}")
     found = ids.get("replayable")
     if found:
         attempts = len(delivery(found["id"]).get("attempts") or [])
-        s, v = accounts("POST", "/apps/dm/webhook/replay", app="dm", body={"delivery_ids": [found["id"]]},
+        s, v = accounts("POST", "/v1/apps/dm/webhook/replay", app="dm", body={"delivery_ids": [found["id"]]},
                         idempotent=True)
         again = wait_for(lambda: answered_again(found["id"], attempts))
         RUN.check("an event seen before the restart, replayed after it, is acknowledged and not applied again",

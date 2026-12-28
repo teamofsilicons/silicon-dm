@@ -3,7 +3,7 @@
  * real Content-Type and its exact Content-Length) into the signed-in Carbon's own Silicon Briefcase, under apps/dm/, and
  * answers the link a message carries:
  *
- *   {"type":"upload","data":{"url":"https://…/api/public/<owner>/apps/dm/<name>?view=inline","name","content_type","size"}}
+ *   {"type":"upload","data":{"url":"https://…/api/v1/public/<owner>/apps/dm/<name>?view=inline","name","content_type","size"}}
  *
  * Any size up to Briefcase's 5 TiB (or the operator's UPLOADS_MAX_BYTES): the bytes are piped through to Briefcase as
  * they arrive, never held here, whether on disk or in memory (lib/server/briefcase.ts). Nothing in front of this

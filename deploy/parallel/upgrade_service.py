@@ -128,7 +128,7 @@ def upgrade(image, revision, memory, grants):
                 '--pids-limit', str(before[name]['HostConfig']['PidsLimit'] or 256), '--memory', memory,
                 '--env-file', str(env), new['Id'], 'dm-' + role)
         live = ready('http://127.0.0.1:8081/ready', lambda r: r.status == 204)
-        speech = ready('http://127.0.0.1:8081/api/voices',
+        speech = ready('http://127.0.0.1:8081/api/v1/voices',
                        lambda r: r.status == 200 and json.loads(r.read())['data']['enabled'] is True, attempts=10)
         running = all(json.loads(run('docker', 'inspect', name))[0]['State']['Running'] for name in NAMES)
         if not (live and speech and running):

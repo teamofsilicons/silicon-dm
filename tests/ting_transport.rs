@@ -68,7 +68,7 @@ fn start(fixture: &Fixture, cancellation: CancellationToken) -> TingSocket {
 async fn accept(listener: &TcpListener) -> TestResult<ServerSocket> {
     let (stream, _) = timeout(Duration::from_secs(4), listener.accept()).await??;
     let mut socket = accept_hdr_async(stream, |request: &Request, response: Response| {
-        assert_eq!(request.uri().path(), "/ws");
+        assert_eq!(request.uri().path(), "/v1/ws");
         assert_eq!(request.uri().query(), Some("protocol=v1"));
         assert!(!request.headers().contains_key("authorization"));
         Ok(response)

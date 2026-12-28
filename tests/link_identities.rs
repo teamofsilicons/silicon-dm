@@ -449,7 +449,7 @@ async fn an_old_message_over_todays_limit_stays_whole() -> Result<(), BoxError> 
     app.accounts.serve_only(&[&saket, &ada, &cos]).await;
     run(&app.database.url, MAPPING, false, false).await?;
     let token = app.accounts.token(&saket);
-    let messages = "/api/conversations/c:saket::si:chief-of-staff/messages";
+    let messages = "/api/v1/conversations/c:saket::si:chief-of-staff/messages";
     let listed = app.get(messages, &token).await?;
     expect_status(&listed, StatusCode::OK)?;
     let code = listed.1["items"]
@@ -496,7 +496,7 @@ async fn the_service_serves_legacy_data_by_account_after_the_rekey() -> Result<(
     // Before the re-key, ada signs in and starts a new-era conversation with saket.
     let early = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &app.accounts.token(&ada),
             json!({"recipient_id": "c:saket", "message": "new era"}),
         )
@@ -509,7 +509,7 @@ async fn the_service_serves_legacy_data_by_account_after_the_rekey() -> Result<(
     );
 
     let token = app.accounts.token(&saket);
-    let listed = app.get("/api/conversations", &token).await?;
+    let listed = app.get("/api/v1/conversations", &token).await?;
     expect_status(&listed, StatusCode::OK)?;
     let ids: Vec<&str> = listed.1["items"]
         .as_array()
@@ -542,7 +542,7 @@ async fn the_service_serves_legacy_data_by_account_after_the_rekey() -> Result<(
     // Old messages show today's ids; old ISI routing follows the link.
     let history = app
         .get(
-            "/api/conversations/c:saket::si:chief-of-staff/messages",
+            "/api/v1/conversations/c:saket::si:chief-of-staff/messages",
             &token,
         )
         .await?;
@@ -569,12 +569,12 @@ async fn the_service_serves_legacy_data_by_account_after_the_rekey() -> Result<(
         .unwrap_or_default()
         .to_owned();
     let old = app
-        .get(&format!("/api/conversations/{old_id}/messages"), &token)
+        .get(&format!("/api/v1/conversations/{old_id}/messages"), &token)
         .await?;
     expect_status(&old, StatusCode::OK)?;
     let refused = app
         .post(
-            &format!("/api/conversations/{old_id}/messages"),
+            &format!("/api/v1/conversations/{old_id}/messages"),
             &token,
             json!({"message": "x"}),
         )
@@ -588,7 +588,7 @@ async fn the_service_serves_legacy_data_by_account_after_the_rekey() -> Result<(
     );
     let sent = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &token,
             json!({"recipient_id": "c:ada", "message": "same place"}),
         )
@@ -600,7 +600,7 @@ async fn the_service_serves_legacy_data_by_account_after_the_rekey() -> Result<(
     let ada_token = app.accounts.token(&ada);
     let with_old_timer = app
         .get(
-            "/api/conversations/c:ada::c:old-timer/messages",
+            "/api/v1/conversations/c:ada::c:old-timer/messages",
             &ada_token,
         )
         .await?;
@@ -616,7 +616,7 @@ async fn the_service_serves_legacy_data_by_account_after_the_rekey() -> Result<(
     );
     // Groups keep their members and owners under the new keys.
     let group = app
-        .get("/api/groups/g:tos:product-design", &token)
+        .get("/api/v1/groups/g:tos:product-design", &token)
         .await?;
     expect_status(&group, StatusCode::OK)?;
     assert!(

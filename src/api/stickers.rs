@@ -39,7 +39,7 @@ pub(super) struct StickerPath {
     sticker_id: Uuid,
 }
 
-/// `GET /api/stickers`: the packs you have added, newest first, each with its stickers.
+/// `GET /api/v1/stickers`: the packs you have added, newest first, each with its stickers.
 pub(super) async fn installed(
     State(state): State<AppState>,
     Authenticated(context): Authenticated,
@@ -50,7 +50,7 @@ pub(super) async fn installed(
     }))
 }
 
-/// `PUT /api/stickers/{pack_id}`: adds a pack to your stickers and answers it.
+/// `PUT /api/v1/stickers/{pack_id}`: adds a pack to your stickers and answers it.
 pub(super) async fn install(
     State(state): State<AppState>,
     Authenticated(context): Authenticated,
@@ -64,7 +64,7 @@ pub(super) async fn install(
     Ok(Json(linked(&state, pack)))
 }
 
-/// `DELETE /api/stickers/{pack_id}`: takes a pack out of your stickers (204).
+/// `DELETE /api/v1/stickers/{pack_id}`: takes a pack out of your stickers (204).
 pub(super) async fn uninstall(
     State(state): State<AppState>,
     Authenticated(context): Authenticated,
@@ -96,7 +96,7 @@ pub(super) struct StoreQuery {
     offset: i64,
 }
 
-/// `GET /api/sticker-packs`: the store, or with `mine=true` the packs you made.
+/// `GET /api/v1/sticker-packs`: the store, or with `mine=true` the packs you made.
 pub(super) async fn store(
     State(state): State<AppState>,
     Authenticated(context): Authenticated,
@@ -118,7 +118,7 @@ pub(super) async fn store(
     }))
 }
 
-/// `GET /api/sticker-packs/{pack_id}`: one pack with its stickers.
+/// `GET /api/v1/sticker-packs/{pack_id}`: one pack with its stickers.
 pub(super) async fn get(
     State(state): State<AppState>,
     Authenticated(context): Authenticated,
@@ -131,7 +131,7 @@ pub(super) async fn get(
     Ok(Json(linked(&state, pack)))
 }
 
-/// `POST /api/sticker-packs` (`sticker_pack.create`): makes a pack of your own (201).
+/// `POST /api/v1/sticker-packs` (`sticker_pack.create`): makes a pack of your own (201).
 pub(super) async fn create(
     State(state): State<AppState>,
     Authenticated(context): Authenticated,
@@ -145,7 +145,7 @@ pub(super) async fn create(
     Ok((StatusCode::CREATED, Json(linked(&state, pack))))
 }
 
-/// `PATCH /api/sticker-packs/{pack_id}` (`sticker_pack.update`): renames, describes,
+/// `PATCH /api/v1/sticker-packs/{pack_id}` (`sticker_pack.update`): renames, describes,
 /// publishes or unpublishes your pack.
 pub(super) async fn update(
     State(state): State<AppState>,
@@ -161,7 +161,7 @@ pub(super) async fn update(
     Ok(Json(linked(&state, pack)))
 }
 
-/// `DELETE /api/sticker-packs/{pack_id}`: deletes your pack (204).
+/// `DELETE /api/v1/sticker-packs/{pack_id}`: deletes your pack (204).
 pub(super) async fn delete(
     State(state): State<AppState>,
     Authenticated(context): Authenticated,
@@ -174,7 +174,7 @@ pub(super) async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /api/sticker-packs/{pack_id}/stickers` (`sticker.add`): adds a sticker to your
+/// `POST /api/v1/sticker-packs/{pack_id}/stickers` (`sticker.add`): adds a sticker to your
 /// pack and answers the pack.
 pub(super) async fn add_sticker(
     State(state): State<AppState>,
@@ -190,7 +190,7 @@ pub(super) async fn add_sticker(
     Ok(Json(linked(&state, pack)))
 }
 
-/// `DELETE /api/sticker-packs/{pack_id}/stickers/{sticker_id}`: takes a sticker out of
+/// `DELETE /api/v1/sticker-packs/{pack_id}/stickers/{sticker_id}`: takes a sticker out of
 /// your pack and answers the pack.
 pub(super) async fn remove_sticker(
     State(state): State<AppState>,

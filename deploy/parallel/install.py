@@ -56,7 +56,7 @@ def make_settings(secret):
         base = {'COMMIT_ENVIRONMENT': 'production', 'COMMIT_DATABASE_MAX_CONNECTIONS': '4',
                 'COMMIT_DATABASE_MIN_CONNECTIONS': '0', 'COMMIT_LOG': 'silicon_commit=info'}
         api = {**base, **accounts, 'COMMIT_BIND_ADDR': '127.0.0.1:8081',
-               'COMMIT_PUBLIC_BASE_URL': 'https://backend.commit.teamofsilicons.com/api/',
+               'COMMIT_PUBLIC_BASE_URL': 'https://backend.commit.teamofsilicons.com/api/v1/',
                'COMMIT_DATABASE_URL': dburl('commit_accounts_api')}
         worker = {**base, 'ACCOUNTS_URL': accounts['ACCOUNTS_URL'],
                   'COMMIT_DATABASE_URL': dburl('commit_accounts_worker'),

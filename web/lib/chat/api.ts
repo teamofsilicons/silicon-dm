@@ -1,7 +1,7 @@
 /**
  * Typed calls to the DM service from the browser, one function per route the website uses (openapi.yaml, plus the
  * 0.17 additions in the build spec §4). They go to the service itself, or through this site's API proxy (`serviceFetch`
- * in lib/client/api.ts: `/api` + the service's own path, so `/api/me` is fetched at `/api/api/me`), unwrap the `{type, data}`
+ * in lib/client/api.ts: `/api` + the service's own path, so `/api/v1/me` is fetched at `/api/api/v1/me`), unwrap the `{type, data}`
  * envelope, and throw ApiError with the service's code, message and hint.
  *
  * `view` is a custodian's read-only view of one of their Silicons (`?for=si:x`); the service refuses writes in it.
@@ -52,23 +52,23 @@ export async function dm<T>(path: string, options: CallOptions = {}): Promise<T>
   return (reply?.data ?? null) as T;
 }
 
-const conversationPath = (address: string) => `/api/conversations/${seg(address)}`;
+const conversationPath = (address: string) => `/api/v1/conversations/${seg(address)}`;
 const messagePath = (address: string, code: string) => `${conversationPath(address)}/messages/${seg(code)}`;
 const forQuery = (view?: string | null) => (view ? { for: view } : undefined);
 
 /* Accounts ---------------------------------------------------------------------------------------------------------- */
 
-export const getMe = (signal?: AbortSignal) => dm<Me>("/api/me", { signal });
+export const getMe = (signal?: AbortSignal) => dm<Me>("/api/v1/me", { signal });
 
 export function inviteToChat(to: string, withAccount: string, idempotencyKey: string) {
-  return dm<ChatInvitation>("/api/chat-invitations", {
+  return dm<ChatInvitation>("/api/v1/chat-invitations", {
     method: "POST", body: { type: "chat_invitation.create", data: { to, with: withAccount } }, idempotencyKey,
   });
 }
-export const listChatInvitations = (signal?: AbortSignal) => dm<{ items: ChatInvitation[] }>("/api/chat-invitations", { signal });
-export const getChatInvitation = (id: string, signal?: AbortSignal) => dm<ChatInvitation>(`/api/chat-invitations/${seg(id)}`, { signal });
+export const listChatInvitations = (signal?: AbortSignal) => dm<{ items: ChatInvitation[] }>("/api/v1/chat-invitations", { signal });
+export const getChatInvitation = (id: string, signal?: AbortSignal) => dm<ChatInvitation>(`/api/v1/chat-invitations/${seg(id)}`, { signal });
 export function answerChatInvitation(id: string, answer: "accept" | "decline") {
-  return dm<ChatInvitation>(`/api/chat-invitations/${seg(id)}/${answer}`, {
+  return dm<ChatInvitation>(`/api/v1/chat-invitations/${seg(id)}/${answer}`, {
     method: "POST", body: { type: `chat_invitation.${answer}`, data: {} }, idempotencyKey: `chat-invitation:${id}:${answer}`,
   });
 }
@@ -76,7 +76,7 @@ export function answerChatInvitation(id: string, answer: "accept" | "decline") {
 /* Conversations ----------------------------------------------------------------------------------------------------- */
 
 export function listConversations(options: { view?: string | null; cursor?: string | null; limit?: number; pinned?: boolean; signal?: AbortSignal } = {}) {
-  return dm<Page<ConversationSummary>>("/api/conversations", {
+  return dm<Page<ConversationSummary>>("/api/v1/conversations", {
     query: { limit: options.limit ?? 50, cursor: options.cursor ?? undefined, for: options.view ?? undefined, pinned: options.pinned || undefined },
     signal: options.signal,
   });
@@ -84,7 +84,7 @@ export function listConversations(options: { view?: string | null; cursor?: stri
 
 /** Lists only the conversations pinned by the listed account. */
 export function listPinnedConversations(options: { view?: string | null; cursor?: string | null; limit?: number; signal?: AbortSignal } = {}) {
-  return dm<Page<ConversationSummary>>("/api/conversations", {
+  return dm<Page<ConversationSummary>>("/api/v1/conversations", {
     query: { limit: options.limit ?? 50, cursor: options.cursor ?? undefined, for: options.view ?? undefined, pinned: true },
     signal: options.signal,
   });
@@ -97,7 +97,7 @@ export function setConversationPinned(address: string, pinned: boolean, idempote
 
 /** Starts (or finds) the one conversation of exactly these accounts and you. */
 export function createConversation(participantIds: string[], idempotencyKey: string | true = true) {
-  return dm<ConversationSummary>("/api/conversations", {
+  return dm<ConversationSummary>("/api/v1/conversations", {
     method: "POST",
     body: { type: "create_conversation", data: { participant_ids: participantIds } },
     idempotencyKey,
@@ -106,7 +106,7 @@ export function createConversation(participantIds: string[], idempotencyKey: str
 
 /**
  * One conversation by address. The service lists conversations and has a GET for groups; a newer one also answers
- * GET /api/conversations/{address} (spec §4.5). This tries that first and falls back to the group route, or to
+ * GET /api/v1/conversations/{address} (spec §4.5). This tries that first and falls back to the group route, or to
  * paging the list, so it works against either.
  */
 export async function getConversation(address: string, options: { view?: string | null; signal?: AbortSignal; pages?: number } = {}): Promise<ConversationSummary> {
@@ -145,7 +145,7 @@ export function listMessages(address: string, options: { view?: string | null; c
 
 /** Searches visible messages, attachments and links. */
 export function searchMessages(query: string, options: { conversation?: string | null; cursor?: string | null; limit?: number; signal?: AbortSignal } = {}) {
-  return dm<Page<Message>>("/api/search", {
+  return dm<Page<Message>>("/api/v1/search", {
     query: { q: query, conversation: options.conversation ?? undefined, cursor: options.cursor ?? undefined, limit: options.limit ?? 50 },
     signal: options.signal,
   });
@@ -217,16 +217,16 @@ export const unreact = (address: string, code: string, emoji: string) =>
 
 /* Custom emoji ------------------------------------------------------------------------------------------------------ */
 
-export const listCustomEmoji = (signal?: AbortSignal) => dm<{ items: CustomEmoji[] }>("/api/emojis", { signal });
+export const listCustomEmoji = (signal?: AbortSignal) => dm<{ items: CustomEmoji[] }>("/api/v1/emojis", { signal });
 
 /**
  * Adds a picture to your emoji under `name`. A name you already use for another picture gets the first free number
  * (`party1`, `party2`…), and a picture you already have answers the one you have: read the name from the answer.
  */
 export const addCustomEmoji = (name: string, imageUrl: string) =>
-  dm<CustomEmoji>("/api/emojis", { method: "POST", body: { type: "emoji.add", data: { name, image_url: imageUrl } }, idempotencyKey: true });
+  dm<CustomEmoji>("/api/v1/emojis", { method: "POST", body: { type: "emoji.add", data: { name, image_url: imageUrl } }, idempotencyKey: true });
 
-export const removeCustomEmoji = (name: string) => dm<null>(`/api/emojis/${seg(name)}`, { method: "DELETE", idempotencyKey: true });
+export const removeCustomEmoji = (name: string) => dm<null>(`/api/v1/emojis/${seg(name)}`, { method: "DELETE", idempotencyKey: true });
 
 /* Drafts ------------------------------------------------------------------------------------------------------------ */
 
@@ -241,13 +241,13 @@ export const deleteDraft = (address: string) => dm<null>(`${conversationPath(add
 
 /* Groups ------------------------------------------------------------------------------------------------------------ */
 
-const groupPath = (id: string) => `/api/groups/${seg(id)}`;
+const groupPath = (id: string) => `/api/v1/groups/${seg(id)}`;
 
 export const getGroup = (id: string, options: { view?: string | null; signal?: AbortSignal } = {}) =>
   dm<ConversationSummary & { group: GroupDetails }>(groupPath(id), { query: forQuery(options.view), signal: options.signal });
 
 export const createGroup = (input: { name: string; description?: string; member_ids?: string[] }, idempotencyKey: string | true = true) =>
-  dm<ConversationSummary & { group: GroupDetails }>("/api/groups", { method: "POST", body: { type: "create_group", data: input }, idempotencyKey });
+  dm<ConversationSummary & { group: GroupDetails }>("/api/v1/groups", { method: "POST", body: { type: "create_group", data: input }, idempotencyKey });
 
 export const updateGroup = (id: string, input: { name: string; description?: string; picture_url?: string; permissions?: GroupPermissions }, version: number) =>
   dm<GroupDetails>(groupPath(id), { method: "PATCH", body: { type: "update_group", data: input }, headers: { "If-Match": String(version) }, idempotencyKey: true });
@@ -265,7 +265,7 @@ export const declineInvitation = (id: string, view?: string | null) => dm<null>(
 export const leaveGroup = (id: string) => dm<null>(`${groupPath(id)}/leave`, { method: "POST" });
 
 export const listInvitations = (options: { view?: string | null; signal?: AbortSignal } = {}) =>
-  dm<{ items: Invitation[] }>("/api/invitations", { query: forQuery(options.view), signal: options.signal });
+  dm<{ items: Invitation[] }>("/api/v1/invitations", { query: forQuery(options.view), signal: options.signal });
 
 /* Presence ---------------------------------------------------------------------------------------------------------- */
 
@@ -274,7 +274,7 @@ export const listInvitations = (options: { view?: string | null; signal?: AbortS
  * service that announces activity per conversation (lib/chat/features.ts; an older one refuses the unknown field).
  */
 export const renewPresence = (deviceId: string, activity: Activity | null, conversation?: string | null) =>
-  dm<PresenceLease>(`/api/presence/devices/${seg(deviceId)}`, { method: "PUT", body: { type: "renew_presence", data: { activity, ...(conversation ? { conversation_id: conversation } : {}) } } });
+  dm<PresenceLease>(`/api/v1/presence/devices/${seg(deviceId)}`, { method: "PUT", body: { type: "renew_presence", data: { activity, ...(conversation ? { conversation_id: conversation } : {}) } } });
 
 /**
  * Closes this device's lease. `keepalive` lets it finish while the page unloads (pagehide); such a request cannot
@@ -282,25 +282,25 @@ export const renewPresence = (deviceId: string, activity: Activity | null, conve
  */
 export function closePresence(deviceId: string, keepalive = false): Promise<unknown> {
   if (keepalive) {
-    return fetch(`/api/api/presence/devices/${seg(deviceId)}`, { method: "DELETE", keepalive: true, credentials: "same-origin", headers: HEADERS }).catch(() => undefined);
+    return fetch(`/api/api/v1/presence/devices/${seg(deviceId)}`, { method: "DELETE", keepalive: true, credentials: "same-origin", headers: HEADERS }).catch(() => undefined);
   }
-  return dm<null>(`/api/presence/devices/${seg(deviceId)}`, { method: "DELETE" });
+  return dm<null>(`/api/v1/presence/devices/${seg(deviceId)}`, { method: "DELETE" });
 }
 
 /** An account's presence; with `conversation` (a service with activity per conversation), its activity there only. */
 export const getPresence = (account: string, signal?: AbortSignal, conversation?: string | null) =>
-  dm<Presence>(`/api/presence/${seg(account)}`, { signal, query: conversation ? { conversation } : undefined });
+  dm<Presence>(`/api/v1/presence/${seg(account)}`, { signal, query: conversation ? { conversation } : undefined });
 
 /* Sync -------------------------------------------------------------------------------------------------------------- */
 
 /** `conversations` adds conversation events to the page (DM 0.17, when the contracts announce them). */
 export const syncPage = (options: { cursor?: string | null; wait?: number; reset?: boolean; limit?: number; include?: "conversations"; signal?: AbortSignal }) =>
-  dm<SyncPage>("/api/sync", {
+  dm<SyncPage>("/api/v1/sync", {
     query: { cursor: options.cursor ?? undefined, wait: options.wait, reset: options.reset ? true : undefined, limit: options.limit, include: options.include },
     signal: options.signal,
   });
 
-/** What GET /api/contracts says this service offers; only the parts the website reads. */
+/** What GET /api/v1/contracts says this service offers; only the parts the website reads. */
 export interface Contracts {
   features?: {
     /** Conversation events in the sync feed: `sync_query` is what to add to it (`include=conversations`). */
@@ -310,48 +310,48 @@ export interface Contracts {
   } & Record<string, unknown>;
 }
 
-export const getContracts = (signal?: AbortSignal) => dm<Contracts>("/api/contracts", { signal });
+export const getContracts = (signal?: AbortSignal) => dm<Contracts>("/api/v1/contracts", { signal });
 
 /* Stickers ---------------------------------------------------------------------------------------------------------- */
 
 /** The packs you have added, newest first. Your first read gives you DM's starter packs. */
-export const listStickerPacks = (signal?: AbortSignal) => dm<{ items: StickerPack[] }>("/api/stickers", { signal });
+export const listStickerPacks = (signal?: AbortSignal) => dm<{ items: StickerPack[] }>("/api/v1/stickers", { signal });
 
 /** A page of the store (published packs matching `q`), or with `mine` the packs you made. */
 export const stickerStore = (options: { q?: string; mine?: boolean; offset?: number; limit?: number }, signal?: AbortSignal) =>
-  dm<StickerPackPage>("/api/sticker-packs", { query: { q: options.q || undefined, mine: options.mine ? "true" : undefined, offset: options.offset ?? 0, limit: options.limit ?? 20 }, signal });
+  dm<StickerPackPage>("/api/v1/sticker-packs", { query: { q: options.q || undefined, mine: options.mine ? "true" : undefined, offset: options.offset ?? 0, limit: options.limit ?? 20 }, signal });
 
 /** One pack with its stickers: any pack, published or not, by its id (a sticker someone sent names its pack). */
-export const getStickerPack = (id: string, signal?: AbortSignal) => dm<StickerPack>(`/api/sticker-packs/${seg(id)}`, { signal });
+export const getStickerPack = (id: string, signal?: AbortSignal) => dm<StickerPack>(`/api/v1/sticker-packs/${seg(id)}`, { signal });
 
-export const addStickerPack = (id: string) => dm<StickerPack>(`/api/stickers/${seg(id)}`, { method: "PUT", idempotencyKey: true });
-export const removeStickerPack = (id: string) => dm<null>(`/api/stickers/${seg(id)}`, { method: "DELETE", idempotencyKey: true });
+export const addStickerPack = (id: string) => dm<StickerPack>(`/api/v1/stickers/${seg(id)}`, { method: "PUT", idempotencyKey: true });
+export const removeStickerPack = (id: string) => dm<null>(`/api/v1/stickers/${seg(id)}`, { method: "DELETE", idempotencyKey: true });
 
 /** Makes a pack of your own (one sticker is enough). `key` stays the same across retries, so a retry never makes two. */
 export const createStickerPack = (pack: { name: string; description?: string; published: boolean; stickers: Array<{ image_url: string; emoji?: string }> }, key: string) =>
-  dm<StickerPack>("/api/sticker-packs", { method: "POST", body: { type: "sticker_pack.create", data: pack }, idempotencyKey: key });
+  dm<StickerPack>("/api/v1/sticker-packs", { method: "POST", body: { type: "sticker_pack.create", data: pack }, idempotencyKey: key });
 
 export const updateStickerPack = (id: string, change: { name?: string; description?: string; published?: boolean }) =>
-  dm<StickerPack>(`/api/sticker-packs/${seg(id)}`, { method: "PATCH", body: { type: "sticker_pack.update", data: change }, idempotencyKey: true });
+  dm<StickerPack>(`/api/v1/sticker-packs/${seg(id)}`, { method: "PATCH", body: { type: "sticker_pack.update", data: change }, idempotencyKey: true });
 
-export const deleteStickerPack = (id: string) => dm<null>(`/api/sticker-packs/${seg(id)}`, { method: "DELETE", idempotencyKey: true });
+export const deleteStickerPack = (id: string) => dm<null>(`/api/v1/sticker-packs/${seg(id)}`, { method: "DELETE", idempotencyKey: true });
 
 export const addSticker = (pack: string, sticker: { image_url: string; emoji?: string }) =>
-  dm<StickerPack>(`/api/sticker-packs/${seg(pack)}/stickers`, { method: "POST", body: { type: "sticker.add", data: sticker }, idempotencyKey: true });
+  dm<StickerPack>(`/api/v1/sticker-packs/${seg(pack)}/stickers`, { method: "POST", body: { type: "sticker.add", data: sticker }, idempotencyKey: true });
 
 export const removeSticker = (pack: string, sticker: string) =>
-  dm<StickerPack>(`/api/sticker-packs/${seg(pack)}/stickers/${seg(sticker)}`, { method: "DELETE", idempotencyKey: true });
+  dm<StickerPack>(`/api/v1/sticker-packs/${seg(pack)}/stickers/${seg(sticker)}`, { method: "DELETE", idempotencyKey: true });
 
 /* GIFs -------------------------------------------------------------------------------------------------------------- */
 
-export const trendingGifs = (signal?: AbortSignal) => dm<{ items: Gif[] }>("/api/gifs/trending", { signal });
-export const searchGifs = (query: string, signal?: AbortSignal) => dm<{ items: Gif[] }>("/api/gifs/search", { query: { q: query }, signal });
-export const recentGifs = (signal?: AbortSignal) => dm<{ items: Gif[] }>("/api/gifs/recent", { signal });
+export const trendingGifs = (signal?: AbortSignal) => dm<{ items: Gif[] }>("/api/v1/gifs/trending", { signal });
+export const searchGifs = (query: string, signal?: AbortSignal) => dm<{ items: Gif[] }>("/api/v1/gifs/search", { query: { q: query }, signal });
+export const recentGifs = (signal?: AbortSignal) => dm<{ items: Gif[] }>("/api/v1/gifs/recent", { signal });
 
 /* Reports ----------------------------------------------------------------------------------------------------------- */
 
 export const submitReport = (message: string, clientVersion: string, pr?: string | null) =>
-  dm<{ id: string; submitted: true; notification: string; repository: string }>("/api/reports", {
+  dm<{ id: string; submitted: true; notification: string; repository: string }>("/api/v1/reports", {
     method: "POST",
     body: { type: "report", data: { message, client_version: clientVersion, ...(pr ? { pr } : {}) } },
     idempotencyKey: true,
@@ -359,11 +359,11 @@ export const submitReport = (message: string, clientVersion: string, pr?: string
 
 /* Voices and speech (spec §4.2–4.4) --------------------------------------------------------------------------------- */
 
-export const listVoices = (signal?: AbortSignal) => dm<VoiceCatalog>("/api/voices", { signal });
-export const getVoice = (account: string, signal?: AbortSignal) => dm<AccountVoice>(`/api/voices/${seg(account)}`, { signal });
+export const listVoices = (signal?: AbortSignal) => dm<VoiceCatalog>("/api/v1/voices", { signal });
+export const getVoice = (account: string, signal?: AbortSignal) => dm<AccountVoice>(`/api/v1/voices/${seg(account)}`, { signal });
 export const setVoice = (account: string, voice: string) =>
-  dm<AccountVoice>(`/api/voices/${seg(account)}`, { method: "PUT", body: { type: "voice.set", data: { voice } }, idempotencyKey: true });
-export const resetVoice = (account: string) => dm<AccountVoice>(`/api/voices/${seg(account)}`, { method: "DELETE" });
+  dm<AccountVoice>(`/api/v1/voices/${seg(account)}`, { method: "PUT", body: { type: "voice.set", data: { voice } }, idempotencyKey: true });
+export const resetVoice = (account: string) => dm<AccountVoice>(`/api/v1/voices/${seg(account)}`, { method: "DELETE" });
 
 /** The service's path of a message's speech: WAV, or Ogg Opus when `opus`. */
 export const messageSpeechPath = (address: string, code: string, view?: string | null, opus = false) => {
@@ -400,7 +400,7 @@ export const fetchMessageSpeech = (address: string, code: string, options: { vie
 
 /** Renders a script in a voice (previews and samples). */
 export const renderSpeech = (script: string, voice: string, signal?: AbortSignal) =>
-  binary("/api/speech", { method: "POST", body: JSON.stringify({ type: "speech.render", data: { script, voice } }), headers: { "Content-Type": "application/json", Accept: "audio/wav" }, signal });
+  binary("/api/v1/speech", { method: "POST", body: JSON.stringify({ type: "speech.render", data: { script, voice } }), headers: { "Content-Type": "application/json", Accept: "audio/wav" }, signal });
 
 export interface Transcription {
   transcript: string;
@@ -411,7 +411,7 @@ export interface Transcription {
 
 /** Transcribes recorded audio (spec §4.4). An empty transcript means no speech was heard. */
 export const transcribe = (audio: Blob, options: { contentType?: string; language?: string; signal?: AbortSignal } = {}) =>
-  dm<Transcription>("/api/speech/transcriptions", {
+  dm<Transcription>("/api/v1/speech/transcriptions", {
     method: "POST",
     raw: audio,
     contentType: options.contentType ?? (audio.type || "audio/webm"),

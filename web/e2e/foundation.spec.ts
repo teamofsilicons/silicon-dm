@@ -55,12 +55,12 @@ async function dmApi<T>(who: string, method: string, path: string, body?: unknow
  * so Bo becomes one first and keeps it, as the other specs leave theirs).
  */
 async function ownGroup(name: string): Promise<{ id: string; leave: () => Promise<void> }> {
-  const group = await dmApi<{ id: string }>("ada", "POST", "/api/groups", { type: "create_group", data: { name, member_ids: ["c:dmc-bo"] } });
+  const group = await dmApi<{ id: string }>("ada", "POST", "/api/v1/groups", { type: "create_group", data: { name, member_ids: ["c:dmc-bo"] } });
   const id = encodeURIComponent(group.id);
-  await dmApi("bo", "POST", `/api/groups/${id}/accept`);
+  await dmApi("bo", "POST", `/api/v1/groups/${id}/accept`);
   const leave = async () => {
-    await dmApi("ada", "POST", `/api/groups/${id}/owners`, { type: "add_group_owners", data: { member_ids: ["c:dmc-bo"] } }).catch(() => undefined);
-    await dmApi("ada", "POST", `/api/groups/${id}/leave`).catch(() => undefined);
+    await dmApi("ada", "POST", `/api/v1/groups/${id}/owners`, { type: "add_group_owners", data: { member_ids: ["c:dmc-bo"] } }).catch(() => undefined);
+    await dmApi("ada", "POST", `/api/v1/groups/${id}/leave`).catch(() => undefined);
   };
   return { id: group.id, leave };
 }
@@ -107,14 +107,14 @@ test("⌘K: a conversation named by what is typed comes first, highlighted, and 
 });
 
 test("a conversation opened at another name moves to its own address, keeps the message link, and stays live", async ({ browser }) => {
-  const opened = await dmApi<{ "message-id": string }>("scout", "POST", "/api/conversations/c:dmc-ada/messages", { type: "message.create", data: { message: `Alias check ${stamp()}` } });
+  const opened = await dmApi<{ "message-id": string }>("scout", "POST", "/api/v1/conversations/c:dmc-ada/messages", { type: "message.create", data: { message: `Alias check ${stamp()}` } });
   const { context, page } = await signedIn(browser, "ada");
   try {
     await page.goto(`/c/si:dmc-scout#${opened["message-id"]}`);
     await expect(page).toHaveURL(new RegExp(`/c/c:dmc-ada::si:dmc-scout#${opened["message-id"]}$`));
     const incoming = `Live after the move ${stamp()}`;
     await expect(page.locator(`article[data-message-code="${opened["message-id"]}"]`)).toBeVisible();
-    await dmApi("scout", "POST", "/api/conversations/c:dmc-ada/messages", { type: "message.create", data: { message: incoming } });
+    await dmApi("scout", "POST", "/api/v1/conversations/c:dmc-ada/messages", { type: "message.create", data: { message: incoming } });
     await expect(page.locator("article[data-message-row]", { hasText: incoming })).toBeVisible({ timeout: 30_000 });
     const mine = `Sent after the move ${stamp()}`;
     await field(page).fill(mine);
@@ -238,7 +238,7 @@ test("'/' where no search shows goes to the list and puts the keyboard in its se
 });
 
 test("someone's activity shows only when the DM service says it is about this conversation", async ({ browser }) => {
-  const direct = await dmApi<{ id: string }>("ada", "POST", "/api/conversations", { type: "create_conversation", data: { participant_ids: ["c:dmc-cy"] } });
+  const direct = await dmApi<{ id: string }>("ada", "POST", "/api/v1/conversations", { type: "create_conversation", data: { participant_ids: ["c:dmc-cy"] } });
   const typing = (route: import("@playwright/test").Route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ type: "presence", data: { member_id: "c:dmc-cy", availability: "online", activity: "typing", last_seen_at: new Date().toISOString() } }) });
   // A service without activity per conversation (the contracts held without it): Cy may be typing to anyone, so
   // nothing says she types here.

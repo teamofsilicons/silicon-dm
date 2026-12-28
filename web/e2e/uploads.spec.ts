@@ -39,10 +39,10 @@ async function twoCarbons(browser: Browser, stamp: string): Promise<{ page: Page
   const friend = await other.newPage();
   await signIn(page, runAccounts().carbon.email);
   await signIn(friend, runAccounts().friend.email);
-  const created = await page.request.post("/api/api/groups", { headers: { ...apiHeaders(), "idempotency-key": `uploads-${stamp}` }, data: { type: "create_group", data: { name: `Uploads ${stamp}`, member_ids: [runAccounts().friend.id] } } });
+  const created = await page.request.post("/api/api/v1/groups", { headers: { ...apiHeaders(), "idempotency-key": `uploads-${stamp}` }, data: { type: "create_group", data: { name: `Uploads ${stamp}`, member_ids: [runAccounts().friend.id] } } });
   expect(created.status(), await created.text()).toBe(201);
   const group = ((await created.json()) as { data: { id: string } }).data.id;
-  const accepted = await friend.request.post(`/api/api/groups/${encodeURIComponent(group)}/accept`, { headers: apiHeaders() });
+  const accepted = await friend.request.post(`/api/api/v1/groups/${encodeURIComponent(group)}/accept`, { headers: apiHeaders() });
   expect(accepted.ok(), await accepted.text()).toBeTruthy();
   await page.goto(`/c/${encodeURIComponent(group)}`);
   await expect(page.getByRole("textbox", { name: /^Message Uploads/ })).toBeVisible();
@@ -251,7 +251,7 @@ test("drop: several files, a web page's picture (attached as its https link, nev
   const mine = article(page, `Dropped ${stamp}`);
   await expect(mine).toBeVisible({ timeout: 30_000 });
   await expect(mine.getByText(`scan-${stamp}-25.txt`)).toBeVisible();
-  const stored = await page.request.get(`/api/api/conversations/${encodeURIComponent(group)}/messages?limit=5`, { headers: apiHeaders() });
+  const stored = await page.request.get(`/api/api/v1/conversations/${encodeURIComponent(group)}/messages?limit=5`, { headers: apiHeaders() });
   const sent = ((await stored.json()) as { data: { items: Array<{ message: string; attachments: string[] }> } }).data.items.find(message => message.message === `Dropped ${stamp}`);
   expect(sent?.attachments).toContain(`https://images.example.com/cat-${stamp}.png`);
   expect(sent?.attachments.length).toBe(28);

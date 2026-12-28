@@ -7,7 +7,7 @@
  * The composer area owns this module and the proxy route (app/api/uploads/**); the thread and the voice area call
  * `displayUrl` (or `previewUrl`, `posterUrl`, `speechUrl`) for every attachment and voice note they render.
  *
- * A Briefcase public file is recognised by its path, `/api/public/{owner}/{path…}` (Briefcase's public route, the
+ * A Briefcase public file is recognised by its path, `/api/v1/public/{owner}/{path…}` (Briefcase's public route, the
  * form every upload's link has). Only the configured one's load directly, so a link that merely looks like Briefcase's
  * never tells its site who reads a message (`loadsByItself`). A picture, a recording or a video this tab just uploaded is
  * shown from the bytes it already has (a blob: URL, created when first shown), so your own photo or voice note appears

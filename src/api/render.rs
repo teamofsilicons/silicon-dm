@@ -46,13 +46,13 @@ pub(super) async fn responses(
     next: Next,
 ) -> Response {
     let path = request.uri().path().to_owned();
-    let eligible = path.starts_with("/api/")
+    let eligible = path.starts_with("/api/v1/")
         && !matches!(
             path.split('/').nth(3),
             Some("contracts" | "contacts" | "contact-photos" | "people")
         );
     // Lists and single conversation reads both answer summaries.
-    let summary = path == "/api/conversations"
+    let summary = path == "/api/v1/conversations"
         || (request.method() == axum::http::Method::GET
             && silicon_dm_protocol::http_type("GET", &path) == "conversation");
     let response = next.run(request).await;

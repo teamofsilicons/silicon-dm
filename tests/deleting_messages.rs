@@ -31,7 +31,7 @@ async fn send(
 ) -> Result<String, BoxError> {
     let sent = app
         .post(
-            &format!("/api/conversations/{conversation}/messages"),
+            &format!("/api/v1/conversations/{conversation}/messages"),
             token,
             json!({"message": text}),
         )
@@ -49,7 +49,7 @@ async fn delete(
 ) -> Result<(StatusCode, Value), BoxError> {
     app.call(
         Method::DELETE,
-        &format!("/api/conversations/{conversation}/messages/{message}{query}"),
+        &format!("/api/v1/conversations/{conversation}/messages/{message}{query}"),
         Some(token),
         None,
         &[],
@@ -76,14 +76,14 @@ async fn a_custodian_deletes_its_silicons_messages_and_nobody_elses() -> Result<
     // A group Ada (Scout's custodian) is in, with Scout and Bob.
     let created = app
         .post(
-            "/api/groups",
+            "/api/v1/groups",
             &ada,
             json!({"name": "Deletes", "member_ids": ["c:bob", "si:scout", "c:cyd"]}),
         )
         .await?;
     expect_status(&created, StatusCode::CREATED)?;
     let group = created.1["id"].as_str().unwrap_or_default().to_owned();
-    app.post(&format!("/api/groups/{group}/accept"), &bob, json!(null))
+    app.post(&format!("/api/v1/groups/{group}/accept"), &bob, json!(null))
         .await?;
     let from_scout = send(&app, &scout, &group, "scout says").await?;
     let from_bob = send(&app, &bob, &group, "bob says").await?;
@@ -109,7 +109,7 @@ async fn a_custodian_deletes_its_silicons_messages_and_nobody_elses() -> Result<
     let (status, edit) = app
         .call(
             Method::PATCH,
-            &format!("/api/conversations/{group}/messages/{from_scout}"),
+            &format!("/api/v1/conversations/{group}/messages/{from_scout}"),
             Some(&bob),
             Some(json!({"message": "bob was here"})),
             &[],
@@ -145,7 +145,7 @@ async fn a_custodian_deletes_its_silicons_messages_and_nobody_elses() -> Result<
         let (status, retried) = app
             .call(
                 Method::DELETE,
-                &format!("/api/conversations/{group}/messages/{third_try}?for=si:scout"),
+                &format!("/api/v1/conversations/{group}/messages/{third_try}?for=si:scout"),
                 Some(&ada),
                 None,
                 &key,
@@ -180,7 +180,7 @@ async fn a_custodian_deletes_its_silicons_messages_and_nobody_elses() -> Result<
     let (status, edit) = app
         .call(
             Method::PATCH,
-            &format!("/api/conversations/{group}/messages/{third}"),
+            &format!("/api/v1/conversations/{group}/messages/{third}"),
             Some(&ada),
             Some(json!({"message": "ada as scout"})),
             &[],
@@ -200,8 +200,8 @@ async fn a_custodian_deletes_its_silicons_messages_and_nobody_elses() -> Result<
 
     // An invitee who has not accepted is told so, wherever it reaches into the group.
     for path in [
-        format!("/api/conversations/{group}/messages"),
-        format!("/api/conversations/{group}/draft"),
+        format!("/api/v1/conversations/{group}/messages"),
+        format!("/api/v1/conversations/{group}/draft"),
     ] {
         let (status, pending) = app.call(Method::GET, &path, Some(&cyd), None, &[]).await?;
         assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {pending}");
@@ -212,7 +212,7 @@ async fn a_custodian_deletes_its_silicons_messages_and_nobody_elses() -> Result<
     // A conversation Ada is not in: her custodian's view of Scout deletes there too.
     let direct = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &scout,
             json!({"recipient_id": "c:bob", "message": "just for bob"}),
         )

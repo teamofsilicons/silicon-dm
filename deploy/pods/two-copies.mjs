@@ -41,14 +41,14 @@ async function call(base, method, path, { token, type, data, headers = {}, raw }
 const control = async (method, path, data) =>
   (await fetch(`${NEIGHBOURS}:9001/control/${path}`, { method, headers: { 'content-type': 'application/json' }, body: data && JSON.stringify(data) })).json();
 const send = (base, token, recipient_id, message, more = {}) =>
-  call(base, 'POST', '/api/messages', { token, type: 'message.create', data: { recipient_id, message, ...more } });
-const at = (conversation, rest = '') => `/api/conversations/${encodeURIComponent(conversation)}${rest}`;
+  call(base, 'POST', '/api/v1/messages', { token, type: 'message.create', data: { recipient_id, message, ...more } });
+const at = (conversation, rest = '') => `/api/v1/conversations/${encodeURIComponent(conversation)}${rest}`;
 
 /** Reads a feed to its end; answers the cursor and the events passed on the way. */
 async function catchUp(base, token, cursor) {
   const events = [];
   for (;;) {
-    const page = await call(base, 'GET', `/api/sync?include=conversations${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { token });
+    const page = await call(base, 'GET', `/api/v1/sync?include=conversations${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { token });
     if (page.status !== 200) throw new Error(`sync answered ${page.status} ${page.bytes}`);
     events.push(...page.data.events);
     cursor = page.data.cursor;
@@ -62,7 +62,7 @@ async function arrives(name, listen, token, act, wanted) {
   const waiting = (async () => {
     const until = Date.now() + 10_000;
     while (Date.now() < until) {
-      const page = await call(listen, 'GET', `/api/sync?include=conversations&wait=9&cursor=${encodeURIComponent(cursor)}`, { token });
+      const page = await call(listen, 'GET', `/api/v1/sync?include=conversations&wait=9&cursor=${encodeURIComponent(cursor)}`, { token });
       cursor = page.data.cursor;
       if (page.data.events?.some(wanted)) return Date.now();
     }
@@ -88,7 +88,7 @@ async function together() {
   }
   const old = [await call(ONE, 'GET', '/live'), await call(ONE, 'GET', '/ready')];
   check('/live and /ready answer 204 as before', old.every((answer) => answer.status === 204));
-  const nobody = await call(ONE, 'GET', '/api/me');
+  const nobody = await call(ONE, 'GET', '/api/v1/me');
   check('without a sign-in: 401', nobody.status === 401);
 
   const key = randomUUID();
@@ -99,7 +99,7 @@ async function together() {
   const read = await call(TWO, 'GET', at(talk, `/messages/${id}`), { token: bo });
   check('two reads it at once', read.data?.message === 'Hello from copy one', read.status);
   const twice = [];
-  for (const base of [ONE, TWO]) twice.push(await call(base, 'POST', '/api/messages', { token: ada, type: 'message.create', data: { recipient_id: 'c:ben', message: 'Once' }, headers: { 'idempotency-key': key } }));
+  for (const base of [ONE, TWO]) twice.push(await call(base, 'POST', '/api/v1/messages', { token: ada, type: 'message.create', data: { recipient_id: 'c:ben', message: 'Once' }, headers: { 'idempotency-key': key } }));
   check('the same change sent to both copies happens once', twice[0].status < 300 && twice[0].data?.['message-id'] === twice[1].data?.['message-id'], twice.map((answer) => answer.status).join(' '));
 
   // ---- 2: news for a client waiting on one copy, made on the other
@@ -116,17 +116,17 @@ async function together() {
     return call(ONE, 'POST', at(talk, '/receipts'), { token: bo, type: 'receipts.read', data: { up_to: fresh.data['message-id'] } });
   }, (event) => event.change === 'read');
   await arrives('a deletion', ONE, bo, () => call(TWO, 'DELETE', at(talk, `/messages/${message}`), { token: ada }), from(talk, 'message'));
-  const group = await arrives('an invitation to a new group', TWO, bo, () => call(ONE, 'POST', '/api/groups', { token: ada, type: 'create_group', data: { name: 'Two copies', member_ids: ['c:ben'] } }), (event) => event.change === 'invited');
+  const group = await arrives('an invitation to a new group', TWO, bo, () => call(ONE, 'POST', '/api/v1/groups', { token: ada, type: 'create_group', data: { name: 'Two copies', member_ids: ['c:ben'] } }), (event) => event.change === 'invited');
   const groupId = group.id;
   await arrives('an accepted invitation', ONE, ada, () => call(TWO, 'POST', at(groupId, '/accept').replace('/conversations/', '/groups/'), { token: bo }), (event) => event.change === 'members_changed');
   const device = `test-${randomUUID().slice(0, 8)}`;
-  const present = await call(ONE, 'PUT', `/api/presence/devices/${device}`, { token: ada, type: 'renew_presence', data: {} });
-  const seen = await call(TWO, 'GET', '/api/presence/c:ada', { token: bo });
+  const present = await call(ONE, 'PUT', `/api/v1/presence/devices/${device}`, { token: ada, type: 'renew_presence', data: {} });
+  const seen = await call(TWO, 'GET', '/api/v1/presence/c:ada', { token: bo });
   check('who is here: one hears it, two says it', present.status < 300 && seen.status === 200 && /online|active/.test(JSON.stringify(seen.data)), `${present.status} ${present.status < 300 ? '' : present.bytes} ${JSON.stringify(seen.data)}`);
 
   // ---- 1, sign-ins: an ended one ends on both copies
   const { token: machine } = await control('POST', 'token', { id: 'c:ben' });
-  check('a sign-in works on both copies', (await call(ONE, 'GET', '/api/me', { token: machine })).status === 200 && (await call(TWO, 'GET', '/api/me', { token: machine })).status === 200);
+  check('a sign-in works on both copies', (await call(ONE, 'GET', '/api/v1/me', { token: machine })).status === 200 && (await call(TWO, 'GET', '/api/v1/me', { token: machine })).status === 200);
   const { proof_token } = await control('POST', 'proof', { for: 'c:ben', issuing_app: 'interface', scopes: ['dm.messages.read', 'dm.conversations.read', 'dm.messages.write'] });
   const byProof = [];
   for (const base of [ONE, TWO]) byProof.push((await call(base, 'GET', at(talk, '/messages'), { token: proof_token })).status);
@@ -137,9 +137,9 @@ async function together() {
   check('one sees that a proof has ended, and two refuses it at once', refused.status === 401 && elsewhere.status === 401, `${refused.status} ${elsewhere.status}`);
   const out = await control('POST', 'webhook', { type: 'membership.signed_out', data: { uuid: people['c:cyd'].uuid, membership_id: `dm:${people['c:cyd'].uuid}`, reason: 'user_revoked' }, occurred_at: new Date(Date.now() + 1000).toISOString() });
   const cy = people['c:cyd'].token;
-  const before = await call(ONE, 'GET', '/api/me', { token: cy });
+  const before = await call(ONE, 'GET', '/api/v1/me', { token: cy });
   const taken = await fetch(`${TWO}/webhook/`, { method: 'POST', headers: out.headers, body: out.body });
-  const after = await call(ONE, 'GET', '/api/me', { token: cy });
+  const after = await call(ONE, 'GET', '/api/v1/me', { token: cy });
   check('two hears of a sign-out, and one refuses the sign-in at once', before.status === 200 && taken.ok && after.status === 401, `${before.status}, webhook ${taken.status}, ${after.status}`);
 
   // ---- 3: work that must happen once, with two copies and a worker looking for it
@@ -165,7 +165,7 @@ async function together() {
   const heard = await Promise.all([ONE, TWO, ONE, TWO].map((base) => call(base, 'GET', speech, { token: ada })));
   check('a spoken message asked for on both copies at once is rendered once', heard.every((answer) => answer.status === 200 && answer.bytes.equals(heard[0].bytes)) && (await agents()) === 1, `${heard.map((answer) => answer.status).join(' ')}, ${await agents()} renders`);
   const script = { token: ada, type: 'speech.render', data: { script: `Say this once. ${randomUUID().slice(0, 4)}` } };
-  const said = await Promise.all([ONE, TWO, ONE, TWO].map((base) => call(base, 'POST', '/api/speech', script)));
+  const said = await Promise.all([ONE, TWO, ONE, TWO].map((base) => call(base, 'POST', '/api/v1/speech', script)));
   check('a script sent to both copies at once is paid for once', said.every((answer) => answer.status === 200 && answer.bytes.equals(said[0].bytes)) && (await agents()) === 2, `${said.map((answer) => answer.status).join(' ')}, ${(await agents()) - 1} renders`);
 
   writeFileSync(STATE, JSON.stringify({ ada, bo, talk, id, groupId, speech, audio: heard[0].bytes.toString('base64'), cursor: (await catchUp(ONE, bo)).cursor }));
@@ -210,10 +210,10 @@ async function load() {
       if (!copy) { failed.push('no copy was ready'); await sleep(250); continue; }
       const began = Date.now();
       const answer = kind === 'send'
-        ? await request(copy, 'POST', '/api/messages', ada, { type: 'message.create', data: { recipient_id: 'c:ben', message: `Load ${turn}` } })
+        ? await request(copy, 'POST', '/api/v1/messages', ada, { type: 'message.create', data: { recipient_id: 'c:ben', message: `Load ${turn}` } })
         : kind === 'speak'
-          ? await request(copy, 'POST', '/api/speech', ada, { type: 'speech.render', data: { script: `A long one. ${'word '.repeat(60)}${randomUUID()}` } })
-          : await request(copy, 'GET', kind === 'wait' ? '/api/sync?wait=20' : at(talk, '/messages'), bo);
+          ? await request(copy, 'POST', '/api/v1/speech', ada, { type: 'speech.render', data: { script: `A long one. ${'word '.repeat(60)}${randomUUID()}` } })
+          : await request(copy, 'GET', kind === 'wait' ? '/api/v1/sync?wait=20' : at(talk, '/messages'), bo);
       if (answer.error || answer.status >= 500 || (answer.status >= 400 && kind !== 'speak')) failed.push(`${kind} at ${copy.base}: ${answer.error ?? `${answer.status} ${answer.body.slice(0, 200)}`}`);
       else { copy.ok += 1; copy.last = Date.now(); if (kind === 'send') sent.push(JSON.parse(answer.body).data['message-id']); }
       if (kind === 'speak') await sleep(2500);
@@ -240,7 +240,7 @@ async function again() {
   const { ada, bo, talk, id, groupId, speech, audio, cursor } = JSON.parse(readFileSync(STATE));
   await fetch(`${NEIGHBOURS}:4540/_requests`, { method: 'DELETE' });
   const answers = await Promise.all([ONE, TWO].flatMap((base) => [
-    call(base, 'GET', '/api/me', { token: ada }), call(base, 'GET', at(talk, `/messages/${id}`), { token: bo }),
+    call(base, 'GET', '/api/v1/me', { token: ada }), call(base, 'GET', at(talk, `/messages/${id}`), { token: bo }),
     call(base, 'GET', at(groupId), { token: bo }), call(base, 'GET', speech, { token: ada }),
   ]));
   check('after a start with nothing kept: the sign-in, a message, a group and its audio are there', answers.every((answer) => answer.status === 200), answers.map((answer) => answer.status).join(' '));

@@ -123,7 +123,7 @@ async fn without_ting_handoffs_are_kept_and_marked_discarded() -> Result<(), Box
     let (ada, bob, _) = people(&app).await;
     let sent = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &app.accounts.token(&ada),
             json!({"recipient_id": "c:bob", "message": "hi"}),
         )
@@ -154,7 +154,7 @@ async fn without_ting_handoffs_are_kept_and_marked_discarded() -> Result<(), Box
     );
     let messages = app
         .get(
-            "/api/conversations/c:ada::c:bob/messages",
+            "/api/v1/conversations/c:ada::c:bob/messages",
             &app.accounts.token(&bob),
         )
         .await?;
@@ -163,7 +163,7 @@ async fn without_ting_handoffs_are_kept_and_marked_discarded() -> Result<(), Box
         "no receipt is invented"
     );
     let delivery = app
-        .get("/api/delivery", &app.accounts.token(&bob))
+        .get("/api/v1/delivery", &app.accounts.token(&bob))
         .await?;
     assert_eq!(delivery.1["transport"], "sync", "{}", delivery.1);
     app.close().await
@@ -185,7 +185,7 @@ async fn waiting(app: &TestApp) -> Result<(i64, i64), BoxError> {
 async fn say(app: &TestApp, from: &TestAccount, text: &str) -> Result<(), BoxError> {
     expect_status(
         &app.post(
-            "/api/messages",
+            "/api/v1/messages",
             &app.accounts.token(from),
             json!({"recipient_id": "c:bob", "message": text}),
         )
@@ -400,7 +400,7 @@ async fn with_ting_outbound_acceptance_advances_delivered_without_device_receipt
     let ada_token = app.accounts.token(&ada);
     expect_status(
         &app.post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada_token,
             json!({"recipient_id": "c:bob", "message": "hi"}),
         )
@@ -409,7 +409,7 @@ async fn with_ting_outbound_acceptance_advances_delivered_without_device_receipt
     )?;
     expect_status(
         &app.post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada_token,
             json!({"recipient_id": "deliberate@si:cos", "message": "think"}),
         )
@@ -460,7 +460,7 @@ async fn with_ting_outbound_acceptance_advances_delivered_without_device_receipt
     );
     let messages = app
         .get(
-            "/api/conversations/c:ada::c:bob/messages",
+            "/api/v1/conversations/c:ada::c:bob/messages",
             &app.accounts.token(&bob),
         )
         .await?;
@@ -478,7 +478,7 @@ async fn with_ting_outbound_acceptance_advances_delivered_without_device_receipt
     // A refused send stays pending for a later attempt, with the same bytes.
     expect_status(
         &app.post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada_token,
             json!({"recipient_id": "c:bob", "message": "again"}),
         )
@@ -579,7 +579,7 @@ async fn recipients_are_enrolled_with_their_own_proof_and_reenrolled_from_the_st
     let ting = MockServer::start().await;
     for (proof, subscription) in [("sap_user", "sub_1"), ("sap_user_2", "sub_2")] {
         Mock::given(method("POST"))
-            .and(path("/subscriptions"))
+            .and(path("/v1/subscriptions"))
             .and(header("authorization", format!("Bearer {proof}").as_str()))
             .respond_with(ResponseTemplate::new(201).set_body_json(json!({"id": subscription})))
             .mount(&ting)
@@ -591,7 +591,7 @@ async fn recipients_are_enrolled_with_their_own_proof_and_reenrolled_from_the_st
     let expires = (time::OffsetDateTime::now_utc() + time::Duration::minutes(10))
         .format(&time::format_description::well_known::Rfc3339)?;
     Mock::given(method("POST"))
-        .and(path("/proofs/refresh"))
+        .and(path("/v1/proofs/refresh"))
         .and(body_partial_json(json!({"proof_refresh_token": "sapr_refresh"})))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "proof_id": "prf_2", "kind": "user_verification", "proof_token": "sap_user_2",
@@ -601,7 +601,7 @@ async fn recipients_are_enrolled_with_their_own_proof_and_reenrolled_from_the_st
         .await;
 
     let discovery = app
-        .get("/api/delivery", &app.accounts.token(&ada))
+        .get("/api/v1/delivery", &app.accounts.token(&ada))
         .await?;
     assert!(
         discovery.1["enrolment"]
@@ -611,7 +611,7 @@ async fn recipients_are_enrolled_with_their_own_proof_and_reenrolled_from_the_st
     );
     // Ada's first request enrols her in the background.
     expect_status(
-        &app.get("/api/me", &app.accounts.token(&ada)).await?,
+        &app.get("/api/v1/me", &app.accounts.token(&ada)).await?,
         StatusCode::OK,
     )?;
     wait_for(&app, "SELECT count(*) FROM ting_automatic_enrollments WHERE actor_id = 'a8K' AND subscription_id = 'sub_1'", 1).await?;
@@ -623,7 +623,7 @@ async fn recipients_are_enrolled_with_their_own_proof_and_reenrolled_from_the_st
         .unwrap_or_default();
     assert!(
         issuance.iter().any(|request| {
-            request.url.path() == "/proofs/user-verification"
+            request.url.path() == "/v1/proofs/user-verification"
                 && serde_json::from_slice::<Value>(&request.body).is_ok_and(|body| {
                     body["receiving_app"] == "ting"
                         && body["scopes"] == json!(["subscriptions.register"])
@@ -647,7 +647,7 @@ async fn recipients_are_enrolled_with_their_own_proof_and_reenrolled_from_the_st
     // Ting forgot her: the worker re-enrols from the stored proof, without a live session.
     expect_status(
         &app.post(
-            "/api/messages",
+            "/api/v1/messages",
             &app.accounts.token(&ada),
             json!({"recipient_id": "c:bob", "message": "hi"}),
         )
@@ -693,7 +693,7 @@ async fn a_pass_that_fails_on_the_database_does_not_stop_delivery() -> Result<()
     let ada_token = app.accounts.token(&ada);
     expect_status(
         &app.post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada_token,
             json!({"recipient_id": "c:bob", "message": "through a hiccup"}),
         )
@@ -748,7 +748,7 @@ async fn new_messages_go_to_ting_before_a_burst_of_receipts() -> Result<(), BoxE
     for index in 0..5 {
         let sent = app
             .post(
-                "/api/messages",
+                "/api/v1/messages",
                 &ada_token,
                 json!({"recipient_id": "c:bob", "message": format!("n{index}")}),
             )
@@ -762,7 +762,7 @@ async fn new_messages_go_to_ting_before_a_burst_of_receipts() -> Result<(), BoxE
     // Bob reads all five at once (five status handoffs to Ada), then Ada writes again.
     let (status, _, _) = app
         .post_envelope(
-            "/api/conversations/c:ada::c:bob/receipts",
+            "/api/v1/conversations/c:ada::c:bob/receipts",
             &bob_token,
             &json!({"type": "receipts.read", "data": {"up_to": last}}),
         )
@@ -770,7 +770,7 @@ async fn new_messages_go_to_ting_before_a_burst_of_receipts() -> Result<(), BoxE
     assert_eq!(status, StatusCode::OK);
     expect_status(
         &app.post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada_token,
             json!({"recipient_id": "c:bob", "message": "the next one"}),
         )
@@ -816,7 +816,7 @@ async fn recipient_block_stops_retries_without_recording_acceptance_or_delivery(
     let (ada, _bob, _) = people(&app).await;
     let sent = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &app.accounts.token(&ada),
             json!({"recipient_id":"c:bob","message":"blocked notification remains durable in DM"}),
         )
@@ -860,7 +860,7 @@ async fn prepared_legacy_handoffs_keep_their_original_bytes_after_upgrade() -> R
     let (ada, _, _) = people(&app).await;
     expect_status(
         &app.post(
-            "/api/messages",
+            "/api/v1/messages",
             &app.accounts.token(&ada),
             json!({"recipient_id":"c:bob","message":"immutable retry"}),
         )
@@ -902,14 +902,14 @@ async fn a_reaction_by_someone_else_reaches_the_author_as_a_notice_of_its_own()
     let (ada_token, bob_token) = (app.accounts.token(&ada), app.accounts.token(&bob));
     expect_status(
         &app.post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada_token,
             json!({"recipient_id": "c:bob", "message": "ship it"}),
         )
         .await?,
         StatusCode::ACCEPTED,
     )?;
-    let reactions = "/api/conversations/c:ada::c:bob/messages/000/reactions";
+    let reactions = "/api/v1/conversations/c:ada::c:bob/messages/000/reactions";
     // Bob's 👍 (twice), Ada's 🔥 on her own message, then Bob takes his off.
     for (token, emoji) in [(&bob_token, "👍"), (&bob_token, "👍"), (&ada_token, "🔥")] {
         let reacted = app

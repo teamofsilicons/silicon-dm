@@ -33,7 +33,7 @@ const runsOn = (() => {
 })();
 
 test("the proxy never runs on the upload routes (so Next never copies or limits their bodies), and still runs on pages", () => {
-  for (const path of ["/api/uploads", "/api/uploads?name=a.pdf&size=10&sha256=abc", "/api/uploads/config", "/api/uploads/file?url=x", "/api/uploads/saving?id=x", "/api/api/me"]) {
+  for (const path of ["/api/uploads", "/api/uploads?name=a.pdf&size=10&sha256=abc", "/api/uploads/config", "/api/uploads/file?url=x", "/api/uploads/saving?id=x", "/api/api/v1/me"]) {
     assert.equal(runsOn(path), false, path);
   }
   for (const path of ["/", "/c", "/c/g%3Aproduct", "/settings", "/sign-in"]) {
