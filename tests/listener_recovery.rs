@@ -108,7 +108,7 @@ async fn a_lost_session_without_eof_is_detected_and_restored() -> Result<(), Box
     }
     drop(server);
     assert!(health(&app).await?.contains("sync=ok"));
-    send_while_waiting(&app, &[25, 30]).await?;
+    send_while_waiting(&app, &[25, 30, 240]).await?;
     // The stream check already delivered the event. A separate broadcast on
     // reconnect must also make every in-flight request reread the durable feed.
     timeout(Duration::from_secs(10), async {
@@ -162,7 +162,7 @@ async fn polling_alone_wakes_waiting_devices_with_a_one_connection_limit() -> Re
             .run(app.state.store.clone(), stop.clone()),
     );
     assert_eq!(health(&app).await?, "polling");
-    send_while_waiting(&app, &[25, 30]).await?;
+    send_while_waiting(&app, &[25, 30, 240]).await?;
     stop.cancel();
     hub.await?;
     app.close().await
@@ -229,5 +229,39 @@ async fn quiet_listeners_survive_probes_and_all_recover_after_explicit_close()
     stop.cancel();
     timeout(Duration::from_secs(2), hub).await??;
     timeout(Duration::from_secs(2), workers).await???;
+    app.close().await
+}
+#[tokio::test]
+async fn a_wait_ends_with_the_sign_in_it_started_with() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let sender = TestAccount::carbon("a8K", "c:ada");
+    let recipient = TestAccount::carbon("B0b", "c:bob");
+    app.accounts.add_accounts(&[&sender, &recipient]).await;
+    let token = app.accounts.token(&recipient);
+    let start = sync(&app, &token, "reset=true").await?;
+    let cursor = start["cursor"].as_str().ok_or("cursor")?;
+    let path = format!("/api/v1/sync?cursor={cursor}&wait=30");
+    let send = async {
+        sleep(Duration::from_millis(250)).await;
+        app.accounts
+            .introspection_of(&token, false, "B0b", None)
+            .await;
+        let (status, _) = app
+            .post(
+                "/api/v1/messages",
+                &app.accounts.token(&sender),
+                json!({"recipient_id":"c:bob","message":"test"}),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        app.state.sync.publish("B0b");
+        Ok::<_, BoxError>(())
+    };
+    let ((status, body), ()) = timeout(Duration::from_secs(5), async {
+        tokio::try_join!(app.get(&path, &token), send)
+    })
+    .await??;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(body.get("events").is_none());
     app.close().await
 }

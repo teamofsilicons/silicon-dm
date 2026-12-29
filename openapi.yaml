@@ -1599,7 +1599,7 @@ paths:
           description: Return an empty page with a cursor at the current head. Not with cursor.
         - name: wait
           in: query
-          schema: {type: integer, minimum: 0, maximum: 30, default: 0}
+          schema: {type: integer, minimum: 0, maximum: 240, default: 0}
           description: Seconds to wait for a new event when there is none yet.
         - name: include
           in: query
@@ -3594,7 +3594,7 @@ components:
         enrolled: {type: boolean, description: 'Present for a signed-in account: Ting knows it as a recipient.'}
         enrolment: {type: string}
         sync_path: {type: string, const: /api/v1/sync}
-        sync_long_poll_seconds: {type: integer, const: 30}
+        sync_long_poll_seconds: {type: integer, const: 240}
         listener_status_header: {type: string, const: x-dm-listeners, description: 'The response header on GET /ready reporting notification health.'}
         presence_path: {type: string}
         receipts_path: {type: string}

@@ -440,8 +440,8 @@ announces all this as `features.presence_activity` (`{"scope": "conversation", "
 ## Updates: sync and Ting
 
 `GET /sync` returns references to new events (`message`, `message_status`) for the signed-in account. Keep the
-returned `cursor`; continue while `has_more` is true. `?wait=30` holds an empty page open until something arrives
-(long-poll). 409 `sync_reset_required` means: ask for `?reset=true`, refresh conversations, then continue. The feed
+returned `cursor`; continue while `has_more` is true. `?wait=240` holds an empty page open until something arrives
+(long-poll, 0 to 240 seconds; 30 still works). DM checks the sign-in again after waiting. 409 `sync_reset_required` means: ask for `?reset=true`, refresh conversations, then continue. The feed
 keeps 30 days of events (a cursor lasts a day); a scan without a cursor starts at the oldest event kept. Your own
 messages are on your feed too (sent from any of your devices), and `message_status` events are about messages you
 sent: skip what you sent yourself before answering anything.

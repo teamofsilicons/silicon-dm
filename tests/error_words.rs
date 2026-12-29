@@ -644,7 +644,7 @@ async fn everyday_refusals_say_what_to_do_next() -> Result<(), BoxError> {
     for (query, needle) in [
         ("cursor=not-a-cursor", "reset=true"),
         ("cursor=abc.def&reset=true", "not both"),
-        ("wait=31", "wait=30"),
+        ("wait=241", "wait=240"),
     ] {
         let refused = app
             .get(&format!("/api/v1/sync?{query}"), &bob_token)

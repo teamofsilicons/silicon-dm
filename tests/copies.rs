@@ -156,7 +156,7 @@ async fn a_stopping_copy_turns_the_load_balancer_away_and_answers_who_waits() ->
     }
     let (_, page) = app.get("/api/v1/sync", &token).await?;
     let cursor = page["cursor"].as_str().ok_or("a cursor")?;
-    let path = format!("/api/v1/sync?wait=20&cursor={cursor}");
+    let path = format!("/api/v1/sync?wait=240&cursor={cursor}");
 
     let began = Instant::now();
     let (waited, ()) = tokio::join!(app.get(&path, &token), async {

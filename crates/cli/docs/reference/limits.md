@@ -99,7 +99,7 @@ waiting the few seconds of `Retry-After` is all it takes (the website retries by
 | Messages marked by one bulk receipt | 5,000, the newest first (so what is on screen is marked even in a long backlog) | the answer's `unread_count` says what is left: send it again |
 | A conversation's `unread_count` | counted up to 1,000: show 1,000 as "999+" | the count stops there; marking messages read brings it down |
 | The first page's `unread` total | messages counted up to 1,000 in all ("999+"), over your 1,000 most recently active conversations | the total stops there |
-| The sync feed's long-poll | `wait` 0 to 30 seconds | 422 `validation_error` |
+| The sync feed's long-poll | `wait` 0 to 240 seconds | 422 `validation_error` |
 | Events per sync page | `limit` 1 to 100 | 422 `validation_error` |
 | A sync cursor | expires after a day without use | 409 `sync_reset_required` |
 | Events the sync feed keeps | 30 days; older ones are deleted | a cursor older than that is 409 `sync_reset_required`: reset, then refresh conversations and messages |

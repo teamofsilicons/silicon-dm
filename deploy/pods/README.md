@@ -63,5 +63,5 @@ switched off** until the variable `SILICON_DEPLOYS` is `on`: until then it stops
   so that the load balancer can turn away; then the port closes and what runs is finished. Waiting syncs answer at once.
 - **Five connections a copy:** four for work, one that listens. Raise `DM_DATABASE_MAX_CONNECTIONS` only with the
   database's own limit in mind.
-- **Some answers take minutes in silence:** a transcription up to 610 seconds, speech up to 200. The load balancer must
+- **Some answers take minutes in silence:** a transcription up to 610 seconds, sync up to 240, speech up to 200. The load balancer must
   wait that long for these routes. Everything else answers within 30 seconds.

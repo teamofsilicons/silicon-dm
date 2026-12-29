@@ -126,7 +126,7 @@ export async function sync(s) {
   }
   check('page after page, at one copy and the other, gives each event once and in order', all.length > 10 && new Set(all.map((event) => event.event_id)).size === all.length && all.every((event, n) => n === 0 || event.sequence > all[n - 1].sequence), `${all.length} events`);
   refused('others', 'the place of somebody else', await get(`/sync?cursor=${enc(cursor)}`, vic), 409, 'sync_reset_required');
-  for (const query of ['wait=31', 'wait=-1', 'wait=x', 'limit=0', 'limit=101', 'cursor=nonsense', 'other=1', `reset=true&cursor=${enc(cursor)}`, `cursor=${'x'.repeat(2049)}`]) refused('input', `the feed with ${query.slice(0, 30)}`, await get(`/sync?${query}`, wes), 422, 'validation_error');
+  for (const query of ['wait=241', 'wait=-1', 'wait=x', 'limit=0', 'limit=101', 'cursor=nonsense', 'other=1', `reset=true&cursor=${enc(cursor)}`, `cursor=${'x'.repeat(2049)}`]) refused('input', `the feed with ${query.slice(0, 30)}`, await get(`/sync?${query}`, wes), 422, 'validation_error');
   refused('input', 'the feed with something else included', await get('/sync?include=people', wes), 422, 'validation_error', (error) => error.details.valid.join() === 'conversations');
   refused('input', 'a place that was changed', await get(`/sync?cursor=${enc(`x${cursor.slice(1)}`)}`, wes), [409, 422], ['sync_reset_required', 'validation_error']);
 }
@@ -302,7 +302,7 @@ export async function neighbours(s) {
   const waiting = get(`/sync?wait=5&cursor=${enc((await feed(live)).cursor)}`, live, { on: 0 });
   good('everything is signed out', await deliver('membership.signed_out', out, soon(), { on: 1 }), 204);
   for (const on of [0, 1]) refused('sign-in', `copy ${on + 1} refuses it at once`, await get('/me', live, { on }), 401, 'session_revoked');
-  await waiting;
+  refused("sign-in", "the pending read follows the sign-out", await waiting, 401, "session_revoked");
 
   const lou = await fresh('lou');
   const maid = await fresh('maid', { kind: 'silicon', custodian: lou });

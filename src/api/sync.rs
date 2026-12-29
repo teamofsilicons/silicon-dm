@@ -19,7 +19,7 @@ use crate::{
 
 const CURSOR_SECONDS: i64 = 24 * 60 * 60;
 /// Longest a sync request may wait for something new.
-pub(crate) const MAX_WAIT_SECONDS: u16 = 30;
+pub(crate) const MAX_WAIT_SECONDS: u16 = 240;
 const CURSOR_VERSION: u8 = 2;
 
 #[derive(Default, Deserialize)]
@@ -29,7 +29,7 @@ pub(super) struct SyncQuery {
     limit: Option<u16>,
     #[serde(default)]
     reset: bool,
-    /// Seconds to wait for a new event when there is none yet (0 to 30).
+    /// Seconds to wait for a new event when there is none yet (0 to 240).
     wait: Option<u16>,
     /// Extra kinds of events, comma-separated: `conversations`. Opt-in, so a client that
     /// does not know an event kind never receives one.
@@ -125,6 +125,7 @@ struct SyncCursor {
 pub(super) async fn events(
     State(state): State<AppState>,
     Authenticated(auth): Authenticated,
+    headers: axum::http::HeaderMap,
     ApiQuery(mut query): ApiQuery<SyncQuery>,
 ) -> AppResult<Json<SyncPage>> {
     let limit = PageRequest {
@@ -160,6 +161,7 @@ pub(super) async fn events(
         state.lifecycle.pace(deadline).await;
         deadline = tokio::time::Instant::now();
     }
+    let mut waited = false;
     loop {
         // Subscribe before reading, so an event committed in between still wakes us.
         let wakeups = state.sync.subscribe();
@@ -169,11 +171,35 @@ pub(super) async fn events(
             || query.reset
             || tokio::time::Instant::now() >= deadline
         {
+            if waited {
+                // The original request can outlive a sign-in. Ask live before
+                // handing over news; even an empty answer checks expiry and cutoffs.
+                let mut requirement =
+                    super::extract::route_requirement(&axum::http::Method::GET, "/api/v1/sync");
+                requirement.live = !page.events.is_empty();
+                let fresh = super::extract::authenticate(
+                    &state,
+                    &axum::http::Method::GET,
+                    &headers,
+                    requirement,
+                )
+                .await?;
+                if fresh.actor != auth.actor {
+                    return Err(AppError::unauthenticated(
+                        "session_revoked",
+                        "The sign-in changed while waiting. Sign in again.",
+                    ));
+                }
+                if conversations {
+                    require_conversation_scope(&state, &fresh)?;
+                }
+            }
             return Ok(Json(page));
         }
         // Advance over skipped events and release an exhausted snapshot. Even at
         // the deadline read once more: the original empty page may now be stale.
         query.cursor = Some(page.cursor);
+        waited = true;
         let woken = state
             .sync
             .wait_for(wakeups, &auth.actor, page.upper_sequence, deadline);

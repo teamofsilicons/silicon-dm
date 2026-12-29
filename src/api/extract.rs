@@ -156,6 +156,43 @@ pub(crate) fn route_requirement(method: &Method, path: &str) -> AuthRequirement 
     AuthRequirement { proof_scope, live }
 }
 
+pub(super) async fn authenticate(
+    state: &AppState,
+    method: &Method,
+    headers: &HeaderMap,
+    requirement: AuthRequirement,
+) -> AppResult<AuthContext> {
+    let secret;
+    let presented = match website_credential(method, headers, &state.settings.web_url) {
+        Some(token) => (Scheme::Bearer, token),
+        None => presented_credential(headers)?,
+    };
+    let credential = match presented {
+        (Scheme::Bearer, token) => {
+            secret = token;
+            PresentedCredential::Bearer(&secret)
+        }
+        (Scheme::Proof, token) => {
+            secret = token;
+            PresentedCredential::Proof(&secret)
+        }
+    };
+    let context = state.identity.authenticate(credential, requirement).await?;
+    if let Some(expected) =
+        optional_single_header(headers, &HeaderName::from_static("x-dm-account"))?
+        && expected != context.actor.id.as_str()
+    {
+        return Err(AppError::refused(
+            StatusCode::CONFLICT,
+            "account_changed",
+            "This page belongs to a different sign-in.",
+        )
+        .with_hint("Reload DM to open the current account."));
+    }
+    state.directory().admit(&context).await?;
+    Ok(context)
+}
+
 impl FromRequestParts<AppState> for Authenticated {
     type Rejection = AppError;
 
@@ -163,36 +200,8 @@ impl FromRequestParts<AppState> for Authenticated {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let secret;
-        let presented =
-            match website_credential(&parts.method, &parts.headers, &state.settings.web_url) {
-                Some(token) => (Scheme::Bearer, token),
-                None => presented_credential(&parts.headers)?,
-            };
-        let credential = match presented {
-            (Scheme::Bearer, token) => {
-                secret = token;
-                PresentedCredential::Bearer(&secret)
-            }
-            (Scheme::Proof, token) => {
-                secret = token;
-                PresentedCredential::Proof(&secret)
-            }
-        };
         let requirement = route_requirement(&parts.method, parts.uri.path());
-        let context = state.identity.authenticate(credential, requirement).await?;
-        if let Some(expected) =
-            optional_single_header(&parts.headers, &HeaderName::from_static("x-dm-account"))?
-            && expected != context.actor.id.as_str()
-        {
-            return Err(AppError::refused(
-                StatusCode::CONFLICT,
-                "account_changed",
-                "This page belongs to a different sign-in.",
-            )
-            .with_hint("Reload DM to open the current account."));
-        }
-        state.directory().admit(&context).await?;
+        let context = authenticate(state, &parts.method, &parts.headers, requirement).await?;
         if state.ting_enabled() && state.accounts.ting_check_due(context.actor.id.as_str()) {
             crate::infrastructure::ting_enrollment::spawn_enrolment(state, &context);
         }
