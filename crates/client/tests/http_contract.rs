@@ -68,7 +68,7 @@ fn account(kind: &str, id: &str, uuid: &str) -> Value {
 }
 
 fn delivery() -> Value {
-    json!({"transport":"sync","ting_enabled":false,"sync_path":"/api/v1/sync","sync_long_poll_seconds":30,"dm_websocket_supported":false})
+    json!({"transport":"sync","ting_enabled":false,"sync_path":"/v1/sync","sync_long_poll_seconds":30,"dm_websocket_supported":false})
 }
 
 async fn handler(State(requests): State<Requests>, request: Request) -> Response {
@@ -89,36 +89,36 @@ async fn handler(State(requests): State<Requests>, request: Request) -> Response
         });
     }
     let value = match path.as_str() {
-        "/api/v1/accounts" => {
+        "/v1/accounts" => {
             json!({"app_id":"dm","accounts_url":"https://accounts.teamofsilicons.com",
-            "api_base_url":"https://backend.dm.teamofsilicons.com/api/v1","contract_version":4,
+            "api_base_url":"https://backend.dm.teamofsilicons.com/v1","contract_version":4,
             "sign_in":{"device_flow":true},"proof_scopes":["dm.messages.read"],"delivery":delivery()})
         }
-        "/api/v1/me" => {
+        "/v1/me" => {
             json!({"account":account("silicon","si:cos","K1E"),"custodian":account("carbon","c:ada","Ada"),
             "custodian_of":[],"scopes":[],"via_app":null,"delivery":delivery()})
         }
-        "/api/v1/allow-list" => {
+        "/v1/allow-list" => {
             json!({"silicon":account("silicon","si:cos","K1E"),"items":[{"account":account("carbon","c:bob","B0b"),
                 "added_by":account("carbon","c:ada","Ada"),"added_at":"2026-10-10T10:00:00Z"}]})
         }
-        "/api/v1/conversations" => json!({"items":[
+        "/v1/conversations" => json!({"items":[
             {"id":"c:ada::si:cos","participants":[account("carbon","c:ada","Ada"),
                 {"type":"silicon","id":"si:cos","uuid":"K1E","custodian":account("carbon","c:ada","Ada")}],
              "visible_to_custodians":[account("carbon","c:ada","Ada")],"last_message":null,"last_message_status":null,
              "created_at":"2026-10-10T10:00:00Z","updated_at":"2026-10-10T10:00:00Z"},
             {"id":"g:design","participants":[],"group":{"name":"Design","description":"","owners":[account("carbon","c:ada","Ada")]},
              "last_message":null,"created_at":"2026-10-10T10:00:00Z","updated_at":"2026-10-10T10:00:00Z"}],"next_cursor":null}),
-        "/api/v1/groups/g:design/owners" => json!({"name":"Design","description":"","version":3,
+        "/v1/groups/g:design/owners" => json!({"name":"Design","description":"","version":3,
             "owners":[account("carbon","c:ada","Ada"),account("carbon","c:bob","B0b")],"members":[],"pending_invitations":[]}),
-        "/api/v1/groups/g:design/leave" | "/api/v1/groups/g:design/decline" => {
+        "/v1/groups/g:design/leave" | "/v1/groups/g:design/decline" => {
             return StatusCode::NO_CONTENT.into_response();
         }
-        "/api/v1/invitations" => {
+        "/v1/invitations" => {
             json!({"items":[{"conversation_id":"g:design","name":"Design","description":"",
             "invitee":account("silicon","si:cos","K1E"),"owners":[account("carbon","c:ada","Ada")]}]})
         }
-        "/api/v1/sync" => {
+        "/v1/sync" => {
             if query
                 .as_deref()
                 .is_some_and(|q| q.contains("cursor=expired"))
@@ -140,11 +140,11 @@ async fn handler(State(requests): State<Requests>, request: Request) -> Response
                 json!({"events":[],"cursor":"durable-resume-cursor","has_more":false,"upper_sequence":7})
             }
         }
-        "/api/v1/conversations/g:design" => json!({"id":"g:design","participants":[],
+        "/v1/conversations/g:design" => json!({"id":"g:design","participants":[],
             "group":{"name":"Design","description":"","owners":[account("carbon","c:ada","Ada")]},
             "last_message":null,"unread_count":2,"last_read_message_id":"00a","draft_version":4,
             "created_at":"2026-10-10T10:00:00Z","updated_at":"2026-10-10T10:00:00Z"}),
-        path if path.starts_with("/api/v1/presence/devices/") => {
+        path if path.starts_with("/v1/presence/devices/") => {
             if method == "DELETE" {
                 return StatusCode::NO_CONTENT.into_response();
             }
@@ -152,26 +152,26 @@ async fn handler(State(requests): State<Requests>, request: Request) -> Response
                 "lease_expires_at":"2026-10-10T10:02:00Z","activity_expires_at":"2026-10-10T10:00:10Z",
                 "conversation_id":"c:ada::si:cos"})
         }
-        "/api/v1/presence/c%3Aada" => {
+        "/v1/presence/c%3Aada" => {
             json!({"member_id":"c:ada","member_uuid":"a8K","availability":"online","activity":"typing","last_seen_at":null})
         }
-        "/api/v1/messages" => {
+        "/v1/messages" => {
             return failure(
                 StatusCode::FORBIDDEN,
                 "custodian_read_only",
                 Some("You read si:other's conversation as its custodian; write in one you are in."),
             );
         }
-        "/api/v1/conversations/c:ada::si:cos/messages/000" => {
+        "/v1/conversations/c:ada::si:cos/messages/000" => {
             json!({"message-id":"000","conversation_id":"c:ada::si:cos",
             "sender":account("carbon","c:ada","Ada"),"recipient_id":"deliberate@si:cos","routed_to":"deliberate@si:cos",
             "message":null,"attachments":[],
             "created_at":"2026-10-10T10:00:00Z","deleted_at":"2026-10-10T10:01:00Z"})
         }
-        "/api/v1/conversations/c:ada::si:cos/messages/001" => {
+        "/v1/conversations/c:ada::si:cos/messages/001" => {
             return failure(StatusCode::NOT_FOUND, "not_found", None);
         }
-        "/api/v1/conversations/c:ada::si:cos/messages/002" => {
+        "/v1/conversations/c:ada::si:cos/messages/002" => {
             return failure(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "dependency_unavailable",
@@ -269,7 +269,7 @@ async fn custodian_allow_list_group_and_invitation_routes_use_their_contract() -
     );
     assert_eq!(seen[3].headers["idempotency-key"], "owner-key");
     assert_eq!(seen[3].body["type"], "add_group_owners");
-    assert_eq!(seen[4].path, "/api/v1/groups/g:design/leave");
+    assert_eq!(seen[4].path, "/v1/groups/g:design/leave");
     assert_eq!(seen[5].query.as_deref(), Some("for=si%3Acos"));
     Ok(())
 }
@@ -327,7 +327,7 @@ async fn sync_long_polls_and_errors_keep_code_message_and_hint() -> Result {
     assert!(
         client
             .sync(&SyncRequest {
-                wait: Some(31),
+                wait: Some(241),
                 ..SyncRequest::default()
             })
             .await
@@ -359,7 +359,7 @@ async fn sync_long_polls_and_errors_keep_code_message_and_hint() -> Result {
         fixture
             .seen()
             .iter()
-            .any(|s| s.path == "/api/v1/presence/devices/device%201")
+            .any(|s| s.path == "/v1/presence/devices/device%201")
     );
     // Activity about one conversation: the lease names it, and so does a read of it.
     let scoped = client
@@ -389,7 +389,7 @@ async fn sync_long_polls_and_errors_keep_code_message_and_hint() -> Result {
     );
     let read = seen
         .iter()
-        .find(|s| s.path == "/api/v1/presence/c%3Aada")
+        .find(|s| s.path == "/v1/presence/c%3Aada")
         .ok_or("no presence read")?;
     assert_eq!(
         read.query.as_deref(),

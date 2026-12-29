@@ -94,6 +94,9 @@ pub(super) async fn create(
             request: &original,
         })
         .await?;
+    if mail_status == "queued" {
+        state.mail.notify_one();
+    }
     Ok((StatusCode::CREATED, Json(response(&state, &invitation)?)))
 }
 

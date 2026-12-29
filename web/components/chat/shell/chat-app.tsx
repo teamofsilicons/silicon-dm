@@ -106,7 +106,8 @@ export function ChatApp({ account, accountsUrl, files, service, tingOrigin, init
   // Seed the caches once, before anything reads them, with what the server already fetched.
   useState(() => {
     loadsFrom(files);
-    callsService(service ?? null);
+    if (typeof window !== "undefined") callsService(service ?? null, account.uuid);
+    else callsService(service ?? null);
     if (initialMe && !queryClient.getQueryData(chatKeys.me)) queryClient.setQueryData(chatKeys.me, initialMe);
     if (initialConversations && !queryClient.getQueryData(chatKeys.conversations())) queryClient.setQueryData(chatKeys.conversations(), { pages: [initialConversations], pageParams: [null] });
     if (initialInvitations && !queryClient.getQueryData(chatKeys.invitations())) queryClient.setQueryData(chatKeys.invitations(), initialInvitations);

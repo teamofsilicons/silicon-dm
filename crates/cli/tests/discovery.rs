@@ -176,7 +176,7 @@ fn argument_errors_are_json_on_standard_error() {
         error["error"]["details"]["usage"],
         "dm conversations show <CONVERSATION>"
     );
-    let (code, _, stderr) = clean_streams(&["sync", "--wait", "99"]);
+    let (code, _, stderr) = clean_streams(&["sync", "--wait", "241"]);
     assert_eq!(code, Some(2));
     let error: Value = serde_json::from_str(&stderr).expect("JSON");
     assert_eq!(error["error"]["details"]["kind"], "value_validation");

@@ -26,6 +26,7 @@ pub fn http_type(method: &str, path: &str) -> &'static str {
     let path = path.split('?').next().unwrap_or(path);
     let path = path
         .strip_prefix("/api/v1/")
+        .or_else(|| path.strip_prefix("/v1/"))
         .unwrap_or(path)
         .trim_matches('/');
     let p: Vec<_> = path.split('/').collect();

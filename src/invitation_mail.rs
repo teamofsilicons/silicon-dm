@@ -84,6 +84,7 @@ pub async fn deliver_one(state: &AppState) -> AppResult<()> {
         tracing::warn!(invitation_id=%id, "Chat invitation email remains queued for retry");
     }
     tx.commit().await?;
+    state.mail.notify_one();
     Ok(())
 }
 

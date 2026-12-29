@@ -155,9 +155,9 @@ Deletion sets `deleted_at` without appending history. Stored history is retained
 
 `type` is `message` (a new, edited or deleted message, one whose reactions changed, or one whose speech finished rendering) or
 `message_status` (delivered/read changed for a message you sent). Keep the cursor (even after an empty page), continue while `has_more`,
-deduplicate on `event_id` and fetch the message. `wait` (0 to 30 seconds) holds an empty page open
+deduplicate on `event_id` and fetch the message. `wait` (0 to 240 seconds) holds an empty page open
 until something arrives. 409 `sync_reset_required`: get `?reset=true`, refresh, continue. The
-retired `/api/v1/ws` and `/api/v1/ws/shared` answer 410 `delivery_moved`.
+retired socket paths are no longer served.
 
 With `include=conversations` (DM 0.17) the same feed also carries conversation events, in the same order and with
 their own `event_id` and `sequence`:

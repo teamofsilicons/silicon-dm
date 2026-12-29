@@ -140,10 +140,10 @@ were sent in either way.
 | `DM_TING_APP_ID` | `ting` | Ting's app id in Silicon Accounts: the receiving app of the proofs DM sends Ting |
 | `DM_TING_REQUEST_TIMEOUT_SECONDS` | `15` | Calls to Ting |
 | `DM_DELIVERY_BATCH_SIZE` | `100` | Ting handoffs claimed at once |
-| `DM_DELIVERY_POLL_INTERVAL_MILLISECONDS` | `2000` | How often the handoff worker looks for work when idle; a new handoff wakes it at once, so this only bounds retries and a lost wake-up |
+| `DM_DELIVERY_POLL_INTERVAL_MILLISECONDS` | `60000` | How often the handoff worker looks for work when idle; a new handoff wakes it at once, so this only bounds retries and a lost wake-up |
 | `DM_DELIVERY_LEASE_SECONDS` | `30` | How long a claimed handoff is held before another worker may take it |
 | `DM_DELIVERY_MAX_ATTEMPTS` | `20` | Attempts before a handoff is set aside |
-| `DM_DELIVERY_MAX_RETRY_SECONDS` | `300` | Longest pause between attempts |
+| `DM_DELIVERY_MAX_RETRY_SECONDS` | `300` | Longest pause between attempts except for a recipient not yet registered, where the pause grows to one day |
 | `DM_HEARTBEAT_INTERVAL_SECONDS`, `DM_HEARTBEAT_TIMEOUT_SECONDS` | `30`, `120` | A device's presence lease: clients renew every 30 seconds, and a lease not renewed for 120 seconds ends (both fixed) |
 | `DM_PRESENCE_ACTIVITY_TTL_SECONDS` | `10` | How long an activity (typing…) shows without being renewed |
 | `DM_WS_OUTBOUND_CAPACITY` | `256` | Kept for older configurations; DM serves no WebSockets |

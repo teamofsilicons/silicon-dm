@@ -41,14 +41,14 @@ let verified = runtime.login_status("assistant").await?;
 # Ok(()) }
 ```
 
-- `check_service` asks the DM service (`GET /api/v1/accounts`) which Silicon Accounts and app id
+- `check_service` asks the DM service (`GET /v1/accounts`) which Silicon Accounts and app id
   it trusts and refuses a mismatch before a single-use code or token is spent.
 - `save_sign_in` stores the session in the profile and starts the relay (a relay that cannot
   start is reported in the result; the sign-in is kept). A profile with queued requests from
   another account is never taken over (`profile_in_use`); the replaced sign-in of the same profile
   is revoked. A profile from before Silicon Accounts releases its queued requests only to the same
   public id and fails them (`account_changed`) otherwise.
-- `login_status` refreshes when needed and confirms with `GET /api/v1/me`;
+- `login_status` refreshes when needed and confirms with `GET /v1/me`;
   `runtime::offline_status(profile)` reads only the file, creates nothing and needs no home.
 - `logout(profile)` revokes the refresh token at Silicon Accounts and forgets the tokens;
   `refresh(profile)` refreshes now; `profiles()` lists every profile without secrets.
@@ -112,7 +112,7 @@ runtime
 # Ok(()) }
 ```
 
-`inbox` long-polls `GET /api/v1/sync`, emits one JSON value per event (with the current message
+`inbox` long-polls `GET /v1/sync`, emits one JSON value per event (with the current message
 when `hydrate`; with `conversations`, also a `conversation` value when a conversation appears, changes or goes away
 for the account), a `cursor` value after each batch, and saves the cursor per profile after every
 page. Without `watch` it returns a `done` value once nothing is pending. Passing failures are

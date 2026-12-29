@@ -39,7 +39,7 @@ async fn catalog(base: &str) -> Result<VoiceCatalog> {
         }) if code == "not_found" || code == "http_error" => Err(coded(
             "speech_not_supported",
             format!(
-                "The DM service at {base} has no voices: spoken messages, listening and transcription need DM 0.17 or later (it answered 404 for GET /api/v1/voices)."
+                "The DM service at {base} has no voices: spoken messages, listening and transcription need DM 0.17 or later (it answered 404 for GET /v1/voices)."
             ),
             "Point SILICON_DM_BACKEND_URL (or dm login --dm-backend-url) at a DM 0.17 service. Text messages work as before.",
         )),

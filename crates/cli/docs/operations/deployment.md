@@ -1,6 +1,6 @@
 ---
 title: Deploy the DM service
-description: The runbook for production as it runs (the DM service and its worker as systemd services on one host behind the load balancer, the website on Vercel) and how each is upgraded, with database migrations and runtime grants, speech, ingress, the website and its uploads into Silicon Briefcase, rolling back, the decisions only the Carbon makes, the checks after every deployment, and the Fargate templates as the alternative.
+description: How a tested staging image reaches the cluster, how the website follows and how to roll back. Settings, ingress, uploads and checks after deployment.
 kind: instructive
 order: 80
 related:
@@ -11,76 +11,26 @@ related:
 
 # Deploy the DM service
 
-The DM service and its worker run on one ARM64 host, as systemd services without containers, behind the load balancer,
-and [`deploy/native/release.py`](../../deploy/native/release.py) upgrades them. The website runs on Vercel. This runbook covers that path
-first, then what every deployment needs whatever it runs on (configuration, ingress, the website's uploads), the
-decisions the Carbon makes, and the checks after a deployment. The Fargate templates in `deploy/aws/` are the
-alternative ([below](#the-alternative-fargate)).
-
-A deployment changes what every Carbon and Silicon uses at once, so each step is a deliberate command run by the Carbon
-responsible for production, or by someone they asked; nothing here runs from CI by itself.
-
 ## Production
 
-| Part | Service (command) | Port on the host | Public name |
-| --- | --- | --- | --- |
-| The DM service | `dm@api` (`dm-api`) | 8081 | `https://backend.dm.teamofsilicons.com` |
-| Its worker | `dm@worker` (`dm-worker`) | none | |
-| The website | The Vercel project `silicon-dm-web`, region `iad1` | none | `https://dm.teamofsilicons.com` |
-
-- **The host.** [`dm@.service`](../../deploy/native/dm@.service) runs each part as the account `silicon-dm` (10001),
-  without capabilities, on a read-only view of the host with its own `/tmp`. systemd restarts a
-  part that ends and starts them all with the host. `journalctl -u dm@api` reads a log, `systemctl status 'dm@*'` the
-  state.
-- **Releases** are folders in `/opt/silicon-dm/releases/`, named by their commit. `current` points at the one that runs
-  and `previous` at the one before it.
-- **Memory.** At most 768 MB each for the service and the worker (a spoken message's render holds its audio in memory).
-- **The load balancer** (`silicon-dm-production`) ends TLS for `backend.dm.teamofsilicons.com`, speaks HTTP/2 to
-  browsers, sets no body limit, and closes a connection on which nothing moved for 180 seconds, either way.
-- **The database** is PostgreSQL on RDS. The migrator role owns its objects; the service and the worker run as `dm_accounts_runtime`.
-- **Settings.** Each part's environment is a 0600 file in `/opt/silicon-accounts-apps/dm/config/` (`api.env`,
-  `worker.env`, `migration.env`), one `KEY=value` a line, everything after the `=` taken as it is. Every
-  install writes them again as systemd reads them, in `/etc/silicon-dm/`. To change a setting, edit the first and install
-  the same release again. Never source those files as shell code, print them, or copy a secret out of them.
-- **The pre-Accounts deployment** keeps its own gateway on this host (port 4315) and its own service and database
-  elsewhere, unchanged ([parallel production](../migration/parallel-production.md)).
+DM runs in the cluster with PostgreSQL. The same image serves the API, runs the worker
+and applies migrations. See [DM as pods](../../deploy/pods/README.md) for the commands,
+database roles, connection limits and two-copy test. The website runs on Vercel.
+The old host, parallel installation and Fargate files are retained for reference.
 
 ## Upgrading production
 
-In this order; the last three as root on the host (through SSM):
-
-1. **Build the release.** Dispatch [`deployment-images.yml`](../../.github/workflows/deployment-images.yml) on the
-   reviewed commit. Its job "ARM64 production release" builds [`deploy/native/Dockerfile`](../../deploy/native/Dockerfile):
-   the service's programs against the C library of the host's own system. The artifact
-   `dm-production-release` has `release.tar`, `release.json` (the commit), `release.py` and `SHA256SUMS`.
-2. **Back up the database** with an RDS snapshot.
-3. **Stage the artifact** in a new folder on the host and check it: `sha256sum --check SHA256SUMS`. The first time,
-   install `psql` for the grants: `dnf install postgresql17`.
-4. **Install it:**
-
-   ```sh
-   python3 release.py install --stage . --revision <full commit>
-   ```
-
-   It checks the sums and the commit, unpacks the release beside the running one and checks that its programs find
-   their libraries on this host, all while DM runs. Then it stops both parts, so no older process writes beside a
-   newer one, runs `dm-migrate` with `migration.env`, applies `deploy/runtime-grants.sql` as the migrator (a new table is
-   unusable by the runtime role until it is granted) and starts the release. It waits for `/ready` (204) on
-   `127.0.0.1:8081` and for `GET /api/v1/voices` to say `enabled: true`, and checks that nothing had to restart. If any of that fails, what ran before runs again. It keeps the three
-   newest releases.
-5. Run the [acceptance checks](#acceptance-after-a-deployment).
-
-Upgrading stops DM for a moment. The CLI's relay retries what it sent meanwhile, and the browser's outbox does a few
-times and then offers Retry, so nothing written is lost.
-
-**Rolling back.** `python3 release.py rollback` stops DM and starts the release before, with the same checks; run again,
-it returns to the newer one. It leaves the database as it is, which works because migrations only add. A release must say
-here when an older one cannot run on its migrations.
-
-**From containers.** The first install replaces the containers `dm-accounts-api` and `dm-accounts-worker`. It only stops them, so a first install that fails, or `rollback` after it, starts them again. Remove
-them, Docker and the scripts in [`deploy/parallel/`](../../deploy/parallel/) once the native services have proven
-themselves. The last container version plays the audio it finds as WAV, so on the way back `release.py` also forgets the
-speech kept as Opus (migration 0065); it is rendered again when someone listens.
+1. A pull request runs the image checks and Rust tests. A push to `staging` tests the
+   candidate and stores the image. Check the whole run, including the website.
+2. Before promotion, check the backup and run migrations with both revisions:
+   an old copy must still serve during rollout and after a rollback. Add schema first;
+   leave old data and settings usable. Check runtime rights after migration.
+3. A Carbon promotes tested `staging` to `main`. With `SILICON_DEPLOYS=on`, the shared
+   deployment workflow promotes that image. `images` stops at storing candidates.
+4. Check readiness, the cluster's production mark and the website job. Follow both for
+   the 15-minute rollback window. A failed rollout puts the previous image and website
+   back together. Keep the database forward-compatible; never undo a migration by
+   discarding messages. See the infrastructure repository's `DEPLOYS.md` for recovery.
 
 ### The migrations of 0.17
 
@@ -106,43 +56,10 @@ older than 30 days, which no client can still ask for.
 
 ### Upgrading the website
 
-The website is the Vercel project `silicon-dm-web`. Nothing deploys it by itself: the project follows no repository, so
-a push changes nothing. From a clean copy of the reviewed commit's `web/`:
-
-```sh
-vercel link --project silicon-dm-web
-vercel deploy --prod
-```
-
-The new version takes over at once, without a gap, and sign-ins carry over (they live in DynamoDB). `vercel rollback`
-returns to the version before. Upgrade the DM service first when the website needs its new routes.
-
-Vercel is the only place the website runs. It left the AWS host on 26 December 2026 (its service, files, settings,
-target group and load balancer rules), so pointing the name at the load balancer reaches nothing: go back with
-`vercel rollback`.
-
-- **The name** `dm.teamofsilicons.com` is an ALIAS record to the project's own `vercel-dns` name (an ALIAS, because CAA
-  records share the name). Vercel renews its certificate.
-- **A request's body** ends at 4.5 MB on Vercel. That is why pages call the DM service themselves (its address is
-  beneath the website's, so they do unless `PAGES_CALL_SERVICE` is `proxied`) and why `BRIEFCASE_STORAGE_ORIGINS` is
-  required there: long messages go to the DM service, and files of 4 MiB or more to Briefcase.
-- **Vercel's own protection** makes an address that sends a burst of requests prove it is a browser (403 with
-  `x-vercel-mitigated: challenge`), which a program cannot. Test the live website with a few requests at a time.
-
-Its settings (`vercel env ls production` names them):
-
-| Variable | Value |
-| --- | --- |
-| `APP_ID` | `dm` |
-| `APP_SECRET`, `SESSION_SECRET` | From the secret (changing `SESSION_SECRET` signs every browser out) |
-| `REFRESH_STATE_TABLE`, `REFRESH_STATE_REGION` | The table where the sign-ins are kept, and its region |
-| `REFRESH_STATE_ROLE_ARN` | The AWS role `silicon-dm-browser-sessions`, which only this project's production may use and which reaches only DM's rows |
-| `BRIEFCASE_STORAGE_ORIGINS` | Briefcase's file host and its storage's two upload addresses, which browsers use directly |
-| `NEXT_TELEMETRY_DISABLED` | `1` |
-| `SILICON_TING_BACKEND_URL` | `https://backend.ting.teamofsilicons.com`; enable after registering `dm.syncChanged` and checking the [Ting rollout](../reference/ting.md#upgrading-the-producer) |
-
-No address needs setting: the website knows the hosted ones ([configuration](../reference/configuration.md#the-website)),
-and uploads are on. There is no `UPLOADS_MAX_BYTES`, so the website has no limit of its own and Briefcase's apply.
+Vercel follows the `website` branch. Create it at the live revision before enabling
+promotion. The website job waits for the service and moves the branch for changes in
+`web` or `docs`. Keep the existing sign-in and Briefcase settings on Vercel.
+Test sign-in, refresh, uploads and sign-out on the deployed origin.
 
 ### Stopping a website of your own
 
@@ -154,7 +71,7 @@ for up to a day, counted against the Carbon's daily allowance and their 32 unfin
 stopped file again from its first byte once the website is back.
 
 Give it 30 seconds to stop, so its cancels have room even when Briefcase answers slowly. The service needs as long to
-finish its requests (a sync long-poll holds up to 30 seconds; `DM_SHUTDOWN_TIMEOUT_SECONDS` is 30 by default), and
+finish its requests (a sync long-poll normally holds up to 240 seconds but returns early on shutdown; `DM_SHUTDOWN_TIMEOUT_SECONDS` is 30 by default), and
 systemd allows it that (`TimeoutStopSec`). A deployment during a large upload costs that upload its progress, so check the website's log, or
 wait, when that matters.
 
@@ -167,7 +84,7 @@ including custodian changes) and, for the command, `device_flow` and `public_cli
 | --- | --- | --- |
 | `DM_ENVIRONMENT` | `production` | `production` |
 | `DM_DATABASE_URL` | The migrator role, which owns the tables | Same database, the runtime role (`dm_accounts_runtime`) |
-| `DM_BIND_ADDR` | not needed | `0.0.0.0:8081` in production (the load balancer reaches the host's port) |
+| `DM_BIND_ADDR` | not needed | `0.0.0.0:8080` in a pod |
 | `SILICON_DM_BACKEND_URL` | not needed | Default `https://backend.dm.teamofsilicons.com` |
 | `SILICON_ACCOUNTS_BACKEND_URL` | not needed (`dm-migrate link-identities` uses it) | Default `https://backend.accounts.teamofsilicons.com` |
 | `DM_APP_ID` | not needed | `dm` |
@@ -221,15 +138,17 @@ database before upgrading; replacing an image never deletes data.
 
 ## Ingress for the DM service
 
+Serve these API paths at both `/v1` and `/api/v1`. The cluster balancer allows 900 seconds of silence.
+
 | Path | Required handling |
 | --- | --- |
-| `/api/v1/*` | HTTPS requests; preserve `Authorization`, `Cookie`, `Origin`, `Idempotency-Key`, `If-Match`, `Range` and `x-dm-contract-version` |
-| `/api/v1/sync` | Long-poll: allow responses up to 45 s without buffering |
+| `/api/v1/*` | HTTPS requests; preserve `Authorization`, `Cookie`, `Origin`, `Idempotency-Key`, `If-Match`, `Range` and `x-dm-contract-version` and `x-dm-account` |
+| `/api/v1/sync` | Long-poll: allow responses up to 255 s without buffering (240 s plus overhead) |
 | `/api/v1/conversations/*/speech`, `/api/v1/speech` | Rendering takes 2 to 6 seconds and at most about 3 minutes: allow responses up to 200 s |
 | `/api/v1/speech/transcriptions` | Audio uploads up to `DM_TRANSCRIBE_MAX_BYTES`: allow the body and up to 10 minutes |
 | `/webhook/` | POST with the exact original body bytes and the `X-Accounts-*` headers; keep the trailing slash |
 | `/live`, `/ready` | Probes; success is 204 |
-| `/healthz`, `/readyz` | Probes for pods; success is 200. `/readyz` is 503 while the process finishes |
+| `/health`, `/healthz`, `/readyz` | Probes for pods; success is 200. `/readyz` is 503 while the process finishes |
 
 Do not parse and re-encode webhook JSON at the proxy, cache authenticated responses or strip
 `Cache-Control: no-store`. Redact credentials from logs. A request body is at most
@@ -269,7 +188,7 @@ included:
 - **Idle connections.** Node closes an idle connection after 5 seconds. A load balancer that keeps its own connections
   to the website longer then sends a request now and then on one the website is just closing, and answers it 502.
   AWS documents this cause, and it can hit an upload at its first byte. So the website keeps idle connections 185
-  seconds, longer than production's 180. An operator's `KEEP_ALIVE_TIMEOUT` (milliseconds, Next's own setting) takes
+  seconds, above the old 180-second limit. An operator's `KEEP_ALIVE_TIMEOUT` (milliseconds, Next's own setting) takes
   its place. Behind a balancer whose idle timeout is longer than 180 seconds, set it above that timeout.
 
 **Uploads and the website's server.** With `BRIEFCASE_STORAGE_ORIGINS`, only files under 4 MiB, and those of a Briefcase
@@ -281,7 +200,7 @@ file: 512 MB is plenty. The limits that remain are the ingress's and Briefcase's
 
 - **Idle timeouts.** Bytes flow the whole time a file is sent. After the last byte, Briefcase checks the file's digest
   and stores it before it answers, and for a large file that takes minutes with nothing moving. A load balancer would
-  cut the browser's request after its idle timeout (production's: 180 seconds) and the file would be lost. So the
+  cut the browser's request after its idle timeout (formerly 180 seconds) and the file would be lost. So the
   website answers the browser within 20 seconds of the last byte instead (`202`, with an id) and keeps saving, and the
   page asks `GET /api/uploads/saving` until it has the link, each ask waiting up to 25 seconds. No timeout in front of
   the website needs raising. The website's own request to Briefcase does wait in silence, up to 45 minutes. What

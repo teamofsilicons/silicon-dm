@@ -121,6 +121,9 @@ pub(crate) async fn submit(
         (id, status.to_owned())
     };
     tx.commit().await?;
+    if status == "queued" {
+        state.mail.notify_one();
+    }
     Ok((
         StatusCode::ACCEPTED,
         Json(json!({"id":id,"submitted":true,"notification":status,"repository":REPOSITORY})),
@@ -196,23 +199,40 @@ pub async fn deliver_one(state: &AppState) -> AppResult<()> {
         tracing::warn!(failure="report_notification", report_id=%id, "Postmark notification remains queued for retry");
     }
     tx.commit().await?;
+    // Notifications coalesce. Keep draining until both queues are empty.
+    state.mail.notify_one();
     Ok(())
 }
 
 pub(crate) async fn run(state: AppState, cancellation: CancellationToken) {
-    let mut timer = tokio::time::interval(Duration::from_secs(5));
+    let mut timer = tokio::time::interval(Duration::from_secs(60));
     loop {
         tokio::select! {
             () = cancellation.cancelled() => return,
-            _ = timer.tick() => {
-                // A mail that is on its way still ends, so that it is not sent a second time.
-                if let Some(Err(error)) = state.lifecycle.finish(&cancellation, deliver_one(&state)).await {
-                    tracing::warn!(failure="report_queue",code=error.code(),"Report worker will retry");
-                }
-                if let Some(Err(error)) = state.lifecycle.finish(&cancellation, crate::invitation_mail::deliver_one(&state)).await {
-                    tracing::warn!(code=error.code(), "Chat invitation email worker will retry");
-                }
-            }
+            _ = timer.tick() => (),
+            () = state.mail.notified() => (),
+        }
+        // A mail that is on its way still ends, so that it is not sent a second time.
+        if let Some(Err(error)) = state
+            .lifecycle
+            .finish(&cancellation, deliver_one(&state))
+            .await
+        {
+            tracing::warn!(
+                failure = "report_queue",
+                code = error.code(),
+                "Report worker will retry"
+            );
+        }
+        if let Some(Err(error)) = state
+            .lifecycle
+            .finish(&cancellation, crate::invitation_mail::deliver_one(&state))
+            .await
+        {
+            tracing::warn!(
+                code = error.code(),
+                "Chat invitation email worker will retry"
+            );
         }
     }
 }

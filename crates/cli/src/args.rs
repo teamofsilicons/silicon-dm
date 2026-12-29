@@ -341,7 +341,7 @@ pub enum Command {
     },
     /// The HTTP contract versions the DM service supports.
     #[command(
-        after_help = "Prints GET /api/v1/contracts: the versions, and the features this service has (speech, conversation events, attachment sizes…).\nEXAMPLES\n  dm contracts\nNEXT: dm docs contracts"
+        after_help = "Prints GET /v1/contracts: the versions, and the features this service has (speech, conversation events, attachment sizes…).\nEXAMPLES\n  dm contracts\nNEXT: dm docs contracts"
     )]
     Contracts,
     /// The outgoing relay at dm.localhost, shared by every DM home of this user.
@@ -1312,8 +1312,8 @@ pub struct SyncArgs {
     /// Events per page (1-100).
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..=100))]
     pub limit: Option<u16>,
-    /// Hold an empty page open up to this many seconds (0-30) until something arrives.
-    #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u16).range(0..=30))]
+    /// Hold an empty page open up to this many seconds (0-240) until something arrives.
+    #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u16).range(0..=240))]
     pub wait: Option<u16>,
     /// Also return conversation events: a conversation created with you in it, an invitation,
     /// a rename, members or owners changed, you left or were removed.
@@ -1334,8 +1334,8 @@ pub struct InboxArgs {
     /// Keep reading until stopped (Ctrl-C); otherwise print what is pending and exit.
     #[arg(long)]
     pub watch: bool,
-    /// Seconds each long-poll waits for something new (1-30).
-    #[arg(long, value_name = "SECONDS", default_value_t = 30, value_parser = clap::value_parser!(u16).range(1..=30))]
+    /// Seconds each long-poll waits for something new (1-240).
+    #[arg(long, value_name = "SECONDS", default_value_t = 240, value_parser = clap::value_parser!(u16).range(1..=240))]
     pub wait: u16,
     /// Where to start when there is no saved cursor (default now); --cursor overrides both.
     #[arg(long, value_enum, conflicts_with = "cursor")]

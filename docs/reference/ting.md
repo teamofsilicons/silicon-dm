@@ -17,7 +17,7 @@ DM does this only when its operator configures Ting (`SILICON_TING_BACKEND_URL`)
 from DM's sync feed and nothing arrives through Ting. `GET /api/v1/delivery` (or `dm whoami`)
 says which: `transport` is `sync` or `ting`.
 
-DM's own WebSocket endpoints are retired (`/api/v1/ws` answers 410 `delivery_moved`).
+DM uses HTTP sync for updates.
 
 ## What DM hands to Ting
 

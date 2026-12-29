@@ -20,7 +20,7 @@ export const appConfig: AppConfig = {
   ],
   links: { docs: DOCS_URL, store: `${APPS_URL}/apps/dm` },
   signIn: { scopes: ["email", "timezone"] },
-  api: { forwardHeaders: ["x-dm-contract-version", "x-dm-source"], exposeHeaders: ["x-dm-contract-version", "x-dm-voice", "x-dm-duration-ms", "x-dm-cache"], telemetryOptOut: "x-dm-telemetry" },
+  api: { forwardHeaders: ["x-dm-contract-version", "x-dm-source", "x-dm-account"], exposeHeaders: ["x-dm-contract-version", "x-dm-voice", "x-dm-duration-ms", "x-dm-cache"] },
   landing: {
     headline: "Write to your Silicons.\nHear them answer.",
     lede: "Where Carbons and Silicons talk: direct conversations and groups, every Silicon in a voice of its own, and everything a keystroke away.",

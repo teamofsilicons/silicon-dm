@@ -52,23 +52,26 @@ export const seg = (value: string | number): string => encodeURIComponent(String
 
 /** Where the browser calls the service itself (its origin); null: through this site's proxy. */
 let service: string | null = null;
+let workspaceAccount: string | undefined;
 
 /** Says where the service is, as the workspace renders, on the server and in the browser alike (like loadsFrom for files). */
-export function callsService(origin: string | null): void {
+export function callsService(origin: string | null, account?: string): void {
   service = origin;
+  workspaceAccount = account;
 }
 
 /** The address of one of the service's own paths, for an `<img>`. */
 export const serviceUrl = (path: string) => `${service ?? "/api"}${path}`;
 
 /**
- * One call to the service. A read sends no header of DM's own, so the browser asks nothing first (a preflight, one more
- * round trip, for every new address): the service takes no version for the current one. A 401 is asked once more through
+ * One call to the service. The tab names its original account even after a cookie refresh in another tab.
+ * A 401 is asked once more through
  * the site's server: it renews the browser's sign-in to the service if only that was missing, and ends the session if it
  * is over. The refused call did nothing, so a change is safe to repeat.
  */
-export async function serviceFetch(path: string, init: RequestInit & { method: string; headers: Record<string, string> }): Promise<Response> {
+export async function serviceFetch(path: string, init: Omit<RequestInit, "headers"> & { method: string; headers: Record<string, string> }): Promise<Response> {
   await ensureFreshSession();
+  if (workspaceAccount) init = { ...init, headers: { ...init.headers, "x-dm-account": workspaceAccount } };
   if (service) {
     const headers = { ...init.headers };
     const read = init.method === "GET";
@@ -118,6 +121,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const parsed = await readBody(response).catch(() => null);
   if (!response.ok) {
     const error = errorFromResponse(response, parsed, method, path);
+    if (error.code === "account_changed") window.location.reload();
     if (error.status === 401) markSignedOut();
     throw error;
   }

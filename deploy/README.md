@@ -1,6 +1,6 @@
 # Deploying DM
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 ## What this is
 
@@ -8,7 +8,8 @@ Everything that puts the DM service on a server. The website is not here: it run
 
 | Path | What it is | Used today |
 | --- | --- | --- |
-| [`native/`](native) | Runs `dm-api` and `dm-worker` on the host itself, as systemd services. `Dockerfile` only builds the programs, and `release.py` installs a release or goes back. | Yes, in production |
+| [`pods/`](pods/README.md) | One image for the API, worker and migration job | Yes, in production |
+| [`native/`](native) | Runs `dm-api` and `dm-worker` on the host itself, as systemd services. `Dockerfile` only builds the programs, and `release.py` installs a release or goes back. | No, former host |
 | [`runtime-grants.sql`](runtime-grants.sql) | What the service's database role may do. Applied after every migration. | Yes |
 | `ting-*.schema.json` | The two kinds of update DM registers at Silicon Ting | Yes |
 | [`aws/`](aws/README.md) | CloudFormation templates: one host, [Fargate](aws/README.fargate.md) and [a gateway](aws/README.gateway.md) | No, the alternative |
@@ -17,12 +18,8 @@ Everything that puts the DM service on a server. The website is not here: it run
 
 ## How a release goes
 
-1. The workflow `deployment-images.yml` builds the programs and packs them with `release.py` and checksums.
-2. A Carbon backs up the database and copies the pack to the host.
-3. `release.py install` checks the pack while DM still runs. Then it stops both services, runs `dm-migrate`, applies the grants and starts the new release.
-4. It waits until the service answers. If anything fails, the release before it runs again.
-
-Releasing is a deliberate step a Carbon takes. Nothing here runs by itself after a merge.
+`staging` tests and stores the image. A Carbon promotes it on `main`; the website job
+follows the cluster rollout and watches for rollback. See [the runbook](../docs/operations/deployment.md).
 
 ## Test it
 
@@ -35,11 +32,12 @@ The tests change nothing outside their own temporary folders.
 
 ## Settings and addresses
 
-The settings are in files on the host that only root reads, one `KEY=value` a line. [The configuration page](../docs/reference/configuration.md) lists them. `release.py` writes them again for systemd at every install, so change the first files and install the same release again.
+The cluster supplies settings to each pod. [The configuration page](../docs/reference/configuration.md)
+lists them. Keep the data key stable across revisions and across all copies.
 
 ## Where data is kept
 
-In PostgreSQL outside the host. A host can be replaced without losing messages.
+In PostgreSQL outside the pods. A pod can be replaced without losing messages.
 
 ## Things that surprise people
 

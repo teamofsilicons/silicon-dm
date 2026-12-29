@@ -1,4 +1,4 @@
-//! Reading DM's sync feed (`GET /api/v1/sync`) with a profile's sign-in: one page
+//! Reading DM's sync feed (`GET /v1/sync`) with a profile's sign-in: one page
 //! ([`LocalRuntime::sync_page`], `dm sync`) or a stream of new message references with their
 //! current messages ([`LocalRuntime::inbox`], `dm inbox --watch`).
 //!
@@ -34,7 +34,7 @@ pub struct InboxOptions {
     pub profile: String,
     /// Keep reading (long-poll) until stopped; otherwise read what is pending and return.
     pub watch: bool,
-    /// Seconds each long-poll waits for something new (1 to 30).
+    /// Seconds each long-poll waits for something new (1 to 240).
     pub wait: u16,
     pub start: InboxStart,
     /// Fetch each referenced message (default); otherwise emit references only.
@@ -183,7 +183,7 @@ impl LocalRuntime {
             .as_ref()
             .map(|a| a.uuid.clone())
             .unwrap_or_default();
-        let wait = options.wait.clamp(1, 30);
+        let wait = options.wait.clamp(1, 240);
         let (mut cursor, from) = match &options.start {
             InboxStart::Cursor(cursor) => (Some(cursor.clone()), "cursor"),
             InboxStart::Beginning => (None, "beginning"),

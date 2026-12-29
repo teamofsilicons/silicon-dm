@@ -1,38 +1,16 @@
 name: Backend
 
-# Every change of the service. A pull request: every Rust test on ARM against PostgreSQL 18, and the finished image with
-# every backend test there is (deploy/pods/test.sh). A merge to main: the same, then live. Until SILICON_DEPLOYS is `on`,
-# deploy.yml stops after the tests and pushes nothing. A change of only text or the website runs nothing.
 on:
   pull_request:
-    branches: [staging]
-    paths: &service
-      - src/**
-      - crates/**
-      - "!crates/cli/docs/**"
-      - migrations/**
-      - tests/**
-      - Cargo.*
-      - build.rs
-      - rust-toolchain.toml
-      - openapi.yaml
-      - Dockerfile
-      - .dockerignore
-      - deploy/pod.yaml
-      - deploy/pods/**
-      - "!deploy/pods/*.md"
-      - deploy/runtime-grants.sql
-      - scripts/chat-stack/*-standin.mjs
-      - scripts/chat-stack/lib/**
-      - .github/workflows/backend.yml
   push:
     branches: [main, staging]
 
 permissions: {}
 
-# A pull request keeps only its newest run. Merges to main go live one after the other.
+# Pull requests: only the newest commit is checked. main: one release at a time, and of the waiting ones only the newest stays.
+# staging has its own queue. In one queue with main, a push to staging would throw a waiting release away.
 concurrency:
-  group: backend-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  group: backend-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -85,20 +63,29 @@ jobs:
           touch rust-tests.log
           grep -E '^test .* FAILED$|panicked at|^Error: |^error' rust-tests.log | cut -c1-300 | head -9 | sed 's/^/::error::/'
 
-  image:
-    name: Image
+  check:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
     uses: teamofsilicons/silicon-infrastructure/.github/workflows/check.yml@main
 
   deploy:
-    name: Deploy
     if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
     permissions:
       contents: read
-      id-token: write # deploy.yml asks for it; it signs in to AWS only when SILICON_DEPLOYS is `on`
+      id-token: write
       statuses: write
     uses: teamofsilicons/silicon-infrastructure/.github/workflows/deploy.yml@main
     secrets:
       aws_account: ${{ secrets.SILICON_AWS_ACCOUNT }}
+
+  website:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: write # moves the branch `website`, and nothing else
+      deployments: read
+    uses: teamofsilicons/silicon-infrastructure/.github/workflows/release-website.yml@main
+    with:
+      paths: web docs # everything the build reads
+      address: https://dm.teamofsilicons.com

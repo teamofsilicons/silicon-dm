@@ -17,8 +17,19 @@ import { getContracts, type Contracts } from "./api";
 export const contractsQuery = { queryKey: ["dm", "contracts"], queryFn: ({ signal }: { signal: AbortSignal }) => getContracts(signal), staleTime: 300_000 };
 
 let active = false;
+let updates = false;
 let scopedActivity = false;
 const listeners = new Set<() => void>();
+
+export function setUpdatesActive(next: boolean): void {
+  if (updates === next) return;
+  updates = next;
+  for (const listener of listeners) listener();
+}
+
+export function useUpdates(): boolean {
+  return useSyncExternalStore(subscribe, () => updates, () => false);
+}
 
 /** True when the service's contracts offer conversation events in the sync feed this website can read. */
 export function offersConversationEvents(contracts: Contracts | null | undefined): boolean {

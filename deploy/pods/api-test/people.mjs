@@ -5,10 +5,11 @@ import { tooLarge } from './matrix.mjs';
 
 export async function open() {
   begin('public');
-  for (const [path, word] of [['/healthz', 'running'], ['/readyz', 'ready']]) {
-    for (const on of [0, 1]) good(`${path} at copy ${on + 1}`, await call('GET', path, { on }), 200, (_, answer) => answer.json.status === word);
+  for (const path of ['/health', '/healthz', '/readyz']) {
+    const ready = path === '/readyz';
+    for (const on of [0, 1]) good(`${path} at copy ${on + 1}`, await call('GET', path, { on }), 200, (_, answer) => ready ? answer.json.status === 'ready' : answer.bytes.toString() === 'ok');
     const worker = await fetch(`http://worker:8080${path}`);
-    check(`${path} of the worker`, worker.status === 200 && (await worker.json()).status === word);
+    check(`${path} of the worker`, worker.status === 200 && (ready ? (await worker.json()).status === 'ready' : await worker.text() === 'ok'));
   }
   good('/live', await call('GET', '/live'), 204, (_, answer) => answer.bytes.length === 0);
   good('/ready names its listeners', await call('GET', '/ready'), 204, (_, answer) => answer.headers.has('x-dm-listeners'));
@@ -17,10 +18,7 @@ export async function open() {
   good('voices lists the catalog', await call('GET', '/voices'), 200, (data) => data.items.map((voice) => voice.key).join() === 'mark,brittney,jamal,jessa,hope' && data.items.every((voice) => voice.name && voice.description && voice.voice_id) && data.enabled && Boolean(data.default_rule));
   good('the guide for interfaces', await call('GET', '/interface-guide'), 200, (_, answer) => /markdown/.test(answer.headers.get('content-type')) && answer.bytes.toString().includes('# '));
   good('the contract, with every route', await call('GET', '/openapi.yaml'), 200, (_, answer) => /yaml/.test(answer.headers.get('content-type')) && routerRoutes().every((route) => documentedRoutes(answer.bytes.toString()).includes(route)));
-  for (const path of ['/ws', '/ws/shared']) {
-    const answer = await call('GET', path);
-    good(`${path} says where updates went`, answer, 410, () => answer.error.code === 'delivery_moved' && /sync/.test(answer.error.message));
-  }
+
 }
 
 export async function people(s) {

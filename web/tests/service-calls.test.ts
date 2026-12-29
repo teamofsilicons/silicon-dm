@@ -38,8 +38,9 @@ test("a 401 from the service is asked once more through the site, as the same ch
   let site = 200;
   const net = mockFetch(url => (url.startsWith("https://") ? json(401, { error: { code: "unauthorized", message: "No sign-in." } }) : json(site, site === 200 ? { ok: true } : { error: { code: "signed_out", message: "Over." } })));
   try {
-    callsService("https://api.dm.example");
+    callsService("https://api.dm.example", "a8K");
     assert.deepEqual(await request("/api/v1/groups", { body: { a: 1 }, headers: VERSION, idempotencyKey: "one-change-2" }), { ok: true });
+    assert.equal(new Headers(net.calls[0]!.init.headers).get("x-dm-account"), "a8K");
     assert.deepEqual(net.calls.map(call => call.url), ["https://api.dm.example/api/v1/groups", "/api/api/v1/groups"]);
     assert.equal(net.calls[1]!.init.body, net.calls[0]!.init.body);
     assert.deepEqual(net.calls[1]!.init.headers, net.calls[0]!.init.headers);

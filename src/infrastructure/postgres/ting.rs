@@ -80,6 +80,26 @@ pub const DISCARD_PREPARED_BEFORE_CUTOVER: &str = "prepared_before_accounts_cuto
 pub const DISCARD_RECIPIENT_WITHOUT_ACCOUNT: &str = "recipient_without_account";
 
 impl PostgresStore {
+    /// How long until a waiting handoff is due: its next attempt, or the end of the lease of a
+    /// worker that is gone. `None` when nothing waits.
+    ///
+    /// # Errors
+    /// Reports a durable database failure.
+    pub async fn next_ting_due(&self) -> AppResult<Option<Duration>> {
+        let seconds: Option<f64> = sqlx::query_scalar(
+            "SELECT extract(epoch FROM min(greatest(h.next_attempt_at, h.lease_expires_at))
+                - clock_timestamp())::float8
+             FROM ting_handoffs h
+             WHERE h.accepted_at IS NULL AND h.discarded_at IS NULL
+                AND EXISTS(SELECT 1 FROM effective_conversation_participants p
+                    WHERE p.conversation_id=h.conversation_id
+                        AND p.actor_kind=h.target_kind AND p.actor_id=h.target_id)",
+        )
+        .fetch_one(self.pool())
+        .await?;
+        Ok(seconds.map(super::rows::wait_of))
+    }
+
     /// Claims a bounded set of eligible handoffs, including disconnected recipients.
     /// The first claim persists the exact request; all later claims reuse those bytes.
     /// A request prepared before the move to Silicon Accounts is discarded, not sent.

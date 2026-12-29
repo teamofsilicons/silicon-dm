@@ -238,7 +238,7 @@ serve('accounts', 9001, (request, url, body) => {
   if (path === '/v1/oauth/introspect') {
     const claims = claimsOf(body.token || '');
     const active = accounts.has(claims.sub) && !ended.has(body.token) && claims.exp > seconds();
-    return active ? { active, sub: claims.sub, token_type: 'access_token', client_id: APP.id } : { active: false };
+    return active ? { active, sub: claims.sub, exp: claims.exp, token_type: 'access_token', client_id: APP.id } : { active: false };
   }
   if (path.startsWith('/v1/accounts/by-id/')) return summary(lookup(find(decodeURIComponent(path.slice('/v1/accounts/by-id/'.length)))));
   if (path.startsWith('/v1/accounts/')) return summary(lookup(accounts.get(path.slice('/v1/accounts/'.length))));

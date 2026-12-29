@@ -148,15 +148,19 @@ async fn a_stopping_copy_turns_the_load_balancer_away_and_answers_who_waits() ->
         let request = Request::builder().uri(path).body(Body::empty());
         async { app.raw(request?).await }
     };
-    for (path, word) in [("/healthz", "running"), ("/readyz", "ready")] {
+    for (path, word) in [
+        ("/health", "ok"),
+        ("/healthz", "ok"),
+        ("/readyz", r#"{"status":"ready"}"#),
+    ] {
         let (status, headers, body) = ask(path).await?;
         assert_eq!(status, StatusCode::OK, "{path}");
-        assert_eq!(body, format!(r#"{{"status":"{word}"}}"#).as_bytes());
+        assert_eq!(body, word.as_bytes());
         assert!(!headers.contains_key("connection"));
     }
     let (_, page) = app.get("/api/v1/sync", &token).await?;
     let cursor = page["cursor"].as_str().ok_or("a cursor")?;
-    let path = format!("/api/v1/sync?wait=20&cursor={cursor}");
+    let path = format!("/api/v1/sync?wait=240&cursor={cursor}");
 
     let began = Instant::now();
     let (waited, ()) = tokio::join!(app.get(&path, &token), async {

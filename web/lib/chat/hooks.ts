@@ -17,7 +17,7 @@ import { labeledChat, labeledGroup, labeledMessage, useBook } from "./contacts";
 import { ApiError } from "@/lib/errors";
 import { getConversation, getGroup, getMe, listConversations, listCustomEmoji, listInvitations, listMessages, listChatInvitations, listStickerPacks, listMedia, listPinnedMessages, searchMessages } from "./api";
 import { mergeListHead, mergeNewestMessages, messagesOldestFirst, summariesOf, type ConversationPages, type MessagePages } from "./cache";
-import { contractsQuery, useConversationEvents } from "./features";
+import { contractsQuery, useConversationEvents, useUpdates } from "./features";
 import { chatKeys } from "./keys";
 import type { ConversationSummary, Me, Message, Page } from "./types";
 import { noteListHead, noteListPage } from "./unread-total";
@@ -26,10 +26,11 @@ const VIEW_POLL_MS = 10_000;
 
 /** Direct-chat invitations are separate from the existing group-invitation contract. */
 export function useChatInvitations(enabled = true) {
+  const updates = useUpdates();
   const contracts = useQuery(contractsQuery);
   const supported = !!contracts.data?.features?.chat_invitations;
   const query = useQuery({ queryKey: chatKeys.chatInvitations, queryFn: ({ signal }) => listChatInvitations(signal),
-    enabled: enabled && supported, refetchInterval: 15_000, staleTime: 10_000, meta: { toast: false } });
+    enabled: enabled && supported, refetchInterval: updates ? 240_000 : 15_000, staleTime: 10_000, meta: { toast: false } });
   return { ...query, supported };
 }
 /** Whether the service takes reactions and custom emoji (DM 0.18 announces both in its contracts). */

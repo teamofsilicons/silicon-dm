@@ -303,16 +303,11 @@ fn build_api_router(state: AppState) -> Router {
             StatusCode::REQUEST_TIMEOUT,
             TRANSCRIPTION_TIMEOUT,
         ));
-    let retired_routes = Router::new()
-        .route("/api/v1/ws", get(super::contracts::retired))
-        .route("/api/v1/ws/shared", get(super::contracts::retired));
-
     Router::new()
         .merge(timed_routes)
         .merge(sync_routes)
         .merge(speech_routes)
         .merge(transcription_routes)
-        .merge(retired_routes)
         .method_not_allowed_fallback(wrong_method)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -330,7 +325,7 @@ fn build_api_router(state: AppState) -> Router {
 async fn unknown_route(method: Method, uri: Uri) -> AppError {
     let path: String = uri.path().chars().take(200).collect();
     AppError::not_found(format!("DM has no route {method} {path}."))
-        .with_hint("Every route is listed in openapi.yaml (dm docs openapi) and docs/reference/api.md (dm docs api); routes start with /api/v1/, and GET /api/v1/contracts says which contract versions this DM serves.")
+        .with_hint("Every route is listed in openapi.yaml (dm docs openapi) and docs/reference/api.md (dm docs api); routes start with /v1/ or /api/v1/, and GET /api/v1/contracts says which contract versions this DM serves.")
 }
 
 /// A route DM has, called with a method it does not take (axum adds the `Allow` header).
@@ -415,6 +410,7 @@ pub fn build_router(state: AppState) -> Router {
             header::RANGE,
             header::IF_RANGE,
             HeaderName::from_static("idempotency-key"),
+            HeaderName::from_static("x-dm-account"),
             HeaderName::from_static("x-dm-contract-version"),
         ])
         .expose_headers([
@@ -434,7 +430,8 @@ pub fn build_router(state: AppState) -> Router {
             .and(NotForContentType::IMAGES)
             .and(NotForContentType::const_new("audio/")),
     );
-    api.layer(small)
+    let routes = api
+        .layer(small)
         .layer(middleware)
         .layer(axum::middleware::from_fn(silicon_dm_protocol::responses))
         .layer(axum::middleware::map_response(prevent_response_caching))
@@ -444,7 +441,26 @@ pub fn build_router(state: AppState) -> Router {
             state,
             health::leave_connections,
         ))
-        .merge(health)
+        .merge(health);
+
+    // Translate before routing so every handler, timeout and contract check
+    // sees the same path. Preserve the encoded segments and query verbatim.
+    Router::new()
+        .fallback_service(routes)
+        .layer(axum::middleware::map_request(versioned_path))
+}
+
+async fn versioned_path(
+    mut request: axum::extract::Request,
+) -> Result<axum::extract::Request, AppError> {
+    if request.uri().path().starts_with("/v1/") {
+        let mut parts = request.uri().clone().into_parts();
+        if let Some(path) = parts.path_and_query.take() {
+            parts.path_and_query = Some(format!("/api{path}").parse().map_err(AppError::internal)?);
+            *request.uri_mut() = Uri::from_parts(parts).map_err(AppError::internal)?;
+        }
+    }
+    Ok(request)
 }
 
 #[cfg(test)]
@@ -465,7 +481,7 @@ mod tests {
                 if path.starts_with("/api/v1/")
                     || matches!(
                         path,
-                        "/webhook/" | "/live" | "/ready" | "/healthz" | "/readyz"
+                        "/webhook/" | "/live" | "/ready" | "/health" | "/healthz" | "/readyz"
                     )
                 {
                     normalized(path)

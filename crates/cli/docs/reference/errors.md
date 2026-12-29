@@ -108,6 +108,7 @@ curl -s -X PUT https://backend.dm.teamofsilicons.com/api/v1/voices/si:scout \
 
 | Code | What happened | What to do |
 | --- | --- | --- |
+| `account_changed` | The sign-in belongs to a different account than `X-DM-Account`. | Reload the page. |
 | `conflict` | An idempotency key was used before with a different body, or the same request is still running, or the thing changed (a deleted message cannot be edited, deleted again or reacted to; a group changed since its version; it already exists). | For a key: use a new key for a new change, or the original body for a retry. Otherwise read the current state. |
 | `draft_conflict` | The draft changed since the version you saved against. The answer carries the newer draft. | Merge your text with it and save with its version. |
 | `conversation_superseded` | This conversation is kept for its history; the same accounts now talk in another. | Send to the conversation the message names. |
@@ -126,7 +127,7 @@ curl -s -X PUT https://backend.dm.teamofsilicons.com/api/v1/voices/si:scout \
 | `message_deleted` | 410 | The message was deleted; its content, speech included, is gone. | Nothing to listen to. |
 | `unsupported_contract` | 406 | The request asked for a contract version this DM does not serve. | Send `x-dm-contract-version: 4`, or upgrade the client. |
 | `contract_sunset` | 410 | The contract version was retired. | Read `GET /api/v1/contracts` and upgrade. |
-| `delivery_moved` | 410 | DM's WebSockets are retired. The answer's `delivery` says how updates arrive now. | Read `GET /api/v1/sync?wait=30` (`dm inbox --watch`). |
+
 
 ## Retired codes
 

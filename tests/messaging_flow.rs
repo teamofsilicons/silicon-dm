@@ -581,7 +581,7 @@ async fn the_sync_feed_references_current_events_and_long_polls() -> Result<(), 
     let empty_cursor = woken["data"]["cursor"].as_str().unwrap_or_default();
     let quiet = sync(&app, &bob, &format!("cursor={empty_cursor}&wait=1")).await?;
     assert_eq!(quiet["events"], json!([]));
-    let too_long = app.get("/api/v1/sync?wait=31", &bob).await?;
+    let too_long = app.get("/api/v1/sync?wait=241", &bob).await?;
     assert_eq!(too_long.0, StatusCode::UNPROCESSABLE_ENTITY);
     // A cursor from another account, or signed with another key, asks for a reset.
     let foreign = app

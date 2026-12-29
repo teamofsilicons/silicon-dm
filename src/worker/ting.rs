@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use time::OffsetDateTime;
 use tokio::sync::Notify;
-use tokio::time::{Instant, MissedTickBehavior, interval, interval_at, timeout_at};
+use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep_until, timeout_at};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -24,6 +24,8 @@ use crate::{
 
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
 const DISCARD_BATCH: i64 = 500;
+/// After a pass that failed on the database.
+const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Persists handoff acceptance only after Ting confirms durable storage.
 /// PostgreSQL notifications reduce latency; durable polling remains authoritative.
@@ -69,8 +71,8 @@ impl TingDeliveryWorker {
 
     async fn poll(&self, wake: &Notify, cancellation: CancellationToken) -> AppResult<()> {
         let settings = &self.state.settings.worker;
-        let mut poll = interval(settings.poll_interval.max(Duration::from_millis(10)));
-        poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let longest = settings.poll_interval.max(Duration::from_millis(10));
+        let mut look = Instant::now();
         let mut maintenance =
             interval_at(Instant::now() + MAINTENANCE_INTERVAL, MAINTENANCE_INTERVAL);
         maintenance.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -79,7 +81,7 @@ impl TingDeliveryWorker {
                 biased;
                 () = cancellation.cancelled() => return Ok(()),
                 _ = maintenance.tick() => true,
-                _ = poll.tick() => false,
+                () = sleep_until(look) => false,
                 () = wake.notified() => false,
             };
             let result = if maintain {
@@ -93,10 +95,12 @@ impl TingDeliveryWorker {
             } else {
                 // A handoff that is under way still ends, and its acceptance is recorded.
                 let lifecycle = &self.state.lifecycle;
-                let Some(result) = lifecycle.finish(&cancellation, self.process_once()).await
-                else {
+                let Some(result) = lifecycle.finish(&cancellation, self.pass(longest)).await else {
                     return Ok(());
                 };
+                look = *result
+                    .as_ref()
+                    .unwrap_or(&(Instant::now() + longest.min(RETRY_INTERVAL)));
                 result.map(|_| ())
             };
             match result {
@@ -111,6 +115,17 @@ impl TingDeliveryWorker {
                 }
             }
         }
+    }
+
+    /// One pass, and when to look again.
+    async fn pass(&self, longest: Duration) -> AppResult<Instant> {
+        let processed = self.process_once().await?;
+        let due = if self.publisher.is_some() {
+            self.state.store.next_ting_due().await?
+        } else {
+            None
+        };
+        Ok(super::next_look(processed, due, longest))
     }
 
     /// Maintenance once a minute for the whole service, however many copies run.
@@ -244,14 +259,16 @@ impl TingDeliveryWorker {
                         .await
                 }
                 Err(error) => {
-                    if matches!(&error, TingFailure::Rejected(code) if code == "recipient_not_registered")
-                    {
+                    let unregistered = matches!(&error, TingFailure::Rejected(code) if code == "recipient_not_registered");
+                    let report = !unregistered || claim.attempt_count == 0;
+                    if unregistered {
                         let state = self.state.clone();
                         let target = claim.target.clone();
                         self.state.lifecycle.tasks.spawn(async move {
                             if let Err(error) =
                                 crate::infrastructure::ting_enrollment::reenrol(&state, &target)
                                     .await
+                                && report
                             {
                                 tracing::warn!(
                                     code = error.code(),
@@ -260,11 +277,17 @@ impl TingDeliveryWorker {
                             }
                         });
                     }
-                    let delay = retry_delay(claim.attempt_count, settings.max_retry_delay);
+                    let delay = if unregistered {
+                        retry_delay(claim.attempt_count, Duration::from_hours(24))
+                    } else {
+                        retry_delay(claim.attempt_count, settings.max_retry_delay)
+                    };
                     let next = OffsetDateTime::now_utc()
                         + time::Duration::try_from(delay).map_err(AppError::internal)?;
-                    tracing::warn!(delivery_id = %claim.delivery_id, code = error.code(),
-                        "Ting handoff remains pending");
+                    if report {
+                        tracing::warn!(delivery_id = %claim.delivery_id, code = error.code(),
+                            "Ting handoff remains pending");
+                    }
                     self.state
                         .store
                         .retry_ting_delivery(claim.delivery_id, claim.lease_id, next, error.code())

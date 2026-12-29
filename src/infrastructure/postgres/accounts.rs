@@ -168,6 +168,18 @@ impl PostgresStore {
         if let Some(stored) = recent {
             return Ok((stored, false));
         }
+        let retired: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM accounts_uuid128_map WHERE old_uuid=$1)",
+        )
+        .bind(uuid)
+        .fetch_one(self.pool())
+        .await?;
+        if retired {
+            return Err(crate::AppError::unauthenticated(
+                "session_revoked",
+                "This account identity was migrated. Sign in to DM again.",
+            ));
+        }
         let row: (bool,) = sqlx::query_as(
             "INSERT INTO accounts (uuid, kind, current_id, last_authenticated_at, refreshed_at)
              VALUES ($1, $2::text::actor_kind, $3, clock_timestamp(), clock_timestamp())
