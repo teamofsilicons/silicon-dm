@@ -225,7 +225,12 @@ export function useSignOut(): { signOut: () => Promise<void>; pending: boolean }
       setPending(false);
       throw new ApiError({ status: 0, code: "network_error", message: "DM can't reach its service right now, so this browser is still signed in.", hint: "Check your connection, then sign out again.", method: "POST", path: "/auth/sign-out", cause: error });
     }
-    if (!response.ok && response.status !== 401) {
+    if (response.status === 401) {
+      setPending(false);
+      markSignedOut();
+      return;
+    }
+    if (!response.ok) {
       setPending(false);
       const body = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string; hint?: string } } | null;
       throw new ApiError({ status: response.status, code: body?.error?.code ?? "sign_out_failed", message: body?.error?.message ?? `Signing out failed (HTTP ${response.status}).`, hint: body?.error?.hint ?? "Reload the page and try again." });

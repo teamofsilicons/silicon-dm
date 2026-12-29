@@ -146,16 +146,13 @@ pub(crate) fn route_requirement(method: &Method, path: &str) -> AuthRequirement 
         "draft" | "put_draft" | "delete_draft" => Some("dm.drafts.write"),
         _ => None,
     };
-    let live = matches!(
-        operation,
-        "update_group"
-            | "remove_group_members"
-            | "add_group_owners"
-            | "remove_group_owners"
-            | "message.deleted"
-            | "allow_list_add"
-            | "allow_list_remove"
-    );
+    // A send, receipt, invitation or deletion cannot be taken back. Default new
+    // writes to live too. Only temporary leases and reversible UI state can wait.
+    let live = !read
+        && !matches!(
+            operation,
+            "renew_presence" | "close_presence" | "conversation.pin" | "conversation.unpin"
+        );
     AuthRequirement { proof_scope, live }
 }
 
@@ -184,6 +181,17 @@ impl FromRequestParts<AppState> for Authenticated {
         };
         let requirement = route_requirement(&parts.method, parts.uri.path());
         let context = state.identity.authenticate(credential, requirement).await?;
+        if let Some(expected) =
+            optional_single_header(&parts.headers, &HeaderName::from_static("x-dm-account"))?
+            && expected != context.actor.id.as_str()
+        {
+            return Err(AppError::refused(
+                StatusCode::CONFLICT,
+                "account_changed",
+                "This page belongs to a different sign-in.",
+            )
+            .with_hint("Reload DM to open the current account."));
+        }
         state.directory().admit(&context).await?;
         if state.ting_enabled() && state.accounts.ting_check_due(context.actor.id.as_str()) {
             crate::infrastructure::ting_enrollment::spawn_enrolment(state, &context);

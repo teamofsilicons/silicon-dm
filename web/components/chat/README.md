@@ -1,5 +1,9 @@
 # The chat (components/chat, lib/chat, lib/shortcuts, lib/voice, lib/upload)
 
+Last updated: 2026-12-29
+
+`ChatApp` binds browser calls to the uuid that opened this tab, even if another tab changes the cookie.
+
 DM's website is one chat app: the conversation list, a conversation, the details panel, the settings. This file is the
 map: how it is put together, how data flows, where each feature lives and where the next part plugs in, and how to test
 it. The product contract is `understanding/UNDERSTANDING.md` (never edit it). Read `web/AGENTS.md` and `web/DESIGN.md`

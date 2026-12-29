@@ -24,8 +24,7 @@ pub struct AuthRequirement {
     /// The proof scope that lets another app call this route for an account; `None` means
     /// only the account's own access token is accepted.
     pub proof_scope: Option<&'static str>,
-    /// Check the token with Silicon Accounts (introspection, cached ≤ 30 s) instead of only
-    /// verifying it locally, so a sign-out is seen at once (sensitive routes).
+    /// Ask Silicon Accounts again even when the sign-out feed is up to date.
     pub live: bool,
 }
 

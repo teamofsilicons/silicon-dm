@@ -108,6 +108,7 @@ curl -s -X PUT https://backend.dm.teamofsilicons.com/api/v1/voices/si:scout \
 
 | Code | What happened | What to do |
 | --- | --- | --- |
+| `account_changed` | The sign-in belongs to a different account than `X-DM-Account`. | Reload the page. |
 | `conflict` | An idempotency key was used before with a different body, or the same request is still running, or the thing changed (a deleted message cannot be edited, deleted again or reacted to; a group changed since its version; it already exists). | For a key: use a new key for a new change, or the original body for a retry. Otherwise read the current state. |
 | `draft_conflict` | The draft changed since the version you saved against. The answer carries the newer draft. | Merge your text with it and save with its version. |
 | `conversation_superseded` | This conversation is kept for its history; the same accounts now talk in another. | Send to the conversation the message names. |

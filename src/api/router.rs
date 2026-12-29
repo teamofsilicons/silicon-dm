@@ -415,6 +415,7 @@ pub fn build_router(state: AppState) -> Router {
             header::RANGE,
             header::IF_RANGE,
             HeaderName::from_static("idempotency-key"),
+            HeaderName::from_static("x-dm-account"),
             HeaderName::from_static("x-dm-contract-version"),
         ])
         .expose_headers([

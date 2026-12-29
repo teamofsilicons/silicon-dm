@@ -118,7 +118,11 @@ x-dm-contract-version: 4
 ```
 
 DM verifies the token itself (signature, audience `dm`, issuer, expiry) against the keys Silicon Accounts publishes.
-DM also checks live Accounts introspection on every bearer request, requiring an active access token for its app and the matching subject. Expired or revoked credentials return 401. When Accounts cannot verify the sign-in, DM returns 503.
+DM verifies the token locally and asks Accounts for an active access token for DM with the same subject.
+It follows the sign-out feed and reuses answers until expiry, for at most three minutes without the feed.
+Writes except presence leases and personal conversation pins ask live. Expired or revoked credentials return
+401. When Accounts cannot verify the sign-in, DM returns 503. A tab can send `X-DM-Account` with the uuid
+it opened: a different sign-in returns 409 `account_changed` before the route runs.
 
 ### Apps acting for an account
 

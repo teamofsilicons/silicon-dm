@@ -1,7 +1,9 @@
 # DM as pods
 
 One small image runs every DM program. Copies hold nothing: they can be added, replaced or lost at any moment, and a
-client never notices which one answers. Last updated: 26 December 2026.
+client never notices which one answers. Last updated: 29 December 2026.
+
+The Accounts stand-in includes token expiry in active checks, so ordinary reads exercise the sign-in cache.
 
 | Command | What it does |
 | --- | --- |
