@@ -32,7 +32,7 @@ fn check_expansion_budget(total: usize, largest: usize) -> AppResult<()> {
         && total.saturating_sub(largest) > MESSAGE_PAGE_BYTE_BUDGET
     {
         return Err(AppError::ResponseTooLarge(
-            "bundle expansion exceeds the response budget; retrieve the original messages individually using GET /api/conversations/{conversation_id}/messages/{message_id}".to_owned(),
+            "bundle expansion exceeds the response budget; retrieve the original messages individually using GET /api/v1/conversations/{conversation_id}/messages/{message_id}".to_owned(),
         ));
     }
     Ok(())

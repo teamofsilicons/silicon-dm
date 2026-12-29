@@ -74,15 +74,15 @@ async fn handler(State(requests): State<Requests>, request: Request) -> Response
         "chosen":true,"chosen_by":{"type":"carbon","id":"c:ada","uuid":"Ada"},
         "updated_at":"2026-10-17T10:00:00Z","can_change":true});
     match (method.as_str(), path.as_str()) {
-        ("GET", "/api/voices") => envelope(
+        ("GET", "/api/v1/voices") => envelope(
             "voices",
             json!({"model":"eleven_v4","enabled":true,"items":[
                 {"key":"mark","name":"Mark","description":"Relaxed.","voice_id":"UgBBYS2sOqTuMpoF3BR0"},
                 {"key":"hope","name":"Hope","description":"Clear and cheerful.","voice_id":"tnSpp4vdxKPjI9w0GnoV"}],
                 "default_rule":"first 8 bytes of SHA-256(uuid) mod the number of voices"}),
         ),
-        (_, "/api/voices/si:scout") => envelope("voice", voice),
-        ("POST", "/api/speech") => (
+        (_, "/api/v1/voices/si:scout") => envelope("voice", voice),
+        ("POST", "/api/v1/speech") => (
             [
                 ("content-type", "audio/wav"),
                 ("x-dm-voice", "hope"),
@@ -93,18 +93,18 @@ async fn handler(State(requests): State<Requests>, request: Request) -> Response
             wav(1500),
         )
             .into_response(),
-        ("GET", "/api/conversations/c:ada::si:scout/messages/00a/speech") => {
+        ("GET", "/api/v1/conversations/c:ada::si:scout/messages/00a/speech") => {
             // No duration header: the client reads it from the WAV.
             ([("content-type", "audio/wav")], wav(250)).into_response()
         }
-        ("GET", "/api/conversations/c:ada::si:scout/messages/00b/speech") => {
+        ("GET", "/api/v1/conversations/c:ada::si:scout/messages/00b/speech") => {
             envelope("message", json!({"surprise":"json"}))
         }
-        ("POST", "/api/speech/transcriptions") => envelope(
+        ("POST", "/api/v1/speech/transcriptions") => envelope(
             "transcription",
             json!({"transcript":"see you at noon","language":"en","duration_milliseconds":1200,"confidence":0.97}),
         ),
-        ("POST", "/api/conversations/c:ada/receipts") => envelope(
+        ("POST", "/api/v1/conversations/c:ada/receipts") => envelope(
             "receipts",
             json!({"updated":4,"unread_count":1,"last_read_message_id":"01f"}),
         ),
@@ -200,7 +200,7 @@ async fn speech_routes_send_explicit_types_raw_audio_and_read_audio_headers() ->
     );
     assert_eq!(
         (seen[1].method.as_str(), seen[1].path.as_str()),
-        ("PUT", "/api/voices/si:scout")
+        ("PUT", "/api/v1/voices/si:scout")
     );
     assert_eq!(seen[1].headers["idempotency-key"], "voice-key-1");
     let body = |index: usize| serde_json::from_slice::<Value>(&seen[index].raw).unwrap_or_default();
@@ -462,11 +462,11 @@ fn summaries_and_discovery_read_with_or_without_the_new_fields() -> Result {
     assert_eq!(serde_json::to_value(&new)?["last_read_message_id"], "01c");
 
     let discovery = json!({"app_id":"dm","accounts_url":"https://accounts.teamofsilicons.com",
-        "api_base_url":"https://backend.dm.teamofsilicons.com/api","contract_version":4});
+        "api_base_url":"https://backend.dm.teamofsilicons.com/api/v1","contract_version":4});
     let before: SignInDiscovery = serde_json::from_value(discovery.clone())?;
     assert!(before.speech.is_none());
     let mut with_speech = discovery;
-    with_speech["speech"] = json!({"enabled":false,"model":"eleven_v4","stt_model":"nova-3","voices_path":"/api/voices"});
+    with_speech["speech"] = json!({"enabled":false,"model":"eleven_v4","stt_model":"nova-3","voices_path":"/api/v1/voices"});
     let after: SignInDiscovery = serde_json::from_value(with_speech)?;
     let speech = after.speech.ok_or("speech")?;
     assert!(!speech.enabled);

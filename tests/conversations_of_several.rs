@@ -61,7 +61,7 @@ fn code(message: &Value) -> String {
 async fn start(app: &TestApp, ada: &str, others: &[&str]) -> Result<String, BoxError> {
     let created = app
         .post(
-            "/api/conversations",
+            "/api/v1/conversations",
             ada,
             json!({"participant_ids": others}),
         )
@@ -89,7 +89,7 @@ async fn send(
 ) -> Result<Value, BoxError> {
     let sent = app
         .post(
-            &format!("/api/conversations/{conversation}/messages"),
+            &format!("/api/v1/conversations/{conversation}/messages"),
             token,
             body,
         )
@@ -100,7 +100,7 @@ async fn send(
 
 async fn summary(app: &TestApp, token: &str, query: &str, id: &str) -> Result<Value, BoxError> {
     let page = app
-        .get(&format!("/api/conversations{query}"), token)
+        .get(&format!("/api/v1/conversations{query}"), token)
         .await?;
     expect_status(&page, StatusCode::OK)?;
     page.1["items"]
@@ -110,7 +110,7 @@ async fn summary(app: &TestApp, token: &str, query: &str, id: &str) -> Result<Va
 }
 
 async fn sync(app: &TestApp, token: &str, query: &str) -> Result<Value, BoxError> {
-    let page = app.get(&format!("/api/sync?{query}"), token).await?;
+    let page = app.get(&format!("/api/v1/sync?{query}"), token).await?;
     expect_status(&page, StatusCode::OK)?;
     Ok(page.1)
 }
@@ -150,7 +150,7 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
     // The same set of accounts always has the same conversation.
     let again = app
         .post(
-            "/api/conversations",
+            "/api/v1/conversations",
             &bob,
             json!({"participant_ids": ["si:scout", "c:ada"]}),
         )
@@ -191,7 +191,7 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
     // by its UUID.
     for token in [&ada, &bob, &scout] {
         let listed = app
-            .get(&format!("/api/conversations/{id}/messages"), token)
+            .get(&format!("/api/v1/conversations/{id}/messages"), token)
             .await?;
         expect_status(&listed, StatusCode::OK)?;
         assert_eq!(listed.1["items"].as_array().map(Vec::len), Some(3));
@@ -224,7 +224,7 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
     for token in [&bob, &scout] {
         let read = app
             .post(
-                &format!("/api/conversations/{id}/messages/000/receipts"),
+                &format!("/api/v1/conversations/{id}/messages/000/receipts"),
                 token,
                 json!({"status": "read", "device_id": "laptop"}),
             )
@@ -232,14 +232,14 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
         expect_status(&read, StatusCode::OK)?;
     }
     let first = app
-        .get(&format!("/api/conversations/{id}/messages/000"), &ada)
+        .get(&format!("/api/v1/conversations/{id}/messages/000"), &ada)
         .await?;
     assert!(first.1["read_at"].is_string(), "{}", first.1);
     assert_eq!(summary(&app, &bob, "", &id).await?["unread_count"], 1);
     // ... and in bulk.
     let (status, _, body) = app
         .post_envelope(
-            &format!("/api/conversations/{id}/receipts"),
+            &format!("/api/v1/conversations/{id}/receipts"),
             &bob,
             &json!({"type": "receipts.read", "data": {"up_to": codes[2]}}),
         )
@@ -255,7 +255,7 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
     let saved = app
         .call(
             Method::PUT,
-            &format!("/api/conversations/{id}/draft"),
+            &format!("/api/v1/conversations/{id}/draft"),
             Some(&bob),
             Some(json!({"message_content": "see you all", "metadata": {}})),
             &[],
@@ -268,7 +268,7 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
         version
     );
     let single = app
-        .get(&format!("/api/conversations/{id}"), &bob)
+        .get(&format!("/api/v1/conversations/{id}"), &bob)
         .await?;
     assert_eq!(single.1["draft_version"], version, "{}", single.1);
     assert_eq!(
@@ -283,14 +283,14 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
         "the matching send cleared it"
     );
     let gone = app
-        .get(&format!("/api/conversations/{id}/draft"), &bob)
+        .get(&format!("/api/v1/conversations/{id}/draft"), &bob)
         .await?;
     assert_eq!(gone.0, StatusCode::NOT_FOUND);
     // A Silicon's draft, as its custodian sees it.
     let scout_draft = app
         .call(
             Method::PUT,
-            &format!("/api/conversations/{id}/draft"),
+            &format!("/api/v1/conversations/{id}/draft"),
             Some(&scout),
             Some(json!({"message_content": "thinking", "metadata": {}})),
             &[],
@@ -298,7 +298,7 @@ async fn messages_receipts_unread_drafts_and_ting_work_in_a_conversation_of_seve
         .await?;
     expect_status(&scout_draft, StatusCode::OK)?;
     let viewed = app
-        .get(&format!("/api/conversations/{id}?for=si:scout"), &ada)
+        .get(&format!("/api/v1/conversations/{id}?for=si:scout"), &ada)
         .await?;
     assert_eq!(viewed.1["draft_version"], scout_draft.1["version"]);
 
@@ -364,7 +364,7 @@ async fn speech_and_bundles_work_in_a_conversation_of_several() -> Result<(), Bo
     );
     let rendered = app
         .get(
-            &format!("/api/conversations/{id}/messages/{}", code(&spoken)),
+            &format!("/api/v1/conversations/{id}/messages/{}", code(&spoken)),
             &bob,
         )
         .await?;
@@ -372,7 +372,7 @@ async fn speech_and_bundles_work_in_a_conversation_of_several() -> Result<(), Bo
     let (status, headers, audio) = app
         .get_raw(
             &format!(
-                "/api/conversations/{id}/messages/{}/speech",
+                "/api/v1/conversations/{id}/messages/{}/speech",
                 code(&spoken)
             ),
             &bob,
@@ -391,14 +391,14 @@ async fn speech_and_bundles_work_in_a_conversation_of_several() -> Result<(), Bo
     }
     let bundle = app
         .post(
-            &format!("/api/conversations/{id}/bundles"),
+            &format!("/api/v1/conversations/{id}/bundles"),
             &scout,
             json!({"message_ids": parts, "display_message": {"message": "both parts"}}),
         )
         .await?;
     expect_status(&bundle, StatusCode::CREATED)?;
     let listed = app
-        .get(&format!("/api/conversations/{id}/messages"), &ada)
+        .get(&format!("/api/v1/conversations/{id}/messages"), &ada)
         .await?;
     let texts: Vec<&str> = listed.1["items"]
         .as_array()
@@ -445,7 +445,7 @@ async fn a_conversation_of_several_goes_on_while_two_of_its_accounts_remain() ->
         .await?;
     let refused = app
         .post(
-            &format!("/api/conversations/{id}/messages"),
+            &format!("/api/v1/conversations/{id}/messages"),
             &ada,
             json!({"message": "anyone?"}),
         )
@@ -474,7 +474,7 @@ async fn anyone_may_start_a_conversation_of_several_with_any_silicon() -> Result
     // Silicons: that limits nothing. Cy starts a conversation with Scout alone...
     let alone = app
         .post(
-            "/api/conversations",
+            "/api/v1/conversations",
             &cy,
             json!({"participant_ids": ["si:scout"]}),
         )
@@ -487,7 +487,7 @@ async fn anyone_may_start_a_conversation_of_several_with_any_silicon() -> Result
     send(&app, &cy, &with_bob, json!({"message": "hi Scout"})).await?;
     let heard = app
         .get(
-            &format!("/api/conversations/{with_bob}/messages"),
+            &format!("/api/v1/conversations/{with_bob}/messages"),
             &scout,
         )
         .await?;
@@ -503,7 +503,7 @@ async fn anyone_may_start_a_conversation_of_several_with_any_silicon() -> Result
     start(&app, &ada, &["si:scout", "c:cy"]).await?;
     let by_silicon = app
         .post(
-            "/api/conversations",
+            "/api/v1/conversations",
             &scout,
             json!({"participant_ids": ["c:bob", "c:ada", "c:cy"]}),
         )

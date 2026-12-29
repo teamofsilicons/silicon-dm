@@ -2,7 +2,7 @@
 //!
 //! With Ting configured, pending handoffs are sent with DM's App verification proof; with
 //! Ting not configured (an explicit polling-only deployment), they are
-//! marked discarded with a reason, and clients sync over `/api/sync`. Maintenance keeps
+//! marked discarded with a reason, and clients sync over `/api/v1/sync`. Maintenance keeps
 //! the outbox to its retention window: events and finished handoffs older than
 //! `SYNC_RETENTION` go; a handoff still waiting to be sent never does.
 
@@ -55,7 +55,7 @@ impl TingDeliveryWorker {
     pub async fn run(&self, cancellation: CancellationToken) -> AppResult<()> {
         if self.publisher.is_none() {
             tracing::info!(
-                "Ting delivery is disabled (SILICON_TING_BACKEND_URL is not set): handoffs are kept and marked discarded; clients sync with GET /api/sync"
+                "Ting delivery is disabled (SILICON_TING_BACKEND_URL is not set): handoffs are kept and marked discarded; clients sync with GET /api/v1/sync"
             );
         }
         // Keep the listener running during a long pass. A wakeup is a hint to scan the

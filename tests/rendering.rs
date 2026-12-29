@@ -34,7 +34,7 @@ async fn messages_render_details_voice_gif_and_metadata_without_breaking_older_c
     let ada_token = app.accounts.token(&ada);
     let sent = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &bob_token,
             json!({
                 "recipient_id": "c:ada",
@@ -127,12 +127,12 @@ async fn messages_render_details_voice_gif_and_metadata_without_breaking_older_c
     assert_eq!(older.content.metadata["thread"], "release");
 
     // The conversation list and the message read render the same fields.
-    let listed = app.get("/api/conversations", &ada_token).await?;
+    let listed = app.get("/api/v1/conversations", &ada_token).await?;
     let last = &listed.1["items"][0]["last_message"];
     assert_eq!(last["attachment_details"], message["attachment_details"]);
     assert_eq!(last["metadata"], message["metadata"]);
     let path = format!(
-        "/api/conversations/c:ada::c:bob/messages/{}",
+        "/api/v1/conversations/c:ada::c:bob/messages/{}",
         code(message)
     );
     // An edit keeps the old content (with its details) in history.
@@ -165,7 +165,7 @@ async fn messages_render_details_voice_gif_and_metadata_without_breaking_older_c
     // A reply quotes the words and links only.
     let reply = app
         .post(
-            "/api/conversations/c:ada::c:bob/messages",
+            "/api/v1/conversations/c:ada::c:bob/messages",
             &ada_token,
             json!({"message": "got it", "reply": {"message-id": code(message)}}),
         )

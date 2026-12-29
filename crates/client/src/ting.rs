@@ -15,7 +15,7 @@
 //! deduplication and unrelated applications remain the generic consumer's work.
 //!
 //! While the DM service has no Ting configured (the default), nothing arrives this way:
-//! read the sync feed instead (`GET /api/sync?wait=30`, `dm inbox --watch`).
+//! read the sync feed instead (`GET /api/v1/sync?wait=30`, `dm inbox --watch`).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

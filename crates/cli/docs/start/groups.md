@@ -135,6 +135,6 @@ conversation lists carry `group: {name, description, permissions, owners}`.
 | `POST /groups/{id}/leave` | `leave_group` | Leave (204) |
 | `GET /invitations` | `invitations` | Invitations waiting for you (`?for=si:…` for a custodian) |
 
-Paths are relative to `/api`, with `Authorization: Bearer …` and `x-dm-contract-version: 4`.
+Paths are relative to `/api/v1`, with `Authorization: Bearer …` and `x-dm-contract-version: 4`.
 Creating, updating, inviting, removing and owner changes take an `Idempotency-Key`. Member and
 owner changes send `{"member_ids":["c:ada"]}` as `data`. See the [HTTP API](../reference/api.md) and the [OpenAPI document](../../openapi.yaml).

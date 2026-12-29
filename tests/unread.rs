@@ -48,7 +48,7 @@ fn code(message: &Value) -> String {
 /// The summary of one conversation in the caller's list.
 async fn summary(app: &TestApp, token: &str, query: &str, id: &str) -> Result<Value, BoxError> {
     let page = app
-        .get(&format!("/api/conversations{query}"), token)
+        .get(&format!("/api/v1/conversations{query}"), token)
         .await?;
     expect_status(&page, StatusCode::OK)?;
     page.1["items"]
@@ -65,7 +65,7 @@ async fn bulk(
 ) -> Result<(StatusCode, Value), BoxError> {
     let (status, _, body) = app
         .post_envelope(
-            &format!("/api/conversations/{conversation}/receipts"),
+            &format!("/api/v1/conversations/{conversation}/receipts"),
             token,
             &envelope,
         )
@@ -85,7 +85,7 @@ async fn unread_counts_follow_receipts_in_direct_conversations_and_groups() -> R
     for text in ["one", "two", "three", "four"] {
         let sent = app
             .post(
-                "/api/messages",
+                "/api/v1/messages",
                 &bob,
                 json!({"recipient_id": "c:ada", "message": text}),
             )
@@ -107,7 +107,7 @@ async fn unread_counts_follow_receipts_in_direct_conversations_and_groups() -> R
     let read = app
         .post(
             &format!(
-                "/api/conversations/{pair}/messages/{}/receipts",
+                "/api/v1/conversations/{pair}/messages/{}/receipts",
                 codes[1]
             ),
             &ada,
@@ -121,7 +121,7 @@ async fn unread_counts_follow_receipts_in_direct_conversations_and_groups() -> R
     // A delivered receipt does not make a message read.
     app.post(
         &format!(
-            "/api/conversations/{pair}/messages/{}/receipts",
+            "/api/v1/conversations/{pair}/messages/{}/receipts",
             codes[0]
         ),
         &ada,
@@ -133,7 +133,7 @@ async fn unread_counts_follow_receipts_in_direct_conversations_and_groups() -> R
     let deleted = app
         .call(
             Method::DELETE,
-            &format!("/api/conversations/{pair}/messages/{}", codes[3]),
+            &format!("/api/v1/conversations/{pair}/messages/{}", codes[3]),
             Some(&bob),
             None,
             &[],
@@ -159,7 +159,7 @@ async fn unread_counts_follow_receipts_in_direct_conversations_and_groups() -> R
     assert_eq!(outcome["last_read_message_id"], codes[2].as_str());
     // The single conversation read says the same.
     let single = app
-        .get(&format!("/api/conversations/{pair}"), &ada)
+        .get(&format!("/api/v1/conversations/{pair}"), &ada)
         .await?;
     expect_status(&single, StatusCode::OK)?;
     assert_eq!(single.1["unread_count"], 0);
@@ -174,21 +174,21 @@ async fn unread_counts_follow_receipts_in_direct_conversations_and_groups() -> R
     // Groups: every member has their own count.
     let group = app
         .post(
-            "/api/groups",
+            "/api/v1/groups",
             &ada,
             json!({"name": "Unread", "member_ids": ["c:bob", "c:cy"]}),
         )
         .await?;
     let id = group.1["id"].as_str().unwrap_or_default().to_owned();
     for token in [&bob, &cy] {
-        app.post(&format!("/api/groups/{id}/accept"), token, json!(null))
+        app.post(&format!("/api/v1/groups/{id}/accept"), token, json!(null))
             .await?;
     }
     let mut group_codes = Vec::new();
     for text in ["hello all", "agenda"] {
         let sent = app
             .post(
-                &format!("/api/conversations/{id}/messages"),
+                &format!("/api/v1/conversations/{id}/messages"),
                 &ada,
                 json!({"message": text}),
             )
@@ -234,14 +234,14 @@ async fn bulk_receipts_are_idempotent_and_announce_status_like_single_ones() -> 
     for text in ["a", "b", "c"] {
         let sent = app
             .post(
-                "/api/messages",
+                "/api/v1/messages",
                 &bob,
                 json!({"recipient_id": "c:ada", "message": text}),
             )
             .await?;
         codes.push(code(&sent.1));
     }
-    let start = app.get("/api/sync?reset=true", &bob).await?;
+    let start = app.get("/api/v1/sync?reset=true", &bob).await?;
     let cursor = start.1["cursor"].as_str().unwrap_or_default().to_owned();
 
     let (status, delivered) = bulk(
@@ -257,7 +257,7 @@ async fn bulk_receipts_are_idempotent_and_announce_status_like_single_ones() -> 
     assert_eq!(delivered["last_read_message_id"], Value::Null);
     let message = app
         .get(
-            &format!("/api/conversations/{pair}/messages/{}", codes[0]),
+            &format!("/api/v1/conversations/{pair}/messages/{}", codes[0]),
             &bob,
         )
         .await?;
@@ -296,7 +296,7 @@ async fn bulk_receipts_are_idempotent_and_announce_status_like_single_ones() -> 
     // The sender heard about each change, as with single receipts: delivered for the first
     // two, read for all three.
     let page = app
-        .get(&format!("/api/sync?cursor={cursor}"), &bob)
+        .get(&format!("/api/v1/sync?cursor={cursor}"), &bob)
         .await?;
     let statuses: Vec<&str> = page.1["events"].as_array().map_or_default(|events| {
         events
@@ -318,7 +318,7 @@ async fn bulk_receipts_are_idempotent_and_announce_status_like_single_ones() -> 
         );
         let read = app
             .get(
-                &format!("/api/conversations/{pair}/messages/{message}"),
+                &format!("/api/v1/conversations/{pair}/messages/{message}"),
                 &bob,
             )
             .await?;
@@ -379,7 +379,7 @@ async fn custodian_views_show_the_silicons_unread_and_are_read_only() -> Result<
     let scout = app.accounts.token(&p.scout);
     let opened = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &scout,
             json!({"recipient_id": "c:bob", "message": "hi bob"}),
         )
@@ -390,7 +390,7 @@ async fn custodian_views_show_the_silicons_unread_and_are_read_only() -> Result<
     for text in ["hi scout", "how are you"] {
         let reply = app
             .post(
-                &format!("/api/conversations/{pair}/messages"),
+                &format!("/api/v1/conversations/{pair}/messages"),
                 &bob,
                 json!({"message": text}),
             )
@@ -403,12 +403,12 @@ async fn custodian_views_show_the_silicons_unread_and_are_read_only() -> Result<
         "the Silicon's unread, not the custodian's"
     );
     let single = app
-        .get(&format!("/api/conversations/{pair}?for=si:scout"), &ada)
+        .get(&format!("/api/v1/conversations/{pair}?for=si:scout"), &ada)
         .await?;
     expect_status(&single, StatusCode::OK)?;
     assert_eq!(single.1["unread_count"], 2);
     let refused = app
-        .get(&format!("/api/conversations/{pair}?for=si:scout"), &bob)
+        .get(&format!("/api/v1/conversations/{pair}?for=si:scout"), &bob)
         .await?;
     assert_eq!(refused.1["error"]["code"], "not_custodian");
 
@@ -424,7 +424,7 @@ async fn custodian_views_show_the_silicons_unread_and_are_read_only() -> Result<
     assert!(error["error"]["hint"].is_string());
     let (status, _, body) = app
         .post_envelope(
-            &format!("/api/conversations/{pair}/receipts?for=si:scout"),
+            &format!("/api/v1/conversations/{pair}/receipts?for=si:scout"),
             &scout,
             &json!({"type": "receipts.read", "data": {"up_to": replies[1]}}),
         )
@@ -459,7 +459,7 @@ async fn bundled_messages_count_once_through_their_display_message() -> Result<(
     for text in ["part one", "part two"] {
         let sent = app
             .post(
-                "/api/messages",
+                "/api/v1/messages",
                 &scout,
                 json!({"recipient_id": "c:ada", "message": text}),
             )
@@ -470,7 +470,7 @@ async fn bundled_messages_count_once_through_their_display_message() -> Result<(
     assert_eq!(summary(&app, &ada, "", pair).await?["unread_count"], 2);
     let bundle = app
         .post(
-            &format!("/api/conversations/{pair}/bundles"),
+            &format!("/api/v1/conversations/{pair}/bundles"),
             &scout,
             json!({"message_ids": codes, "display_message": {"message": "both parts"}}),
         )
@@ -505,7 +505,7 @@ async fn an_account_that_joins_a_group_starts_with_nothing_unread() -> Result<()
     let scout = app.accounts.token(&p.scout);
     let group = app
         .post(
-            "/api/groups",
+            "/api/v1/groups",
             &ada,
             json!({"name": "Joiners", "member_ids": ["c:cy"]}),
         )
@@ -513,7 +513,7 @@ async fn an_account_that_joins_a_group_starts_with_nothing_unread() -> Result<()
     expect_status(&group, StatusCode::CREATED)?;
     let id = group.1["id"].as_str().unwrap_or_default().to_owned();
     expect_status(
-        &app.post(&format!("/api/groups/{id}/accept"), &cy, json!(null))
+        &app.post(&format!("/api/v1/groups/{id}/accept"), &cy, json!(null))
             .await?,
         StatusCode::OK,
     )?;
@@ -521,7 +521,7 @@ async fn an_account_that_joins_a_group_starts_with_nothing_unread() -> Result<()
     for text in ["before one", "before two", "before three"] {
         let sent = app
             .post(
-                &format!("/api/conversations/{id}/messages"),
+                &format!("/api/v1/conversations/{id}/messages"),
                 &ada,
                 json!({"message": text}),
             )
@@ -546,14 +546,14 @@ async fn an_account_that_joins_a_group_starts_with_nothing_unread() -> Result<()
     // Bob is invited and accepts; Ada's custodian adds Scout, which joins at once.
     let invited = app
         .post(
-            &format!("/api/groups/{id}/members"),
+            &format!("/api/v1/groups/{id}/members"),
             &ada,
             json!({"member_ids": ["c:bob", "si:scout"]}),
         )
         .await?;
     expect_status(&invited, StatusCode::OK)?;
     expect_status(
-        &app.post(&format!("/api/groups/{id}/accept"), &bob, json!(null))
+        &app.post(&format!("/api/v1/groups/{id}/accept"), &bob, json!(null))
             .await?,
         StatusCode::OK,
     )?;
@@ -571,14 +571,14 @@ async fn an_account_that_joins_a_group_starts_with_nothing_unread() -> Result<()
     );
     // Bob still reads the whole history.
     let history = app
-        .get(&format!("/api/conversations/{id}/messages"), &bob)
+        .get(&format!("/api/v1/conversations/{id}/messages"), &bob)
         .await?;
     assert_eq!(history.1["items"].as_array().map(Vec::len), Some(3));
 
     // What is said after joining counts, and waits for the new member's receipts.
     let after = app
         .post(
-            &format!("/api/conversations/{id}/messages"),
+            &format!("/api/v1/conversations/{id}/messages"),
             &ada,
             json!({"message": "after"}),
         )
@@ -589,7 +589,7 @@ async fn an_account_that_joins_a_group_starts_with_nothing_unread() -> Result<()
     // A member invited again keeps its unread messages.
     expect_status(
         &app.post(
-            &format!("/api/groups/{id}/members"),
+            &format!("/api/v1/groups/{id}/members"),
             &ada,
             json!({"member_ids": ["si:scout"]}),
         )
@@ -626,7 +626,7 @@ async fn bulk_receipts_start_above_what_was_already_marked() -> Result<(), BoxEr
     for index in 0..6 {
         let sent = app
             .post(
-                "/api/messages",
+                "/api/v1/messages",
                 &bob,
                 json!({"recipient_id": "c:ada", "message": format!("m{index}")}),
             )
@@ -681,7 +681,7 @@ async fn bulk_receipts_start_above_what_was_already_marked() -> Result<(), BoxEr
     // A new message is the only thing a later call looks at.
     let late = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &bob,
             json!({"recipient_id": "c:ada", "message": "late"}),
         )
@@ -696,7 +696,7 @@ async fn bulk_receipts_start_above_what_was_already_marked() -> Result<(), BoxEr
     assert_eq!(late_read["updated"], 1);
     let message = app
         .get(
-            &format!("/api/conversations/{pair}/messages/{}", code(&late.1)),
+            &format!("/api/v1/conversations/{pair}/messages/{}", code(&late.1)),
             &bob,
         )
         .await?;
@@ -716,7 +716,7 @@ async fn unread_counts_stop_at_a_thousand() -> Result<(), BoxError> {
     for index in 0..=cap {
         let sent = app
             .post(
-                "/api/messages",
+                "/api/v1/messages",
                 &ada,
                 json!({"recipient_id": "si:scout", "message": format!("note {index}")}),
             )
@@ -728,7 +728,7 @@ async fn unread_counts_stop_at_a_thousand() -> Result<(), BoxError> {
     // does the total on its first page.
     let listed = summary(&app, &scout, "", pair).await?;
     assert_eq!(listed["unread_count"], cap, "{listed}");
-    let first = app.get("/api/conversations", &scout).await?;
+    let first = app.get("/api/v1/conversations", &scout).await?;
     assert_eq!(
         first.1["unread"],
         json!({"conversations": 1, "messages": cap})
@@ -760,7 +760,7 @@ async fn feed(
         let page = app
             .get(
                 &format!(
-                    "/api/sync?limit=100&cursor={cursor}{}",
+                    "/api/v1/sync?limit=100&cursor={cursor}{}",
                     if include {
                         "&include=conversations"
                     } else {
@@ -784,7 +784,7 @@ async fn feed(
 
 async fn head(app: &TestApp, token: &str) -> Result<String, BoxError> {
     let reset = app
-        .get("/api/sync?reset=true&include=conversations", token)
+        .get("/api/v1/sync?reset=true&include=conversations", token)
         .await?;
     expect_status(&reset, StatusCode::OK)?;
     Ok(reset.1["cursor"].as_str().unwrap_or_default().to_owned())
@@ -807,7 +807,7 @@ async fn reading_tells_the_readers_other_devices_its_unread_count() -> Result<()
     for text in ["one", "two", "three"] {
         let sent = app
             .post(
-                "/api/messages",
+                "/api/v1/messages",
                 &bob,
                 json!({"recipient_id": "c:ada", "message": text}),
             )
@@ -823,7 +823,7 @@ async fn reading_tells_the_readers_other_devices_its_unread_count() -> Result<()
     let read = app
         .post(
             &format!(
-                "/api/conversations/{pair}/messages/{}/receipts",
+                "/api/v1/conversations/{pair}/messages/{}/receipts",
                 codes[1]
             ),
             &ada,
@@ -844,7 +844,7 @@ async fn reading_tells_the_readers_other_devices_its_unread_count() -> Result<()
         expect_status(
             &app.post(
                 &format!(
-                    "/api/conversations/{pair}/messages/{}/receipts",
+                    "/api/v1/conversations/{pair}/messages/{}/receipts",
                     codes[if status == "read" { 1 } else { 2 }]
                 ),
                 &ada,
@@ -886,7 +886,7 @@ async fn reading_tells_the_readers_other_devices_its_unread_count() -> Result<()
     // In feed order the count is right: a message after the read comes after its event.
     let later = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &bob,
             json!({"recipient_id": "c:ada", "message": "four"}),
         )
@@ -910,7 +910,7 @@ async fn reading_tells_the_readers_other_devices_its_unread_count() -> Result<()
     );
 
     // The contracts announce the event and its fields.
-    let contracts = app.get("/api/contracts", &ada).await?;
+    let contracts = app.get("/api/v1/contracts", &ada).await?;
     let feature = &contracts.1["features"]["conversation_events"];
     assert!(
         feature["changes"]
@@ -932,7 +932,7 @@ async fn read_events_race_sends_and_end_with_the_count_the_list_shows() -> Resul
     // the others send: their stream locks are taken in every order a writer could choose.
     let created = app
         .post(
-            "/api/groups",
+            "/api/v1/groups",
             &ada,
             json!({"name": "Read race", "member_ids": ["c:bob", "c:cy"]}),
         )
@@ -942,7 +942,7 @@ async fn read_events_race_sends_and_end_with_the_count_the_list_shows() -> Resul
     for token in [&bob, &cy] {
         expect_status(
             &app.post(
-                &format!("/api/groups/{group}/accept"),
+                &format!("/api/v1/groups/{group}/accept"),
                 token,
                 json!(null),
             )
@@ -954,7 +954,7 @@ async fn read_events_race_sends_and_end_with_the_count_the_list_shows() -> Resul
     // A message to read from the first look on: a send takes longer than many looks.
     let first = app
         .post(
-            &format!("/api/conversations/{group}/messages"),
+            &format!("/api/v1/conversations/{group}/messages"),
             &bob,
             json!({"message": "bob begins"}),
         )
@@ -966,7 +966,7 @@ async fn read_events_race_sends_and_end_with_the_count_the_list_shows() -> Resul
             for (token, who) in [(&bob, "bob"), (&cy, "cy")] {
                 let sent = app
                     .post(
-                        &format!("/api/conversations/{group}/messages"),
+                        &format!("/api/v1/conversations/{group}/messages"),
                         token,
                         json!({"message": format!("{who} {round}")}),
                     )
@@ -980,7 +980,7 @@ async fn read_events_race_sends_and_end_with_the_count_the_list_shows() -> Resul
         for _ in 0..rounds * 2 {
             let latest = app
                 .get(
-                    &format!("/api/conversations/{group}/messages?limit=1"),
+                    &format!("/api/v1/conversations/{group}/messages?limit=1"),
                     &ada,
                 )
                 .await?;
@@ -992,7 +992,7 @@ async fn read_events_race_sends_and_end_with_the_count_the_list_shows() -> Resul
             let receipt = app
                 .post(
                     &format!(
-                        "/api/conversations/{group}/messages/{}/receipts",
+                        "/api/v1/conversations/{group}/messages/{}/receipts",
                         code(item)
                     ),
                     &ada,
@@ -1007,7 +1007,7 @@ async fn read_events_race_sends_and_end_with_the_count_the_list_shows() -> Resul
         for _ in 0..rounds * 2 {
             let latest = app
                 .get(
-                    &format!("/api/conversations/{group}/messages?limit=1"),
+                    &format!("/api/v1/conversations/{group}/messages?limit=1"),
                     &cy,
                 )
                 .await?;
@@ -1045,7 +1045,7 @@ async fn read_events_race_sends_and_end_with_the_count_the_list_shows() -> Resul
                 let message = app
                     .get(
                         &format!(
-                            "/api/conversations/{group}/messages/{}",
+                            "/api/v1/conversations/{group}/messages/{}",
                             event["message_id"].as_str().unwrap_or_default()
                         ),
                         token,
@@ -1076,7 +1076,7 @@ async fn the_first_page_says_what_is_unread_in_every_conversation() -> Result<()
     for text in ["one", "two"] {
         let sent = app
             .post(
-                "/api/messages",
+                "/api/v1/messages",
                 &bob,
                 json!({"recipient_id": "c:ada", "message": text}),
             )
@@ -1087,7 +1087,7 @@ async fn the_first_page_says_what_is_unread_in_every_conversation() -> Result<()
     for text in ["three", "four", "five"] {
         expect_status(
             &app.post(
-                "/api/messages",
+                "/api/v1/messages",
                 &scout,
                 json!({"recipient_id": "c:ada", "message": text}),
             )
@@ -1096,7 +1096,7 @@ async fn the_first_page_says_what_is_unread_in_every_conversation() -> Result<()
         )?;
     }
     // A first page of one conversation still counts all of them; later pages do not repeat it.
-    let first = app.get("/api/conversations?limit=1", &ada).await?;
+    let first = app.get("/api/v1/conversations?limit=1", &ada).await?;
     expect_status(&first, StatusCode::OK)?;
     assert_eq!(first.1["items"].as_array().map(Vec::len), Some(1));
     assert_eq!(
@@ -1111,7 +1111,7 @@ async fn the_first_page_says_what_is_unread_in_every_conversation() -> Result<()
         .to_owned();
     let second = app
         .get(
-            &format!("/api/conversations?limit=1&cursor={cursor}"),
+            &format!("/api/v1/conversations?limit=1&cursor={cursor}"),
             &ada,
         )
         .await?;
@@ -1127,12 +1127,12 @@ async fn the_first_page_says_what_is_unread_in_every_conversation() -> Result<()
     )
     .await?;
     assert_eq!(status, StatusCode::OK, "{outcome}");
-    let after = app.get("/api/conversations", &ada).await?;
+    let after = app.get("/api/v1/conversations", &ada).await?;
     assert_eq!(
         after.1["unread"],
         json!({"conversations": 1, "messages": 3})
     );
-    let sender = app.get("/api/conversations", &bob).await?;
+    let sender = app.get("/api/v1/conversations", &bob).await?;
     assert_eq!(
         sender.1["unread"],
         json!({"conversations": 0, "messages": 0})
@@ -1140,14 +1140,14 @@ async fn the_first_page_says_what_is_unread_in_every_conversation() -> Result<()
     // A custodian's view counts its Silicon's unread messages, not its own.
     expect_status(
         &app.post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada,
             json!({"recipient_id": "si:scout", "message": "six"}),
         )
         .await?,
         StatusCode::ACCEPTED,
     )?;
-    let view = app.get("/api/conversations?for=si:scout", &ada).await?;
+    let view = app.get("/api/v1/conversations?for=si:scout", &ada).await?;
     expect_status(&view, StatusCode::OK)?;
     assert_eq!(view.1["unread"], json!({"conversations": 1, "messages": 1}));
     app.close().await

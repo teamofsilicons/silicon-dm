@@ -66,7 +66,7 @@ In this order; the last three as root on the host (through SSM):
    their libraries on this host, all while DM runs. Then it stops both parts, so no older process writes beside a
    newer one, runs `dm-migrate` with `migration.env`, applies `deploy/runtime-grants.sql` as the migrator (a new table is
    unusable by the runtime role until it is granted) and starts the release. It waits for `/ready` (204) on
-   `127.0.0.1:8081` and for `GET /api/voices` to say `enabled: true`, and checks that nothing had to restart. If any of that fails, what ran before runs again. It keeps the three
+   `127.0.0.1:8081` and for `GET /api/v1/voices` to say `enabled: true`, and checks that nothing had to restart. If any of that fails, what ran before runs again. It keeps the three
    newest releases.
 5. Run the [acceptance checks](#acceptance-after-a-deployment).
 
@@ -175,12 +175,12 @@ including custodian changes) and, for the command, `device_flow` and `public_cli
 | `DM_ACCOUNTS_WEBHOOK_SECRET` | not needed | The app webhook secret (`whsec_…`) |
 | `DM_DATA_KEY` | not needed | 32 random bytes, base64; stable and backed up |
 | `DM_PROOF_ISSUERS` | not needed | Apps allowed per proof scope |
-| `SILICON_TING_BACKEND_URL` | not needed | Default `https://backend.ting.teamofsilicons.com`: Ting delivers to Silicons. Beside another Silicon Accounts there is no default, and clients sync with `GET /api/sync` |
+| `SILICON_TING_BACKEND_URL` | not needed | Default `https://backend.ting.teamofsilicons.com`: Ting delivers to Silicons. Beside another Silicon Accounts there is no default, and clients sync with `GET /api/v1/sync` |
 | `DM_GIPHY_API_KEY` | not needed | Giphy key |
 | `DM_DEEPGRAM_API_KEY` | not needed | Deepgram key for voices, spoken messages, listening and transcription |
 | `DM_REPORTS_PER_HOUR` | not needed | Bug reports one account may send an hour (default 10) |
 
-Without `DM_DEEPGRAM_API_KEY` the service runs, says `speech.enabled: false` in `GET /api/accounts`, and answers
+Without `DM_DEEPGRAM_API_KEY` the service runs, says `speech.enabled: false` in `GET /api/v1/accounts`, and answers
 the speech routes with 503 `speech_not_configured`; everything else works. Both the API and the worker render speech
 (they share the work through the database), so both need the key. The speech limits (`DM_SPEECH_RENDERS_PER_MINUTE`,
 `DM_SPEECH_DAILY_CHARACTERS`, the cache size) are in [configuration](../reference/configuration.md#speech).
@@ -223,10 +223,10 @@ database before upgrading; replacing an image never deletes data.
 
 | Path | Required handling |
 | --- | --- |
-| `/api/*` | HTTPS requests; preserve `Authorization`, `Cookie`, `Origin`, `Idempotency-Key`, `If-Match`, `Range` and `x-dm-contract-version` |
-| `/api/sync` | Long-poll: allow responses up to 45 s without buffering |
-| `/api/conversations/*/speech`, `/api/speech` | Rendering takes 2 to 6 seconds and at most about 3 minutes: allow responses up to 200 s |
-| `/api/speech/transcriptions` | Audio uploads up to `DM_TRANSCRIBE_MAX_BYTES`: allow the body and up to 10 minutes |
+| `/api/v1/*` | HTTPS requests; preserve `Authorization`, `Cookie`, `Origin`, `Idempotency-Key`, `If-Match`, `Range` and `x-dm-contract-version` |
+| `/api/v1/sync` | Long-poll: allow responses up to 45 s without buffering |
+| `/api/v1/conversations/*/speech`, `/api/v1/speech` | Rendering takes 2 to 6 seconds and at most about 3 minutes: allow responses up to 200 s |
+| `/api/v1/speech/transcriptions` | Audio uploads up to `DM_TRANSCRIBE_MAX_BYTES`: allow the body and up to 10 minutes |
 | `/webhook/` | POST with the exact original body bytes and the `X-Accounts-*` headers; keep the trailing slash |
 | `/live`, `/ready` | Probes; success is 204 |
 | `/healthz`, `/readyz` | Probes for pods; success is 200. `/readyz` is 503 while the process finishes |
@@ -346,14 +346,14 @@ The Carbon turned speech and uploads on for DM 0.17 (18 October 2026): speech wi
 ## Acceptance after a deployment
 
 1. `/live` and `/ready` through the public origin answer 204.
-2. `GET /api/accounts` names the expected Silicon Accounts and app id, and `speech.enabled` is what you configured.
+2. `GET /api/v1/accounts` names the expected Silicon Accounts and app id, and `speech.enabled` is what you configured.
 3. A Carbon signs in on the website or with `dm login`; a Silicon with
    `silicon-accounts login --app dm -q | dm login --slt-stdin`; both pass `dm login status --json`.
 4. The Carbon sends to a Silicon it looks after; the Silicon reads it with `dm inbox` and marks it read; the Carbon
    sees `read_at`.
 5. With speech on: `dm voices list` lists the five voices, the Silicon sends `dm messages send c:… --speak 'Testing.'
    --wait`, its `speech.status` becomes `ready` within seconds, and `dm messages listen` saves the audio.
-6. `POST /apps/dm/webhook/test` at Silicon Accounts arrives (`dm.accounts_webhook_receipts`).
+6. `POST /v1/apps/dm/webhook/test` at Silicon Accounts arrives (`dm.accounts_webhook_receipts`).
 7. GIF trending and search work with the configured key.
 8. With uploads on: on the website, attach a photo and record a voice note; both arrive, play and open from the
    other Carbon's browser (`GET /api/uploads/config` answers `enabled: true`, `capped: false` unless you set

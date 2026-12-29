@@ -37,7 +37,7 @@ async fn transcribe(
 ) -> Result<(StatusCode, axum::http::HeaderMap, Value), BoxError> {
     let mut request = Request::builder()
         .method(Method::POST)
-        .uri(format!("/api/speech/transcriptions{query}"))
+        .uri(format!("/api/v1/speech/transcriptions{query}"))
         .header("authorization", format!("Bearer {token}"));
     if let Some(content_type) = content_type {
         request = request.header("content-type", content_type);
@@ -264,7 +264,7 @@ async fn types_sizes_and_languages_are_checked_before_deepgram_is_called() -> Re
     // Anonymous callers are refused.
     let request = Request::builder()
         .method(Method::POST)
-        .uri("/api/speech/transcriptions")
+        .uri("/api/v1/speech/transcriptions")
         .header("content-type", "audio/webm")
         .body(Body::from(audio(10)))?;
     let (status, _, _) = app.raw(request).await?;

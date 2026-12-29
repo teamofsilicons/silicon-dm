@@ -3,7 +3,7 @@
  * origin. Where BRIEFCASE_STORAGE_ORIGINS is set, pages load files from Briefcase itself instead (lib/upload/display.ts);
  * this stays for a website without it, for tabs opened before it, and for Silicon Interface.
  *
- * It is not an open proxy: only the configured Briefcase's public files (/api/public/{owner}/{path}), by their own
+ * It is not an open proxy: only the configured Briefcase's public files (/api/v1/public/{owner}/{path}), by their own
  * path, for a signed-in browser; a redirect is followed only to another public file of the same Briefcase. Range,
  * If-Range and If-None-Match go up; Content-Range, Accept-Ranges and ETag come back, so audio and video seek (not
  * Content-Length: Next leaves it out of every route's answer since 16.4.5). Uploaded bytes never run as DM: nosniff, a

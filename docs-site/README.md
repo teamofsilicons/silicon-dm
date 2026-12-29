@@ -33,7 +33,7 @@ How a page is made:
 - `llms.txt` lists every page with its description; `llms-full.txt` is every page's text.
 
 When a page moves, add its old address to the `redirects` in `vercel.json`, so links from older releases (and from the
-DM service's `GET /api/contracts`) keep working.
+DM service's `GET /api/v1/contracts`) keep working.
 
 Publish `dist` to the dedicated `silicon-dm-docs` Vercel project at `docs.dm.teamofsilicons.com`
 (`docs/operations/releasing.md`). Build with `DOCS_RELEASE_PREVIEW=1` to show a banner saying the release is not live

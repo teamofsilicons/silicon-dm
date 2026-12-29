@@ -40,7 +40,7 @@ async fn outbound_delivery_is_atomic_concurrent_and_independent_of_read_receipts
     let sender_token = app.accounts.token(&ada);
     let created = app
         .post(
-            "/api/conversations",
+            "/api/v1/conversations",
             &sender_token,
             json!({"participant_ids":["c:bob","c:cy"]}),
         )
@@ -51,7 +51,7 @@ async fn outbound_delivery_is_atomic_concurrent_and_independent_of_read_receipts
     for scenario in ["partial", "concurrent", "read-first"] {
         let sent = app
             .post(
-                &format!("/api/conversations/{chat}/messages"),
+                &format!("/api/v1/conversations/{chat}/messages"),
                 &sender_token,
                 json!({"message":scenario}),
             )
@@ -60,7 +60,7 @@ async fn outbound_delivery_is_atomic_concurrent_and_independent_of_read_receipts
         let code = sent.1["message-id"]
             .as_str()
             .ok_or("message code missing")?;
-        let path = format!("/api/conversations/{chat}/messages/{code}");
+        let path = format!("/api/v1/conversations/{chat}/messages/{code}");
         let claims = app
             .state
             .store
@@ -182,7 +182,7 @@ async fn upgrade_backfills_only_proven_original_recipient_acceptances() -> Resul
     for message in ["accepted before upgrade", "recipient still pending"] {
         expect_status(
             &app.post(
-                "/api/messages",
+                "/api/v1/messages",
                 &token,
                 json!({"recipient_id":"c:bob","message":message}),
             )
@@ -202,8 +202,8 @@ async fn upgrade_backfills_only_proven_original_recipient_acceptances() -> Resul
             accept(&app, &claim).await?;
         }
     }
-    let first = "/api/conversations/c:ada::c:bob/messages/000";
-    let second = "/api/conversations/c:ada::c:bob/messages/001";
+    let first = "/api/v1/conversations/c:ada::c:bob/messages/000";
+    let second = "/api/v1/conversations/c:ada::c:bob/messages/001";
     assert!(app.get(first, &token).await?.1["delivered_at"].is_null());
     app.state.store.migrate().await?;
     let delivered = app.get(first, &token).await?;

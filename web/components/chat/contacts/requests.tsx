@@ -16,7 +16,7 @@ import { SectionsNav } from "../sidebar/sections-nav";
 import styles from "./people.module.css";
 
 export async function answerRequest(id: string, accept: boolean, owner: string, client: QueryClient) {
-  const result = await dm<{ conversation_id?: string }>(`/api/chat-requests/${encodeURIComponent(id)}`, {
+  const result = await dm<{ conversation_id?: string }>(`/api/v1/chat-requests/${encodeURIComponent(id)}`, {
     method: "PUT",
     body: { type: "chat_request.answer", data: { accept } },
   });
@@ -100,14 +100,14 @@ export function DirectSettings() {
   const { owner } = useBook(),
     client = useQueryClient(),
     key = ["dm", "direct-settings", owner];
-  const query = useQuery({ queryKey: key, queryFn: () => dm<{ contacts_only: boolean }>("/api/direct-settings") });
+  const query = useQuery({ queryKey: key, queryFn: () => dm<{ contacts_only: boolean }>("/api/v1/direct-settings") });
   const [error, setError] = useState<ApiError | null>(null),
     [busy, setBusy] = useState(false);
   async function change(checked: boolean) {
     setBusy(true);
     setError(null);
     try {
-      const result = await dm("/api/direct-settings", {
+      const result = await dm("/api/v1/direct-settings", {
         method: "PUT",
         body: { type: "direct_settings", data: { contacts_only: checked } },
       });

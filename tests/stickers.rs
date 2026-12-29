@@ -15,7 +15,7 @@ use support::{
     app::{TestApp, expect_status},
 };
 
-const MESSAGES: &str = "/api/conversations/c:ada::c:bob/messages";
+const MESSAGES: &str = "/api/v1/conversations/c:ada::c:bob/messages";
 
 struct People {
     app: TestApp,
@@ -33,7 +33,7 @@ async fn people() -> Result<People, BoxError> {
     // Opens the conversation, so both accounts are known to DM.
     let opened = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             &ada,
             json!({"recipient_id": "c:bob", "message": "hello"}),
         )
@@ -52,7 +52,7 @@ fn ids(packs: &Value) -> Vec<String> {
 }
 
 async fn make_pack(app: &TestApp, token: &str, data: Value) -> Result<Value, BoxError> {
-    let made = app.post("/api/sticker-packs", token, data).await?;
+    let made = app.post("/api/v1/sticker-packs", token, data).await?;
     expect_status(&made, StatusCode::CREATED)?;
     Ok(made.1)
 }
@@ -61,7 +61,7 @@ async fn make_pack(app: &TestApp, token: &str, data: Value) -> Result<Value, Box
 async fn an_account_starts_with_the_starter_packs_and_what_it_removes_stays_removed()
 -> Result<(), BoxError> {
     let People { app, ada, bob } = people().await?;
-    let first = app.get("/api/stickers", &ada).await?;
+    let first = app.get("/api/v1/stickers", &ada).await?;
     expect_status(&first, StatusCode::OK)?;
     let starters = ids(&first.1);
     assert_eq!(starters.len(), 5, "five starter packs: {}", first.1);
@@ -81,23 +81,23 @@ async fn an_account_starts_with_the_starter_packs_and_what_it_removes_stays_remo
     let removed = app
         .call(
             Method::DELETE,
-            &format!("/api/stickers/{}", starters[0]),
+            &format!("/api/v1/stickers/{}", starters[0]),
             Some(&ada),
             None,
             &[],
         )
         .await?;
     expect_status(&removed, StatusCode::NO_CONTENT)?;
-    let after = ids(&app.get("/api/stickers", &ada).await?.1);
+    let after = ids(&app.get("/api/v1/stickers", &ada).await?.1);
     assert_eq!(after, starters[1..]);
     // Bob's stickers are his own.
-    assert_eq!(ids(&app.get("/api/stickers", &bob).await?.1), starters);
+    assert_eq!(ids(&app.get("/api/v1/stickers", &bob).await?.1), starters);
 
     // Added again, it is the newest and so the first.
     let added = app
         .call(
             Method::PUT,
-            &format!("/api/stickers/{}", starters[0]),
+            &format!("/api/v1/stickers/{}", starters[0]),
             Some(&ada),
             None,
             &[],
@@ -106,12 +106,12 @@ async fn an_account_starts_with_the_starter_packs_and_what_it_removes_stays_remo
     expect_status(&added, StatusCode::OK)?;
     assert_eq!(added.1["installed"], true);
     assert_eq!(
-        ids(&app.get("/api/stickers", &ada).await?.1)[0],
+        ids(&app.get("/api/v1/stickers", &ada).await?.1)[0],
         starters[0]
     );
 
     // The store lists DM's packs, pages through them and searches their names.
-    let store = app.get("/api/sticker-packs?limit=10", &ada).await?;
+    let store = app.get("/api/v1/sticker-packs?limit=10", &ada).await?;
     expect_status(&store, StatusCode::OK)?;
     assert_eq!(store.1["items"].as_array().map(Vec::len), Some(10));
     assert!(
@@ -127,14 +127,14 @@ async fn an_account_starts_with_the_starter_packs_and_what_it_removes_stays_remo
     let name = store.1["items"][7]["name"].as_str().unwrap_or_default();
     let query: String = url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
     let found = app
-        .get(&format!("/api/sticker-packs?q={query}"), &ada)
+        .get(&format!("/api/v1/sticker-packs?q={query}"), &ada)
         .await?;
     assert!(ids(&found.1).contains(&ids(&store.1)[7]), "{}", found.1);
     let none = app
-        .get("/api/sticker-packs?q=100%25_no_such", &ada)
+        .get("/api/v1/sticker-packs?q=100%25_no_such", &ada)
         .await?;
     assert_eq!(none.1["total"], 0);
-    let bad = app.get("/api/sticker-packs?limit=0", &ada).await?;
+    let bad = app.get("/api/v1/sticker-packs?limit=0", &ada).await?;
     expect_status(&bad, StatusCode::UNPROCESSABLE_ENTITY)?;
     app.close().await
 }
@@ -155,7 +155,7 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
     let made = app
         .call(
             Method::POST,
-            "/api/sticker-packs",
+            "/api/v1/sticker-packs",
             Some(&ada),
             Some(body.clone()),
             &key,
@@ -184,7 +184,7 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
     let again = app
         .call(
             Method::POST,
-            "/api/sticker-packs",
+            "/api/v1/sticker-packs",
             Some(&ada),
             Some(body),
             &key,
@@ -194,7 +194,7 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
     let other = app
         .call(
             Method::POST,
-            "/api/sticker-packs",
+            "/api/v1/sticker-packs",
             Some(&ada),
             Some(json!({"name": "Other", "stickers": [{"image_url": "https://files.example/x.webp"}]})),
             &key,
@@ -203,10 +203,10 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
     expect_status(&other, StatusCode::CONFLICT)?;
 
     // It is hers (mine=true) and first among her stickers, but not in the store.
-    let mine = app.get("/api/sticker-packs?mine=true", &ada).await?;
+    let mine = app.get("/api/v1/sticker-packs?mine=true", &ada).await?;
     assert_eq!(ids(&mine.1), std::slice::from_ref(&pack_id));
-    assert_eq!(ids(&app.get("/api/stickers", &ada).await?.1)[0], pack_id);
-    let listed = app.get("/api/sticker-packs?q=office", &bob).await?;
+    assert_eq!(ids(&app.get("/api/v1/stickers", &ada).await?.1)[0], pack_id);
+    let listed = app.get("/api/v1/sticker-packs?q=office", &bob).await?;
     assert_eq!(listed.1["total"], 0, "an unpublished pack is not listed");
 
     // A sticker is a message of its own, and an older client's one picture.
@@ -231,7 +231,7 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
 
     // Bob reads the pack the sticker came from and adds it; it is still not his to change.
     let seen = app
-        .get(&format!("/api/sticker-packs/{pack_id}"), &bob)
+        .get(&format!("/api/v1/sticker-packs/{pack_id}"), &bob)
         .await?;
     expect_status(&seen, StatusCode::OK)?;
     assert_eq!(seen.1["installed"], false);
@@ -240,7 +240,7 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
     let added = app
         .call(
             Method::PUT,
-            &format!("/api/stickers/{pack_id}"),
+            &format!("/api/v1/stickers/{pack_id}"),
             Some(&bob),
             None,
             &[],
@@ -248,11 +248,11 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
         .await?;
     expect_status(&added, StatusCode::OK)?;
     assert_eq!(added.1["installs"], 2);
-    assert_eq!(ids(&app.get("/api/stickers", &bob).await?.1)[0], pack_id);
+    assert_eq!(ids(&app.get("/api/v1/stickers", &bob).await?.1)[0], pack_id);
     let renamed = app
         .call(
             Method::PATCH,
-            &format!("/api/sticker-packs/{pack_id}"),
+            &format!("/api/v1/sticker-packs/{pack_id}"),
             Some(&bob),
             Some(json!({"name": "Mine now"})),
             &[],
@@ -294,7 +294,7 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
     let published = app
         .call(
             Method::PATCH,
-            &format!("/api/sticker-packs/{pack_id}"),
+            &format!("/api/v1/sticker-packs/{pack_id}"),
             Some(&ada),
             Some(json!({"published": true, "description": ""})),
             &[],
@@ -304,11 +304,11 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
     assert_eq!(published.1["published"], true);
     assert_eq!(published.1["name"], "Office cats");
     assert_eq!(published.1["description"], "");
-    let listed = app.get("/api/sticker-packs?q=OFFICE", &bob).await?;
+    let listed = app.get("/api/v1/sticker-packs?q=OFFICE", &bob).await?;
     assert_eq!(ids(&listed.1), std::slice::from_ref(&pack_id));
     let more = app
         .post(
-            &format!("/api/sticker-packs/{pack_id}/stickers"),
+            &format!("/api/v1/sticker-packs/{pack_id}/stickers"),
             &ada,
             json!({"image_url": "https://files.example/cat-3.webp", "emoji": "😹"}),
         )
@@ -319,7 +319,7 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
     // The same picture again is not added twice.
     let same = app
         .post(
-            &format!("/api/sticker-packs/{pack_id}/stickers"),
+            &format!("/api/v1/sticker-packs/{pack_id}/stickers"),
             &ada,
             json!({"image_url": "https://files.example/cat-3.webp"}),
         )
@@ -327,7 +327,7 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
     assert_eq!(same.1["stickers"].as_array().map(Vec::len), Some(3));
     let not_his = app
         .post(
-            &format!("/api/sticker-packs/{pack_id}/stickers"),
+            &format!("/api/v1/sticker-packs/{pack_id}/stickers"),
             &bob,
             json!({"image_url": "https://files.example/dog.webp"}),
         )
@@ -342,7 +342,7 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
         let removed = app
             .call(
                 Method::DELETE,
-                &format!("/api/sticker-packs/{pack_id}/stickers/{id}"),
+                &format!("/api/v1/sticker-packs/{pack_id}/stickers/{id}"),
                 Some(&ada),
                 None,
                 &[],
@@ -355,16 +355,16 @@ async fn a_pack_is_made_sent_from_and_added_by_whoever_receives_its_sticker() ->
     let deleted = app
         .call(
             Method::DELETE,
-            &format!("/api/sticker-packs/{pack_id}"),
+            &format!("/api/v1/sticker-packs/{pack_id}"),
             Some(&ada),
             None,
             &[],
         )
         .await?;
     expect_status(&deleted, StatusCode::NO_CONTENT)?;
-    assert!(!ids(&app.get("/api/stickers", &bob).await?.1).contains(&pack_id));
+    assert!(!ids(&app.get("/api/v1/stickers", &bob).await?.1).contains(&pack_id));
     let gone = app
-        .get(&format!("/api/sticker-packs/{pack_id}"), &bob)
+        .get(&format!("/api/v1/sticker-packs/{pack_id}"), &bob)
         .await?;
     expect_status(&gone, StatusCode::NOT_FOUND)?;
     let kept = app.get(&format!("{MESSAGES}/{code}"), &bob).await?;
@@ -417,7 +417,7 @@ async fn packs_and_stickers_are_checked_and_bounded() -> Result<(), BoxError> {
             "sticker_limit",
         ),
     ] {
-        let refused = app.post("/api/sticker-packs", &ada, data).await?;
+        let refused = app.post("/api/v1/sticker-packs", &ada, data).await?;
         expect_status(&refused, status)?;
         assert_eq!(refused.1["error"]["code"], code, "{}", refused.1);
         assert!(refused.1["error"]["hint"].is_string(), "{}", refused.1);
@@ -433,7 +433,7 @@ async fn packs_and_stickers_are_checked_and_bounded() -> Result<(), BoxError> {
     let over = app
         .post(
             &format!(
-                "/api/sticker-packs/{}/stickers",
+                "/api/v1/sticker-packs/{}/stickers",
                 full["id"].as_str().unwrap_or_default()
             ),
             &ada,
@@ -449,7 +449,7 @@ async fn packs_and_stickers_are_checked_and_bounded() -> Result<(), BoxError> {
     let missing = app
         .call(
             Method::PUT,
-            "/api/stickers/00000000-0000-7000-8000-000000000000",
+            "/api/v1/stickers/00000000-0000-7000-8000-000000000000",
             Some(&ada),
             None,
             &[],

@@ -111,7 +111,7 @@ test("an owner renames a group, adds and removes members, makes an owner, and le
   await field.fill(renamed);
   await field.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(renamed);
-  await expect.poll(async () => (await (await context.request.get(`/api/api/groups/${encodeURIComponent(address)}`)).json()).data.group.name).toBe(renamed);
+  await expect.poll(async () => (await (await context.request.get(`/api/api/v1/groups/${encodeURIComponent(address)}`)).json()).data.group.name).toBe(renamed);
   await expect(panel.getByText(address, { exact: true })).toBeVisible();
   const title = panel.getByRole("button", { name: `Group name: ${renamed}` });
   await expect(title).toBeVisible();
@@ -145,7 +145,7 @@ test("an owner renames a group, adds and removes members, makes an owner, and le
   await expect(quill.getByText("Remove Quill?")).toBeVisible();
   await quill.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(quill).toHaveCount(0);
-  await expect.poll(async () => ((await (await context.request.get(`/api/api/groups/${encodeURIComponent(address)}`)).json()).data.group.members as Array<{ id: string }>).map(member => member.id)).not.toContain("si:dmc-quill");
+  await expect.poll(async () => ((await (await context.request.get(`/api/api/v1/groups/${encodeURIComponent(address)}`)).json()).data.group.members as Array<{ id: string }>).map(member => member.id)).not.toContain("si:dmc-quill");
 
   // Withdraw Bo's invitation the same way (and keep Bo's invitations tidy on the shared stack).
   const invited = panel.locator("section", { has: page.getByRole("heading", { name: /^Invited/ }) });
@@ -165,7 +165,7 @@ test("an owner renames a group, adds and removes members, makes an owner, and le
   await page.mouse.up();
   await expect(page).toHaveURL(/\/c$/);
   // Ada can still read it as Scout's custodian (Scout owns it now), but she is no longer a member.
-  await expect.poll(async () => ((await (await context.request.get(`/api/api/groups/${encodeURIComponent(address)}`)).json()).data?.group?.members as Array<{ id: string }> | undefined ?? []).map(member => member.id)).not.toContain("c:dmc-ada");
+  await expect.poll(async () => ((await (await context.request.get(`/api/api/v1/groups/${encodeURIComponent(address)}`)).json()).data?.group?.members as Array<{ id: string }> | undefined ?? []).map(member => member.id)).not.toContain("c:dmc-ada");
   await expect(page.locator(`a[href="/c/${address}"]`)).toHaveCount(0);
   expect(errors).toEqual([]);
   await context.close();
@@ -197,7 +197,7 @@ test("bo invites ada to a group, and ada accepts from the Invitations dialog (G 
   await expect(page.locator("textarea[data-composer-field]")).toBeFocused();
   expect(errors).toEqual([]);
   // Ada leaves again, so the shared stack's lists do not fill with test groups.
-  const left = await context.request.post(`/api/api/groups/${encodeURIComponent(address)}/leave`, { headers: sameOrigin({ "x-dm-contract-version": "4" }) });
+  const left = await context.request.post(`/api/api/v1/groups/${encodeURIComponent(address)}/leave`, { headers: sameOrigin({ "x-dm-contract-version": "4" }) });
   expect(left.status()).toBe(204);
   await context.close();
 });
@@ -265,18 +265,18 @@ test("di invites Scout to a new group: the group opens, and Scout's invitation w
     const invited = panel.locator("section", { has: page.getByRole("heading", { name: /^Invited/ }) });
     await expect(invited.locator('li[data-account="si:dmc-scout"]')).toBeVisible();
     await expect(invited.locator('li[data-account="c:dmc-bo"]')).toBeVisible();
-    expect((await call(context, "GET", `/api/groups/${encodeURIComponent(address)}`)).json?.data?.group).toMatchObject({ pending_invitations: expect.arrayContaining([expect.objectContaining({ id: "si:dmc-scout" })]) });
+    expect((await call(context, "GET", `/api/v1/groups/${encodeURIComponent(address)}`)).json?.data?.group).toMatchObject({ pending_invitations: expect.arrayContaining([expect.objectContaining({ id: "si:dmc-scout" })]) });
     expect(errors).toEqual([]);
   } finally {
     // Scout's invitation goes; Bo takes the group over (a group keeps an owner), as the other specs leave theirs.
     if (address) {
       const group = encodeURIComponent(address);
-      await call(context, "DELETE", `/api/groups/${group}/members`, { type: "remove_group_members", data: { member_ids: ["si:dmc-scout"] } });
+      await call(context, "DELETE", `/api/v1/groups/${group}/members`, { type: "remove_group_members", data: { member_ids: ["si:dmc-scout"] } });
       const bo = await signedIn(browser, "bo");
-      await call(bo.context, "POST", `/api/groups/${group}/accept`);
+      await call(bo.context, "POST", `/api/v1/groups/${group}/accept`);
       await bo.context.close();
-      await call(context, "POST", `/api/groups/${group}/owners`, { type: "add_group_owners", data: { member_ids: ["c:dmc-bo"] } });
-      await call(context, "POST", `/api/groups/${group}/leave`);
+      await call(context, "POST", `/api/v1/groups/${group}/owners`, { type: "add_group_owners", data: { member_ids: ["c:dmc-bo"] } });
+      await call(context, "POST", `/api/v1/groups/${group}/leave`);
     }
     await context.close();
   }
@@ -286,7 +286,7 @@ test("Settings and a Silicon's details have no reach: one fewer section, an old 
   const { context, page } = await signedIn(browser, "ada");
   const errors = watchErrors(page);
   const lists: string[] = [];
-  page.on("request", request => { if (/\/api\/allow-list/.test(request.url())) lists.push(`${request.method()} ${request.url()}`); });
+  page.on("request", request => { if (/\/api\/v1\/allow-list/.test(request.url())) lists.push(`${request.method()} ${request.url()}`); });
   try {
     // The address the details panel of 0.17.0 linked to: Settings at its top, Scout first in Voice.
     await page.goto("/settings?silicon=si:dmc-scout#reach");
@@ -394,7 +394,7 @@ test("dialogs give focus back to what opened them, and Esc clears a typed name b
 
 test("in the drawer, Esc clears what was typed, then closes Add members, then the drawer", async ({ browser }) => {
   const { context, page } = await signedIn(browser, "ada", { width: 900, height: 900 });
-  const created = await call(context, "POST", "/api/groups", { type: "create_group", data: { name: `Drawer check ${stamp()}`, member_ids: ["si:dmc-scout"] } });
+  const created = await call(context, "POST", "/api/v1/groups", { type: "create_group", data: { name: `Drawer check ${stamp()}`, member_ids: ["si:dmc-scout"] } });
   const address = created.json?.data?.id as string;
   try {
     await page.goto(`/c/${address}`);
@@ -419,8 +419,8 @@ test("in the drawer, Esc clears what was typed, then closes Add members, then th
     await expect(panel).toHaveCount(0);
   } finally {
     // Scout (Ada's own Silicon) keeps the group, so Ada can leave it and her list stays tidy.
-    await call(context, "POST", `/api/groups/${encodeURIComponent(address)}/owners`, { type: "add_group_owners", data: { member_ids: ["si:dmc-scout"] } });
-    await call(context, "POST", `/api/groups/${encodeURIComponent(address)}/leave`);
+    await call(context, "POST", `/api/v1/groups/${encodeURIComponent(address)}/owners`, { type: "add_group_owners", data: { member_ids: ["si:dmc-scout"] } });
+    await call(context, "POST", `/api/v1/groups/${encodeURIComponent(address)}/leave`);
     await context.close();
   }
 });
@@ -428,7 +428,7 @@ test("in the drawer, Esc clears what was typed, then closes Add members, then th
 test("a custodian's view shows a Silicon's conversation read only, CLI commands included", async ({ browser }) => {
   // Bo and Scout talk; Ada looks after Scout and reads it as Scout's custodian.
   const bo = await signedIn(browser, "bo");
-  const conversation = await call(bo.context, "POST", "/api/conversations", { type: "create_conversation", data: { participant_ids: ["si:dmc-scout"] } });
+  const conversation = await call(bo.context, "POST", "/api/v1/conversations", { type: "create_conversation", data: { participant_ids: ["si:dmc-scout"] } });
   expect(conversation.status, JSON.stringify(conversation.json)).toBeLessThan(300);
   const address = conversation.json?.data?.id as string;
   await bo.context.close();
@@ -466,7 +466,7 @@ test("a report's pull request link is checked before anything is sent", async ({
 test("the details panel never scrolls sideways on a phone (390 px)", async ({ browser }) => {
   const { context, page } = await signedIn(browser, "ada", { width: 390, height: 844 });
   // A group with a long name, a long unbroken word and a link in its description, besides two direct conversations.
-  const created = await call(context, "POST", "/api/groups", { type: "create_group", data: {
+  const created = await call(context, "POST", "/api/v1/groups", { type: "create_group", data: {
     name: `Phone check ${stamp()} with an unbreakablewordthatgoesonandonandonforever`,
     description: "Plans 🚆 and a link: https://example.com/a/very/long/path/that/keeps/going/without/any/spaces/at/all",
     member_ids: ["si:dmc-scout"],
@@ -493,8 +493,8 @@ test("the details panel never scrolls sideways on a phone (390 px)", async ({ br
     expect(overflow, address).toEqual({ wide: [], page: false });
     await page.keyboard.press("Escape");
   }
-  await call(context, "POST", `/api/groups/${encodeURIComponent(group)}/owners`, { type: "add_group_owners", data: { member_ids: ["si:dmc-scout"] } });
-  await call(context, "POST", `/api/groups/${encodeURIComponent(group)}/leave`);
+  await call(context, "POST", `/api/v1/groups/${encodeURIComponent(group)}/owners`, { type: "add_group_owners", data: { member_ids: ["si:dmc-scout"] } });
+  await call(context, "POST", `/api/v1/groups/${encodeURIComponent(group)}/leave`);
   await context.close();
 });
 
@@ -546,10 +546,10 @@ test("a group owner uploads and removes a picture seen by another member", async
   const ada = await signedIn(browser, "ada");
   const bo = await signedIn(browser, "bo");
   const name = `Group picture ${stamp()}`;
-  const created = await call(ada.context, "POST", "/api/groups", { type: "create_group", data: { name, member_ids: [bo.id] } });
+  const created = await call(ada.context, "POST", "/api/v1/groups", { type: "create_group", data: { name, member_ids: [bo.id] } });
   expect(created.status).toBe(201);
   const group = created.json!.data!.id as string;
-  const accepted = await call(bo.context, "POST", `/api/groups/${encodeURIComponent(group)}/accept`, { type: "accept_group_invitation", data: {} });
+  const accepted = await call(bo.context, "POST", `/api/v1/groups/${encodeURIComponent(group)}/accept`, { type: "accept_group_invitation", data: {} });
   expect(accepted.status).toBe(200);
   await ada.page.goto(`/c/${encodeURIComponent(group)}`);
   await bo.page.goto(`/c/${encodeURIComponent(group)}`);
@@ -578,10 +578,10 @@ test("group member suggestions complete a mention at the caret and send the chos
   const ada = await signedIn(browser, "ada");
   const bo = await signedIn(browser, "bo");
   const name = `Mention check ${stamp()}`;
-  const created = await call(ada.context, "POST", "/api/groups", { type: "create_group", data: { name, member_ids: [bo.id] } });
+  const created = await call(ada.context, "POST", "/api/v1/groups", { type: "create_group", data: { name, member_ids: [bo.id] } });
   expect(created.status).toBe(201);
   const group = created.json!.data!.id as string;
-  const accepted = await call(bo.context, "POST", `/api/groups/${encodeURIComponent(group)}/accept`, { type: "accept_group_invitation", data: {} });
+  const accepted = await call(bo.context, "POST", `/api/v1/groups/${encodeURIComponent(group)}/accept`, { type: "accept_group_invitation", data: {} });
   expect(accepted.status).toBe(200);
   await ada.page.goto(`/c/${encodeURIComponent(group)}`);
   const field = ada.page.getByRole("textbox", { name: `Message ${name}` });
@@ -616,10 +616,10 @@ test("a group member suggestion can be tapped on a phone", async ({ browser }) =
   const ada = await signedIn(browser, "ada", { width: 390, height: 844 }, true);
   const bo = await signedIn(browser, "bo");
   const name = `Touch mention ${stamp()}`;
-  const created = await call(ada.context, "POST", "/api/groups", { type: "create_group", data: { name, member_ids: [bo.id] } });
+  const created = await call(ada.context, "POST", "/api/v1/groups", { type: "create_group", data: { name, member_ids: [bo.id] } });
   expect(created.status).toBe(201);
   const group = created.json!.data!.id as string;
-  const accepted = await call(bo.context, "POST", `/api/groups/${encodeURIComponent(group)}/accept`, { type: "accept_group_invitation", data: {} });
+  const accepted = await call(bo.context, "POST", `/api/v1/groups/${encodeURIComponent(group)}/accept`, { type: "accept_group_invitation", data: {} });
   expect(accepted.status).toBe(200);
   await ada.page.goto(`/c/${encodeURIComponent(group)}`);
   const field = ada.page.getByRole("textbox", { name: `Message ${name}` });

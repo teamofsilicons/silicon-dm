@@ -60,7 +60,7 @@ struct MessageStickerRecord {
 
 fn no_pack() -> AppError {
     AppError::not_found("No sticker pack has this id: it was deleted, or the id is not a pack's.")
-        .with_hint("GET /api/sticker-packs (dm stickers store) lists the packs in the store, GET /api/stickers (dm stickers list) the ones you have.")
+        .with_hint("GET /api/v1/sticker-packs (dm stickers store) lists the packs in the store, GET /api/v1/stickers (dm stickers list) the ones you have.")
 }
 
 fn limit(message: String, hint: &'static str, limit: impl Into<i64>) -> AppError {
@@ -306,7 +306,7 @@ impl PostgresStore {
                         format!(
                             "You already made {MAX_OWN_STICKER_PACKS} sticker packs, the most one account makes."
                         ),
-                        "Delete a pack you no longer use (DELETE /api/sticker-packs/{pack_id}, dm stickers delete PACK), or add the stickers to one you have.",
+                        "Delete a pack you no longer use (DELETE /api/v1/sticker-packs/{pack_id}, dm stickers delete PACK), or add the stickers to one you have.",
                         MAX_OWN_STICKER_PACKS,
                     ));
                 }
@@ -471,7 +471,7 @@ impl PostgresStore {
         .await?;
         if !present {
             return Err(AppError::not_found("This pack has no sticker with this id.")
-                .with_hint("GET /api/sticker-packs/{pack_id} (dm stickers show PACK) lists the pack's stickers with their ids."));
+                .with_hint("GET /api/v1/sticker-packs/{pack_id} (dm stickers show PACK) lists the pack's stickers with their ids."));
         }
         if count == 1 {
             return Err(AppError::refused(
@@ -479,7 +479,7 @@ impl PostgresStore {
                 "conflict",
                 "This is the pack's only sticker, and a pack keeps at least one.",
             )
-            .with_hint("Delete the pack instead (DELETE /api/sticker-packs/{pack_id}, dm stickers delete PACK), or add another sticker first."));
+            .with_hint("Delete the pack instead (DELETE /api/v1/sticker-packs/{pack_id}, dm stickers delete PACK), or add another sticker first."));
         }
         sqlx::query("DELETE FROM stickers WHERE id=$1 AND pack_id=$2")
             .bind(sticker)
@@ -516,7 +516,7 @@ impl PostgresStore {
                 format!(
                     "You already have {MAX_ADDED_STICKER_PACKS} sticker packs, the most one account adds."
                 ),
-                "Remove a pack you no longer use (DELETE /api/stickers/{pack_id}, dm stickers remove PACK), then add this one.",
+                "Remove a pack you no longer use (DELETE /api/v1/stickers/{pack_id}, dm stickers remove PACK), then add this one.",
                 MAX_ADDED_STICKER_PACKS,
             ));
         }
@@ -595,7 +595,7 @@ impl PostgresStore {
 fn too_many_stickers() -> AppError {
     limit(
         format!("A sticker pack holds at most {MAX_STICKERS_PER_PACK} stickers."),
-        "Put the rest in a second pack (POST /api/sticker-packs, dm stickers create).",
+        "Put the rest in a second pack (POST /api/v1/sticker-packs, dm stickers create).",
         i64::try_from(MAX_STICKERS_PER_PACK).unwrap_or(i64::MAX),
     )
 }
@@ -618,7 +618,7 @@ async fn own_pack_in(
             "forbidden",
             "Only the account that made a sticker pack changes it, and this pack is not yours.",
         )
-        .with_hint("Make a pack of your own with the stickers you want (POST /api/sticker-packs, dm stickers create).")),
+        .with_hint("Make a pack of your own with the stickers you want (POST /api/v1/sticker-packs, dm stickers create).")),
     }
 }
 
@@ -673,7 +673,7 @@ pub(crate) async fn record_message_sticker_in(
         return Err(AppError::not_found(
             "No sticker has this id: it was taken out of its pack, or the id is not a sticker's.",
         )
-        .with_hint("Send the id of a sticker as GET /api/stickers (dm stickers list) or GET /api/sticker-packs/{pack_id} gives it."));
+        .with_hint("Send the id of a sticker as GET /api/v1/stickers (dm stickers list) or GET /api/v1/sticker-packs/{pack_id} gives it."));
     }
     Ok(())
 }

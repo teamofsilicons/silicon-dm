@@ -114,7 +114,7 @@ export function NotificationsSection() {
           <span className={styles.rowLabel}>Live updates</span>
           <span className={styles.rowDescription} role="status">{deliveryText}</span>
         </div>
-        {delivery?.state === "sign-in" ? <ButtonLink variant="secondary" size="sm" href={`${tingOrigin}/session/login`} target="_blank" rel="noopener noreferrer">Sign in to Ting</ButtonLink> : null}
+        {delivery?.state === "sign-in" ? <ButtonLink variant="secondary" size="sm" href={`${tingOrigin}/v1/session/login`} target="_blank" rel="noopener noreferrer">Sign in to Ting</ButtonLink> : null}
       </div> : null}
       <p className={styles.note}>Desktop notifications show messages this tab already has. The tab&apos;s title counts what is unread either way.</p>
       {on ? <div><Button size="sm" variant="ghost" onClick={test}>Show a test notification</Button></div> : null}

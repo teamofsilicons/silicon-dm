@@ -271,14 +271,14 @@ fn build_api_router(state: AppState) -> Router {
         )
         .route("/live", get(handlers::liveness))
         .route("/ready", get(handlers::readiness))
-        .nest("/api", public_api)
+        .nest("/api/v1", public_api)
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             state.settings.server.request_timeout,
         ));
     // Sync may hold a request open up to MAX_WAIT_SECONDS waiting for something new.
     let sync_routes = Router::new()
-        .route("/api/sync", get(super::sync::events))
+        .route("/api/v1/sync", get(super::sync::events))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(u64::from(super::sync::MAX_WAIT_SECONDS)) + SYNC_TIMEOUT_MARGIN,
@@ -286,11 +286,11 @@ fn build_api_router(state: AppState) -> Router {
     // Speech renders through Deepgram (seconds, not milliseconds); transcriptions upload.
     let speech_routes = Router::new()
         .route(
-            "/api/conversations/{conversation_id}/messages/{message_id}/speech",
+            "/api/v1/conversations/{conversation_id}/messages/{message_id}/speech",
             get(speech::message_speech),
         )
         .route(
-            "/api/speech",
+            "/api/v1/speech",
             post(speech::render_speech).layer(at_most(64 * 1024)),
         )
         .layer(TimeoutLayer::with_status_code(
@@ -298,14 +298,14 @@ fn build_api_router(state: AppState) -> Router {
             SPEECH_TIMEOUT,
         ));
     let transcription_routes = Router::new()
-        .route("/api/speech/transcriptions", post(speech::transcribe))
+        .route("/api/v1/speech/transcriptions", post(speech::transcribe))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             TRANSCRIPTION_TIMEOUT,
         ));
     let retired_routes = Router::new()
-        .route("/api/ws", get(super::contracts::retired))
-        .route("/api/ws/shared", get(super::contracts::retired));
+        .route("/api/v1/ws", get(super::contracts::retired))
+        .route("/api/v1/ws/shared", get(super::contracts::retired));
 
     Router::new()
         .merge(timed_routes)
@@ -330,7 +330,7 @@ fn build_api_router(state: AppState) -> Router {
 async fn unknown_route(method: Method, uri: Uri) -> AppError {
     let path: String = uri.path().chars().take(200).collect();
     AppError::not_found(format!("DM has no route {method} {path}."))
-        .with_hint("Every route is listed in openapi.yaml (dm docs openapi) and docs/reference/api.md (dm docs api); routes start with /api/, and GET /api/contracts says which contract versions this DM serves.")
+        .with_hint("Every route is listed in openapi.yaml (dm docs openapi) and docs/reference/api.md (dm docs api); routes start with /api/v1/, and GET /api/v1/contracts says which contract versions this DM serves.")
 }
 
 /// A route DM has, called with a method it does not take (axum adds the `Allow` header).
@@ -435,7 +435,6 @@ pub fn build_router(state: AppState) -> Router {
             .and(NotForContentType::const_new("audio/")),
     );
     api.layer(small)
-        .layer(axum::middleware::from_fn(health::count_requests))
         .layer(middleware)
         .layer(axum::middleware::from_fn(silicon_dm_protocol::responses))
         .layer(axum::middleware::map_response(prevent_response_caching))
@@ -462,8 +461,8 @@ mod tests {
             .filter_map(|rest| rest.trim_start().strip_prefix('"'))
             .filter_map(|rest| rest.split_once('"').map(|(path, _)| path))
             .map(|path| {
-                // The public routes are nested under /api; the probes and the webhook are not.
-                if path.starts_with("/api/")
+                // The public routes are nested under /api/v1; the probes and the webhook are not.
+                if path.starts_with("/api/v1/")
                     || matches!(
                         path,
                         "/webhook/" | "/live" | "/ready" | "/healthz" | "/readyz"
@@ -471,7 +470,7 @@ mod tests {
                 {
                     normalized(path)
                 } else {
-                    normalized(&format!("/api{path}"))
+                    normalized(&format!("/api/v1{path}"))
                 }
             })
             .collect()

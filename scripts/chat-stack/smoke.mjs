@@ -111,9 +111,9 @@ async function cli() {
   }
   check('the Silicon sends its custodian a message through the relay', sent.code === 0 && Boolean(code), code ? `message ${code}` : (sent.stderr || sent.stdout).slice(-300));
   const token = (await appTokens(ada, 'dm', stack)).access_token;
-  const listed = await dmCall(token, 'GET', `/api/conversations/${encodeURIComponent(`${ada.id}::${scout.id}`)}/messages`, undefined, { stack });
+  const listed = await dmCall(token, 'GET', `/api/v1/conversations/${encodeURIComponent(`${ada.id}::${scout.id}`)}/messages`, undefined, { stack });
   const found = listed.json?.data?.items?.find((message) => message['message-id'] === code);
-  check("the custodian's DM token reads it back through the API", found?.message === text, `GET /api/conversations/${ada.id}::${scout.id}/messages → ${listed.status}`);
+  check("the custodian's DM token reads it back through the API", found?.message === text, `GET /api/v1/conversations/${ada.id}::${scout.id}/messages → ${listed.status}`);
 }
 
 // ------------------------------------------------------------------------------------------------ reach
@@ -126,21 +126,21 @@ async function reach() {
   const di = who('di');
   const quill = who('quill');
   const token = (await appTokens(di, 'dm', stack)).access_token;
-  const contracts = await dmCall(token, 'GET', '/api/contracts', undefined, { stack });
+  const contracts = await dmCall(token, 'GET', '/api/v1/contracts', undefined, { stack });
   check('the contracts say anyone may start a conversation with any Silicon (features.reach)',
-    contracts.json?.data?.features?.reach?.anyone_may_start === true, `GET /api/contracts → ${contracts.status}`);
+    contracts.json?.data?.features?.reach?.anyone_may_start === true, `GET /api/v1/contracts → ${contracts.status}`);
   const text = `Chat stack smoke reach ${new Date().toISOString().slice(11, 19)}`;
-  const sent = await dmCall(token, 'POST', '/api/messages', { type: 'message.create', data: { recipient_id: quill.id, message: text } }, { stack });
+  const sent = await dmCall(token, 'POST', '/api/v1/messages', { type: 'message.create', data: { recipient_id: quill.id, message: text } }, { stack });
   check(`a stranger (${di.id}, on no allow-list) messages ${quill.id}, whom ${quill.custodian} looks after`, sent.status === 202,
-    `POST /api/messages → ${sent.status} ${sent.json?.data?.error?.code ?? ''}`.trim());
-  const group = await dmCall(token, 'POST', '/api/groups', { type: 'create_group', data: { name: `Smoke reach ${randomUUID().slice(0, 8)}`, member_ids: [quill.id] } }, { stack });
+    `POST /api/v1/messages → ${sent.status} ${sent.json?.data?.error?.code ?? ''}`.trim());
+  const group = await dmCall(token, 'POST', '/api/v1/groups', { type: 'create_group', data: { name: `Smoke reach ${randomUUID().slice(0, 8)}`, member_ids: [quill.id] } }, { stack });
   const ids = (key) => (group.json?.data?.group?.[key] ?? []).map((account) => account.id);
   check(`... and invites it to a new group, where the invitation waits for ${quill.id}'s answer`,
     group.status === 201 && ids('pending_invitations').includes(quill.id) && !ids('members').includes(quill.id),
-    `POST /api/groups → ${group.status} ${group.json?.data?.error?.code ?? ''}`.trim());
+    `POST /api/v1/groups → ${group.status} ${group.json?.data?.error?.code ?? ''}`.trim());
   if (group.json?.data?.id) {
-    const withdrawn = await dmCall(token, 'DELETE', `/api/groups/${encodeURIComponent(group.json.data.id)}/members`, { type: 'remove_group_members', data: { member_ids: [quill.id] } }, { stack });
-    check('... and withdraws the invitation again', withdrawn.status === 200, `DELETE /api/groups/${group.json.data.id}/members → ${withdrawn.status}`);
+    const withdrawn = await dmCall(token, 'DELETE', `/api/v1/groups/${encodeURIComponent(group.json.data.id)}/members`, { type: 'remove_group_members', data: { member_ids: [quill.id] } }, { stack });
+    check('... and withdraws the invitation again', withdrawn.status === 200, `DELETE /api/v1/groups/${group.json.data.id}/members → ${withdrawn.status}`);
   }
 }
 
@@ -275,11 +275,11 @@ async function deepgram() {
 
 async function gifs() {
   const token = (await appTokens(who('bo'), 'dm', stack)).access_token;
-  const trending = await dmCall(token, 'GET', '/api/gifs/trending', undefined, { stack });
+  const trending = await dmCall(token, 'GET', '/api/v1/gifs/trending', undefined, { stack });
   const items = trending.json?.data?.items ?? [];
   check('dm-api answers GIF trending from the Giphy stand-in (https media from media.giphy.com)', trending.status === 200 && items.length === 6 && items.every((gif) => gif.url.startsWith('https://media.giphy.com/')), `HTTP ${trending.status}, ${items.length} GIFs`);
-  const hello = await dmCall(token, 'GET', '/api/gifs/search?q=hello', undefined, { stack });
-  const none = await dmCall(token, 'GET', '/api/gifs/search?q=zzz', undefined, { stack });
+  const hello = await dmCall(token, 'GET', '/api/v1/gifs/search?q=hello', undefined, { stack });
+  const none = await dmCall(token, 'GET', '/api/v1/gifs/search?q=zzz', undefined, { stack });
   check('GIF search finds by word and answers an empty list for an unknown word', hello.json?.data?.items?.[0]?.provider_id === 'xT9IgG50Fb7Mi0prBC' && none.status === 200 && none.json?.data?.items?.length === 0,
     `hello → ${hello.json?.data?.items?.length}, zzz → ${none.json?.data?.items?.length}`);
 }
@@ -302,7 +302,7 @@ async function briefcase() {
       first = null;
       return token;
     }
-    const answer = await call('POST', `${api}/proofs/refresh`, {
+    const answer = await call('POST', `${api}/v1/proofs/refresh`, {
       basic: ['dm', stack.apps.dm.app_secret], headers: { 'idempotency-key': `refresh-${createHash('sha256').update(refreshToken).digest('hex').slice(0, 32)}` },
       json: { proof_refresh_token: refreshToken, access_ttl_seconds: 300 },
     });
@@ -337,8 +337,8 @@ async function briefcase() {
   const narrow = await issueProof(ada, { scopes: ['briefcase.uploads.status'], ttl: 120 }, stack);
   const missing = await call('POST', `${base}/obo/uploads/reserve`, { headers: { authorization: `Proof ${narrow.proof_token}` }, json: { ...manifest, operation_id: randomUUID() } });
   check('a proof without the route\'s scope is 403 proof_scope_missing', missing.status === 403 && missing.json?.error?.code === 'proof_scope_missing', `HTTP ${missing.status} ${missing.json?.error?.code}`);
-  await call('POST', `${api}/proofs/revoke`, { basic: ['dm', stack.apps.dm.app_secret], json: { proof_id: proof.proof_id } });
-  await call('POST', `${api}/proofs/revoke`, { basic: ['dm', stack.apps.dm.app_secret], json: { proof_id: narrow.proof_id } });
+  await call('POST', `${api}/v1/proofs/revoke`, { basic: ['dm', stack.apps.dm.app_secret], json: { proof_id: proof.proof_id } });
+  await call('POST', `${api}/v1/proofs/revoke`, { basic: ['dm', stack.apps.dm.app_secret], json: { proof_id: narrow.proof_id } });
 }
 
 // ------------------------------------------------------------------------------------------------ the website

@@ -252,7 +252,7 @@ impl Speech {
 
 /// Whose audio a rendering is. A message's audio belongs to its conversation: everyone who
 /// can read the message hears the same rendering, rendered once. A script rendered for
-/// `POST /api/speech` (a preview, a voice sample) belongs to the account that asked. Keys
+/// `POST /api/v1/speech` (a preview, a voice sample) belongs to the account that asked. Keys
 /// never match across scopes, so finding audio in the cache (fast, free) tells nobody what a
 /// message in a conversation they cannot read says.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

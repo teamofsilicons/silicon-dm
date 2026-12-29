@@ -114,13 +114,13 @@ async function upload(owner, file) {
       unused = null;
       return token;
     }
-    const answer = await http('POST', `${api}/proofs/refresh`, { basic, headers: { 'idempotency-key': `refresh-${createHash('sha256').update(refresh).digest('hex').slice(0, 32)}` }, json: { proof_refresh_token: refresh } });
+    const answer = await http('POST', `${api}/v1/proofs/refresh`, { basic, headers: { 'idempotency-key': `refresh-${createHash('sha256').update(refresh).digest('hex').slice(0, 32)}` }, json: { proof_refresh_token: refresh } });
     if (answer.status !== 200) throw new StackError(`Refreshing ${identity.id}'s Briefcase proof failed: ${describe(answer)}`);
     refresh = answer.json.proof_refresh_token;
     return answer.json.proof_token;
   };
   const delegated = async (route, body) => {
-    const answer = await http('POST', `${base}/api/obo/${route}`, { headers: { authorization: `Proof ${await fresh()}` }, json: body });
+    const answer = await http('POST', `${base}/api/v1/obo/${route}`, { headers: { authorization: `Proof ${await fresh()}` }, json: body });
     if (answer.status !== 200 && answer.status !== 201) throw new StackError(`Briefcase ${route} for ${identity.id} failed: ${describe(answer)}`);
     return answer.json;
   };
@@ -128,7 +128,7 @@ async function upload(owner, file) {
     const name = storedName(file.name);
     const operation = randomUUID();
     const reserved = await delegated('uploads/reserve', { operation_id: operation, parent_path: '', name, content_type: file.type, size: file.bytes.length, sha256: file.sha256 });
-    const sent = await http('PUT', `${base}/api/obo/uploads/${enc(reserved.upload_id)}/content`, { headers: { 'x-briefcase-upload-capability': reserved.capability, 'content-type': 'application/octet-stream' }, body: file.bytes, timeoutMs: 60_000 });
+    const sent = await http('PUT', `${base}/api/v1/obo/uploads/${enc(reserved.upload_id)}/content`, { headers: { 'x-briefcase-upload-capability': reserved.capability, 'content-type': 'application/octet-stream' }, body: file.bytes, timeoutMs: 60_000 });
     if (sent.status !== 200) throw new StackError(`Briefcase transfer for ${identity.id} failed: ${describe(sent)}`);
     const committed = await delegated('uploads/commit', { operation_id: operation, upload_id: reserved.upload_id });
     if (committed.state !== 'committed' || !committed.published_entry_id) throw new StackError(`Briefcase did not publish ${file.name} (it is ${committed.state}).`);
@@ -141,9 +141,9 @@ async function upload(owner, file) {
     } catch {
       // keep apps/dm/<name>
     }
-    return { permanent_url: `${publicBase}/api/public/${encodeSegment(identity.uuid)}/${path.map(encodeSegment).join('/')}?view=inline`, name: file.name, content_type: file.type, size: file.bytes.length };
+    return { permanent_url: `${publicBase}/api/v1/public/${encodeSegment(identity.uuid)}/${path.map(encodeSegment).join('/')}?view=inline`, name: file.name, content_type: file.type, size: file.bytes.length };
   } finally {
-    await http('POST', `${api}/proofs/revoke`, { basic, json: { proof_id: proof.proof_id } }).catch(() => undefined);
+    await http('POST', `${api}/v1/proofs/revoke`, { basic, json: { proof_id: proof.proof_id } }).catch(() => undefined);
   }
 }
 
@@ -192,7 +192,7 @@ class Script {
 
   async present(done, { edited = false } = {}) {
     if (!done?.code) return false;
-    const answer = await dmCall(await tokenOf(this.reader), 'GET', `/api/conversations/${enc(this.address)}/messages/${enc(done.code)}`, undefined, { stack });
+    const answer = await dmCall(await tokenOf(this.reader), 'GET', `/api/v1/conversations/${enc(this.address)}/messages/${enc(done.code)}`, undefined, { stack });
     if (answer.status !== 200) return false;
     const message = answer.json?.data;
     return message?.created_at === done.created_at && !message.deleted_at && (!edited || (message.history?.length ?? 0) > 0);
@@ -235,14 +235,14 @@ class Script {
  */
 async function direct(from, other, key) {
   if (CHECK) {
-    const answer = await dmCall(await tokenOf(from), 'GET', `/api/conversations/${enc(who(other).id)}`, undefined, { stack });
+    const answer = await dmCall(await tokenOf(from), 'GET', `/api/v1/conversations/${enc(who(other).id)}`, undefined, { stack });
     return answer.status === 200 ? answer.json.data.id : state.conversations[key]?.address ?? null;
   }
-  return (await dm(from, 'POST', '/api/conversations', { type: 'create_conversation', data: { participant_ids: [who(other).id] } })).id;
+  return (await dm(from, 'POST', '/api/v1/conversations', { type: 'create_conversation', data: { participant_ids: [who(other).id] } })).id;
 }
 
-const send = (from, address, data) => dm(from, 'POST', `/api/conversations/${enc(address)}/messages`, { type: 'message.create', data });
-const read = (name, address, upTo, kind = 'read') => (upTo && !CHECK ? dm(name, 'POST', `/api/conversations/${enc(address)}/receipts`, { type: `receipts.${kind}`, data: { up_to: upTo } }) : null);
+const send = (from, address, data) => dm(from, 'POST', `/api/v1/conversations/${enc(address)}/messages`, { type: 'message.create', data });
+const read = (name, address, upTo, kind = 'read') => (upTo && !CHECK ? dm(name, 'POST', `/api/v1/conversations/${enc(address)}/receipts`, { type: `receipts.${kind}`, data: { up_to: upTo } }) : null);
 
 // ------------------------------------------------------------------------------------------------ the conversations
 
@@ -263,7 +263,7 @@ async function seedSol(assets) {
   const reply = { 'message-id': s.code('sol-pdf') };
   await s.step('mira-reply', () => send('mira', address, { message: 'Page 2 looks rigth. Lets keep the annual discount at 20%.', reply }));
   // The typo is fixed by an edit: the same message, now with its history (the website shows "Edited").
-  await s.step('mira-edit', () => dm('mira', 'PATCH', `/api/conversations/${enc(address)}/messages/${enc(s.code('mira-reply'))}`, {
+  await s.step('mira-edit', () => dm('mira', 'PATCH', `/api/v1/conversations/${enc(address)}/messages/${enc(s.code('mira-reply'))}`, {
     type: 'message.updated', data: { message: 'Page 2 looks right. Let\'s keep the annual discount at 20%.', reply },
   }), { edited: true });
   await s.step('sol-noted', () => cli('sol', ['messages', 'send', mira.id, '--text', 'Noted. I\'ll update the deck and tell Bo before standup.']));
@@ -308,7 +308,7 @@ async function seedGroup(assets) {
   const record = state.conversations.group ?? {};
   let group = null;
   if (record.address) {
-    const answer = await dmCall(await tokenOf('mira'), 'GET', `/api/groups/${enc(record.address)}`, undefined, { stack });
+    const answer = await dmCall(await tokenOf('mira'), 'GET', `/api/v1/groups/${enc(record.address)}`, undefined, { stack });
     if (answer.status === 200 && (answer.json.data.group?.members ?? []).some((member) => member.id === mira.id)) group = answer.json.data;
   }
   if (!group) {
@@ -317,7 +317,7 @@ async function seedGroup(assets) {
       report.push({ conversation: 'group', missing: ['the group'] });
       return null;
     }
-    group = await dm('mira', 'POST', '/api/groups', { type: 'create_group', data: {
+    group = await dm('mira', 'POST', '/api/v1/groups', { type: 'create_group', data: {
       name: 'Launch week', description: 'Juniper launches on Thursday. The plan, the assets and who does what, in one place.',
       member_ids: [bo.id, sol.id, wren.id],
     } });
@@ -330,9 +330,9 @@ async function seedGroup(assets) {
     const members = (group.group?.members ?? []).map((member) => member.id);
     if (!members.includes(bo.id)) {
       if (!(group.group?.pending_invitations ?? []).some((member) => member.id === bo.id)) {
-        await dm('mira', 'POST', `/api/groups/${enc(group.id)}/members`, { type: 'invite_group_members', data: { member_ids: [bo.id] } });
+        await dm('mira', 'POST', `/api/v1/groups/${enc(group.id)}/members`, { type: 'invite_group_members', data: { member_ids: [bo.id] } });
       }
-      await dm('bo', 'POST', `/api/groups/${enc(group.id)}/accept`);
+      await dm('bo', 'POST', `/api/v1/groups/${enc(group.id)}/accept`);
     }
   }
   const address = group.id;
@@ -352,7 +352,7 @@ async function seedGroup(assets) {
   await s.step('g-check-2', () => send('sol', address, { message: 'Status page and monitors: done.' }));
   await s.step('g-check-3', () => send('sol', address, { message: 'Support replies for launch day: in review with Bo.' }));
   await s.step('g-bundle', async () => {
-    const bundle = await dm('sol', 'POST', `/api/conversations/${enc(address)}/bundles`, { type: 'create_bundle', data: {
+    const bundle = await dm('sol', 'POST', `/api/v1/conversations/${enc(address)}/bundles`, { type: 'create_bundle', data: {
       message_ids: [s.code('g-check-1'), s.code('g-check-2'), s.code('g-check-3')],
       display_message: { message: 'Launch checklist: two of three done. Support replies are in review with Bo.' },
     } });
@@ -364,7 +364,7 @@ async function seedGroup(assets) {
     message: 'Build 1843 is green. The release notes are ready for you to post.', sender_id: `builds@${wren.id}`, recipient_id: `release-notes@${sol.id}`,
   }));
   await s.step('g-gif', async () => {
-    const found = await dm('bo', 'GET', `/api/gifs/search?q=${enc('celebrate')}`);
+    const found = await dm('bo', 'GET', `/api/v1/gifs/search?q=${enc('celebrate')}`);
     const gif = found?.items?.[0];
     if (!gif) throw new StackError('The GIF search found nothing for "celebrate".', 'Is the Giphy stand-in up? scripts/chat-stack/status.sh');
     return send('bo', address, { message: 'Thursday energy', gif: { provider_id: gif.provider_id, url: gif.url, ...(gif.preview_url ? { preview_url: gif.preview_url } : {}), ...(gif.title ? { title: gif.title } : {}) } });
@@ -414,7 +414,7 @@ async function seedInvitation() {
   const mira = who('mira');
   const kept = state.conversations.invitation?.address;
   if (kept) {
-    const answer = await dmCall(await tokenOf('bo'), 'GET', `/api/groups/${enc(kept)}`, undefined, { stack });
+    const answer = await dmCall(await tokenOf('bo'), 'GET', `/api/v1/groups/${enc(kept)}`, undefined, { stack });
     const group = answer.json?.data?.group;
     if (answer.status === 200 && ((group?.pending_invitations ?? []).some((x) => x.id === mira.id) || (group?.members ?? []).some((x) => x.id === mira.id))) {
       say(`${kept.padEnd(28)} invitation kept`);
@@ -422,7 +422,7 @@ async function seedInvitation() {
       return kept;
     }
     if (answer.status === 200 && !CHECK) {
-      await dm('bo', 'POST', `/api/groups/${enc(kept)}/members`, { type: 'invite_group_members', data: { member_ids: [mira.id] } });
+      await dm('bo', 'POST', `/api/v1/groups/${enc(kept)}/members`, { type: 'invite_group_members', data: { member_ids: [mira.id] } });
       say(`${kept.padEnd(28)} invited Mira again`);
       report.push({ conversation: 'invitation', address: kept, made: ['invitation'] });
       return kept;
@@ -432,7 +432,7 @@ async function seedInvitation() {
     report.push({ conversation: 'invitation', missing: ['invitation'] });
     return null;
   }
-  const group = await dm('bo', 'POST', '/api/groups', { type: 'create_group', data: {
+  const group = await dm('bo', 'POST', '/api/v1/groups', { type: 'create_group', data: {
     name: 'Design crit', description: 'Fridays at four. Bring one thing you are proud of and one you are not.', member_ids: [mira.id],
   } });
   state.conversations.invitation = { address: group.id };
@@ -442,9 +442,9 @@ async function seedInvitation() {
   return group.id;
 }
 
-/** A script rendered in `name`'s own voice (POST /api/speech): the voice note Mira "recorded". */
+/** A script rendered in `name`'s own voice (POST /api/v1/speech): the voice note Mira "recorded". */
 async function speechWav(name, script) {
-  const response = await fetch(`${stack.dm.api_url}/api/speech`, {
+  const response = await fetch(`${stack.dm.api_url}/api/v1/speech`, {
     method: 'POST',
     headers: { authorization: `Bearer ${await tokenOf(name)}`, 'content-type': 'application/json', 'x-dm-contract-version': '4' },
     body: JSON.stringify({ type: 'speech.render', data: { script } }),
@@ -472,7 +472,7 @@ async function speechSettled() {
   const deadline = Date.now() + 90_000;
   for (const item of pending) {
     for (;;) {
-      const message = await dm('mira', 'GET', `/api/conversations/${enc(item.address)}/messages/${enc(item.code)}`);
+      const message = await dm('mira', 'GET', `/api/v1/conversations/${enc(item.address)}/messages/${enc(item.code)}`);
       if (message?.speech?.status !== 'pending') break;
       if (Date.now() > deadline) {
         say(`the spoken message ${item.code} in ${item.address} is still being rendered; it will be ready shortly`);
@@ -510,7 +510,7 @@ async function main() {
   if (!CHECK) {
     // Mira chooses her Silicons' voices before they speak (a message keeps the voice it was spoken in).
     for (const [name, voice] of Object.entries(VOICES)) {
-      await dm('mira', 'PUT', `/api/voices/${enc(who(name).id)}`, { type: 'voice.set', data: { voice } });
+      await dm('mira', 'PUT', `/api/v1/voices/${enc(who(name).id)}`, { type: 'voice.set', data: { voice } });
     }
   }
   const assets = CHECK ? {} : await renderAssets();

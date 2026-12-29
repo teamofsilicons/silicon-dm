@@ -284,7 +284,7 @@ async fn connect(base_url: &url::Url, settings: &TingSettings) -> Result<Socket,
     endpoint
         .set_scheme(scheme)
         .map_err(|()| TingFailure::InvalidRequest)?;
-    endpoint.set_path("/ws");
+    endpoint.set_path("/v1/ws");
     endpoint.set_query(Some("protocol=v1"));
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_FRAME_BYTES))

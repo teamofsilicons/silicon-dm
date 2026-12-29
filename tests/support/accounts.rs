@@ -141,7 +141,7 @@ impl FakeAccounts {
                 "openid-configuration",
                 json!({
                     "issuer": own, "authorization_endpoint": format!("{own}/authorize"),
-                    "token_endpoint": format!("{own}/oauth/token"),
+                    "token_endpoint": format!("{own}/v1/oauth/token"),
                     "jwks_uri": format!("{own}/.well-known/jwks.json"),
                 }),
             ),
@@ -188,17 +188,17 @@ impl FakeAccounts {
     /// Makes the account resolvable by uuid and by id.
     pub async fn add_account(&self, account: &TestAccount) {
         Mock::given(method("GET"))
-            .and(path(format!("/accounts/{}", account.uuid)))
+            .and(path(format!("/v1/accounts/{}", account.uuid)))
             .respond_with(ResponseTemplate::new(200).set_body_json(account.summary()))
             .mount(&self.server)
             .await;
         Mock::given(method("GET"))
-            .and(path(format!("/accounts/by-id/{}", account.id)))
+            .and(path(format!("/v1/accounts/by-id/{}", account.id)))
             .respond_with(ResponseTemplate::new(200).set_body_json(account.summary()))
             .mount(&self.server)
             .await;
         Mock::given(method("GET"))
-            .and(path(format!("/apps/{APP_ID}/users/{}", account.uuid)))
+            .and(path(format!("/v1/apps/{APP_ID}/users/{}", account.uuid)))
             .respond_with(ResponseTemplate::new(200).set_body_json(account.member()))
             .mount(&self.server)
             .await;
@@ -223,7 +223,7 @@ impl FakeAccounts {
     /// Ids nobody has.
     pub async fn unknown_ids(&self) {
         Mock::given(method("GET"))
-            .and(wiremock::matchers::path_regex(r"^/accounts/.*$"))
+            .and(wiremock::matchers::path_regex(r"^/v1/accounts/.*$"))
             .respond_with(ResponseTemplate::new(404).set_body_json(json!({"error": {
                 "code": "account_not_found", "message": "No account has this id.", "hint": "Ids can change."}})))
             .with_priority(10)
@@ -234,7 +234,7 @@ impl FakeAccounts {
     /// Introspection answers `active` for every token.
     pub async fn introspection(&self, active: bool, sub: &str) {
         Mock::given(method("POST"))
-            .and(path("/oauth/introspect"))
+            .and(path("/v1/oauth/introspect"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "active": active, "sub": sub, "token_type": "access_token", "client_id": APP_ID})))
             .mount(&self.server)
@@ -246,7 +246,7 @@ impl FakeAccounts {
     /// it is the token's answer whenever no counted one is left.
     pub async fn introspection_of(&self, token: &str, active: bool, sub: &str, times: Option<u64>) {
         let mock = Mock::given(method("POST"))
-            .and(path("/oauth/introspect"))
+            .and(path("/v1/oauth/introspect"))
             .and(body_string_contains(token))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "active": active, "sub": sub, "token_type": "access_token", "client_id": APP_ID})));
@@ -266,7 +266,7 @@ impl FakeAccounts {
     /// fake reads the unverified payload; verification is DM's job and already happened).
     pub async fn live_introspection(&self) {
         Mock::given(method("POST"))
-            .and(path("/oauth/introspect"))
+            .and(path("/v1/oauth/introspect"))
             .respond_with(LiveIntrospection)
             .with_priority(10)
             .mount(&self.server)
@@ -283,7 +283,7 @@ impl FakeAccounts {
     ) {
         let expires = time::OffsetDateTime::now_utc() + time::Duration::minutes(10);
         Mock::given(method("POST"))
-            .and(path("/proofs/verify"))
+            .and(path("/v1/proofs/verify"))
             .and(body_partial_json(json!({ "proof_token": proof_token })))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "valid": true, "proof_id": "prf_1", "kind": "user_verification",
@@ -300,7 +300,7 @@ impl FakeAccounts {
     /// Any other proof is invalid.
     pub async fn invalid_proofs(&self) {
         Mock::given(method("POST"))
-            .and(path("/proofs/verify"))
+            .and(path("/v1/proofs/verify"))
             .respond_with(
                 ResponseTemplate::new(200)
                     .set_body_json(json!({"valid": false, "expires_at": null})),
@@ -317,8 +317,8 @@ impl FakeAccounts {
             .format(&time::format_description::well_known::Rfc3339)
             .unwrap_or_default();
         for (route, token) in [
-            ("/proofs/app-verification", "sap_app"),
-            ("/proofs/user-verification", "sap_user"),
+            ("/v1/proofs/app-verification", "sap_app"),
+            ("/v1/proofs/user-verification", "sap_user"),
         ] {
             Mock::given(method("POST"))
                 .and(path(route))

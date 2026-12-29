@@ -41,7 +41,7 @@ export interface ChatAppProps {
   /** Where the browser calls DM's service itself (lib/client/api.ts callsService). */
   service?: string;
   tingOrigin?: string;
-  /** GET /api/me as the server read it (null when the service could not answer). */
+  /** GET /api/v1/me as the server read it (null when the service could not answer). */
   initialMe: Me | null;
   /** The first page of your conversations as the server read it, so the list paints with the page. */
   initialConversations: Page<ConversationSummary> | null;

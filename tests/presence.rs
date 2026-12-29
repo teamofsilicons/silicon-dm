@@ -49,7 +49,7 @@ async fn people(app: &TestApp) -> People {
 async fn converse(app: &TestApp, token: &str, to: &str) -> Result<String, BoxError> {
     let sent = app
         .post(
-            "/api/messages",
+            "/api/v1/messages",
             token,
             json!({"recipient_id": to, "message": "hello"}),
         )
@@ -69,7 +69,7 @@ async fn renew(
 ) -> Result<(StatusCode, Value), BoxError> {
     app.call(
         Method::PUT,
-        &format!("/api/presence/devices/{device}"),
+        &format!("/api/v1/presence/devices/{device}"),
         Some(token),
         Some(data),
         &[],
@@ -84,7 +84,7 @@ async fn seen(
     account: &str,
     query: &str,
 ) -> Result<(StatusCode, Value), BoxError> {
-    app.get(&format!("/api/presence/{account}{query}"), token)
+    app.get(&format!("/api/v1/presence/{account}{query}"), token)
         .await
 }
 
@@ -112,7 +112,7 @@ async fn activity_is_shown_only_in_the_conversation_it_is_about() -> Result<(), 
     let bob_and_cy = converse(&app, &bob, "c:cyra").await?;
 
     // The service says it scopes activity, with the field and the query to use.
-    let contracts = app.get("/api/contracts", &ada).await?;
+    let contracts = app.get("/api/v1/contracts", &ada).await?;
     let feature = &contracts.1["features"]["presence_activity"];
     assert_eq!(feature["scope"], "conversation", "{}", contracts.1);
     assert_eq!(feature["renew_field"], "conversation_id");
@@ -230,7 +230,7 @@ async fn activity_is_shown_only_in_the_conversation_it_is_about() -> Result<(), 
     let closed = app
         .call(
             Method::DELETE,
-            "/api/presence/devices/ada-phone",
+            "/api/v1/presence/devices/ada-phone",
             Some(&ada),
             None,
             &[],
@@ -374,7 +374,7 @@ async fn activity_about_a_conversation_the_account_is_not_in_is_refused() -> Res
     // A group Ada is only invited to is not hers to type in yet.
     let group = app
         .post(
-            "/api/groups",
+            "/api/v1/groups",
             &bob,
             json!({"name": "Presence crew", "member_ids": ["c:ada"]}),
         )
@@ -399,7 +399,7 @@ async fn activity_about_a_conversation_the_account_is_not_in_is_refused() -> Res
     // A group she is in is fine, and its members see it there.
     let joined = app
         .post(
-            &format!("/api/groups/{group_id}/accept"),
+            &format!("/api/v1/groups/{group_id}/accept"),
             &ada,
             json!(null),
         )

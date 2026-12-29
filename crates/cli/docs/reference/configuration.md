@@ -76,7 +76,7 @@ requires no account details (email and timezone are optional).
 | --- | --- | --- |
 | `DM_ENVIRONMENT` | `development` | `development`, `test` or `production`. Production requires HTTPS upstreams and a verified database connection |
 | `DM_BIND_ADDR` | `127.0.0.1:8080` | Where `dm-api` listens |
-| `SILICON_DM_BACKEND_URL` | `https://backend.dm.teamofsilicons.com` | This service's own public address; its API is under `/api` |
+| `SILICON_DM_BACKEND_URL` | `https://backend.dm.teamofsilicons.com` | This service's own public address; its API is under `/api/v1` |
 | `DM_REQUEST_TIMEOUT_SECONDS` | `15` | Ordinary requests (the sync long-poll, speech and transcription have their own, longer limits) |
 | `DM_SHUTDOWN_TIMEOUT_SECONDS` | `30` | From SIGTERM to the end: requests and work under way finish within it |
 | `DM_SHUTDOWN_DRAIN_SECONDS` | `0` | The first part of that time, in which a finishing `dm-api` says 503 on `/readyz` and still takes requests, so a load balancer can turn away first. Must be shorter than the whole |
@@ -101,7 +101,7 @@ reaches a client:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DM_DEEPGRAM_API_KEY` | unset | Deepgram key. Unset: speech and transcription answer 503 `speech_not_configured`, and `GET /api/accounts` says `speech.enabled: false` |
+| `DM_DEEPGRAM_API_KEY` | unset | Deepgram key. Unset: speech and transcription answer 503 `speech_not_configured`, and `GET /api/v1/accounts` says `speech.enabled: false` |
 | `DM_DEEPGRAM_URL` | `https://api.deepgram.com` | Deepgram origin for transcription (`/v1/listen`); no path |
 | `DM_DEEPGRAM_AGENT_URL` | `wss://agent.deepgram.com/v1/agent/converse` | Deepgram Voice Agent endpoint that renders speech |
 | `DM_SPEECH_MODEL` | `eleven_v4` | The ElevenLabs model scripts are spoken with |
@@ -136,7 +136,7 @@ were sent in either way.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `SILICON_TING_BACKEND_URL` | `https://backend.ting.teamofsilicons.com` beside the hosted Silicon Accounts, none beside another | Ting delivery; without it clients sync with `GET /api/sync` |
+| `SILICON_TING_BACKEND_URL` | `https://backend.ting.teamofsilicons.com` beside the hosted Silicon Accounts, none beside another | Ting delivery; without it clients sync with `GET /api/v1/sync` |
 | `DM_TING_APP_ID` | `ting` | Ting's app id in Silicon Accounts: the receiving app of the proofs DM sends Ting |
 | `DM_TING_REQUEST_TIMEOUT_SECONDS` | `15` | Calls to Ting |
 | `DM_DELIVERY_BATCH_SIZE` | `100` | Ting handoffs claimed at once |

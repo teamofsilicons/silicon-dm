@@ -283,7 +283,7 @@ test("a first unread only a few more pages can reach is waited for; one further 
 });
 
 test("failures the thread and the composer show: the service's words, or the website's plain words where nothing answered", () => {
-  const lost = new ApiError({ status: 0, code: "network_error", message: "Could not reach this site for GET /api/conversations/g%3Ax/messages: Failed to fetch.", hint: "Check your connection, then try again.", method: "GET", path: "/api/conversations/g%3Ax/messages" });
+  const lost = new ApiError({ status: 0, code: "network_error", message: "Could not reach this site for GET /api/v1/conversations/g%3Ax/messages: Failed to fetch.", hint: "Check your connection, then try again.", method: "GET", path: "/api/v1/conversations/g%3Ax/messages" });
   const plain = plainFailure(lost, false);
   // The words the rest of the website says (lib/errors.ts unreachableWords): a read keeps trying by itself.
   assert.equal(plain.message, "DM can't reach its service right now.");
@@ -293,12 +293,12 @@ test("failures the thread and the composer show: the service's words, or the web
   // The website's own words for an answer that said nothing stay; anything older is said plainly.
   const worded = new ApiError({ status: 502, code: "server_unavailable", message: "DM's service is not answering right now (HTTP 502).", hint: "Try again in a moment." });
   assert.equal(plainFailure(worded), worded);
-  const bare = new ApiError({ status: 502, code: "server_unavailable", message: "POST /api/conversations/x/messages failed: the service could not be reached (HTTP 502), and the answer had no error details." });
+  const bare = new ApiError({ status: 502, code: "server_unavailable", message: "POST /api/v1/conversations/x/messages failed: the service could not be reached (HTTP 502), and the answer had no error details." });
   assert.equal(plainFailure(bare).message, "DM did not answer as it should.");
   const refused = new ApiError({ status: 403, code: "not_group_owner", message: "Only the owners of g:product-design can rename it.", hint: "Ask an owner to make you an owner." });
   assert.equal(plainFailure(refused), refused, "the service's own words stay");
   // A send kept in this browser's outbox is a plain object, maybe from an older version: a change, so "try again".
-  const kept = plainFailure({ status: 0, code: "network_error", message: "Could not reach this site for POST /api/…" }, false);
+  const kept = plainFailure({ status: 0, code: "network_error", message: "Could not reach this site for POST /api/v1/…" }, false);
   assert.equal(kept.message, "DM can't reach its service right now.");
   assert.equal(kept.hint, "Check your connection, then try again.");
 });

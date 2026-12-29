@@ -368,7 +368,7 @@ impl Refusal {
                         "{sender} sent this message, and only a message's sender edits it: as {sender}'s custodian you may delete it, never edit it, because DM never lets anyone write as a Silicon."
                     ),
                     format!(
-                        "Delete it instead (dm messages delete CONVERSATION MESSAGE, or DELETE /api/conversations/{{conversation}}/messages/{{message}}?for={sender}), or send a message of your own."
+                        "Delete it instead (dm messages delete CONVERSATION MESSAGE, or DELETE /api/v1/conversations/{{conversation}}/messages/{{message}}?for={sender}), or send a message of your own."
                     ),
                 )
             } else {
