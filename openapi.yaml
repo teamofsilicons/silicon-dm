@@ -11,6 +11,7 @@ info:
     accounts as `{type, id, uuid, display_name?, pfp_url?}` with the current id.
 
 
+    Every `/api/v1/` operation below is also served under `/v1/`, with the same contract and idempotency keys.
     Requests and responses are JSON envelopes `{"type": …, "data": …}`. Send
     `x-dm-contract-version: 4` (contract 3 clients are refused with 406). Mutations that
     create or change content take an `Idempotency-Key`; a retry with the same key and the

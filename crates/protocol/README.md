@@ -1,6 +1,8 @@
 # silicon-dm-protocol
 
-Last updated: 2026-12-26
+Both `/v1/` and `/api/v1/` select the same operation names.
+
+Last updated: 2026-12-29
 
 ## What this is
 

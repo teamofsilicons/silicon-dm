@@ -447,3 +447,38 @@ async fn an_old_photo_link_is_handed_out_as_it_is_now_and_stays_saved_as_it_was(
     assert_eq!(kept, old);
     app.close().await
 }
+#[tokio::test]
+async fn both_api_bases_share_the_contract_and_idempotency_namespace() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let ada = TestAccount::carbon("a8K", "c:ada");
+    app.accounts.add_account(&ada).await;
+    let token = app.accounts.token(&ada);
+    let mut responses = Vec::new();
+    for base in ["/v1", "/api/v1"] {
+        let result = app
+            .call(
+                Method::POST,
+                &format!("{base}/groups"),
+                Some(&token),
+                Some(json!({"name":"Shared"})),
+                &[("idempotency-key", "shared-alias-key".into())],
+            )
+            .await?;
+        expect_status(&result, StatusCode::CREATED)?;
+        responses.push(result.1);
+        let invalid = app.get(&format!("{base}/sync?wait=241"), &token).await?;
+        expect_status(&invalid, StatusCode::UNPROCESSABLE_ENTITY)?;
+        let refused = app
+            .call(
+                Method::GET,
+                &format!("{base}/me"),
+                Some(&token),
+                None,
+                &[("x-dm-contract-version", "3".into())],
+            )
+            .await?;
+        expect_status(&refused, StatusCode::NOT_ACCEPTABLE)?;
+    }
+    assert_eq!(responses[0], responses[1]);
+    app.close().await
+}
