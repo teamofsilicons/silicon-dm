@@ -85,6 +85,15 @@ fn channels(roles: &[Listener]) -> Vec<&'static str> {
 }
 
 impl PostgresStore {
+    pub(crate) fn sync_listening(&self) -> bool {
+        let last = self
+            .listener_health
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Health::heard_lately(last[Listener::Sync as usize])
+    }
+
     /// Keep this separate from readiness. Even if every listener is down, DM can serve
     /// requests and scan durable queues. A stalled task also ages out of the healthy state.
     pub(crate) fn listener_status(&self) -> String {

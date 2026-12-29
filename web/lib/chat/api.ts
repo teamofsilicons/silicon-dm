@@ -294,9 +294,9 @@ export const getPresence = (account: string, signal?: AbortSignal, conversation?
 /* Sync -------------------------------------------------------------------------------------------------------------- */
 
 /** `conversations` adds conversation events to the page (DM 0.17, when the contracts announce them). */
-export const syncPage = (options: { cursor?: string | null; wait?: number; reset?: boolean; limit?: number; include?: "conversations"; signal?: AbortSignal }) =>
+export const syncPage = (options: { cursor?: string | null; wait?: number; reset?: boolean; limit?: number; include?: "conversations" | "conversations,updates"; watch?: string | null; since?: string; signal?: AbortSignal }) =>
   dm<SyncPage>("/api/v1/sync", {
-    query: { cursor: options.cursor ?? undefined, wait: options.wait, reset: options.reset ? true : undefined, limit: options.limit, include: options.include },
+    query: { cursor: options.cursor ?? undefined, wait: options.wait, reset: options.reset ? true : undefined, limit: options.limit, include: options.include, watch: options.watch, since: options.since },
     signal: options.signal,
   });
 

@@ -8,7 +8,7 @@
  *   goes out while the page unloads). A hidden tab stops renewing and the lease runs out by itself.
  * - Activity is reported at most once every 3 s and cleared 5 s after the last report (spec §6.5), so a burst of
  *   keystrokes is one request and a pause clears "typing…" for the others.
- * - Others' presence is polled every 15 s for the open conversation only (useParticipantsPresence), and every 4 s
+ * - The open conversation follows sync updates, with a two-minute safety check (15 s on older services), and every 4 s
  *   while someone's activity shows there, so "typing…" does not linger 15 s after they stopped.
  * - Activity is about one conversation. A service that announces it (lib/chat/features.ts, `presence_activity`) hears
  *   which conversation this tab's activity is about (the composer's own, else the one on screen) and answers someone's
@@ -23,7 +23,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { ApiError } from "@/lib/errors";
 import { closePresence, getPresence, renewPresence } from "./api";
-import { scopedActivityOffered, useScopedActivity } from "./features";
+import { scopedActivityOffered, useScopedActivity, useUpdates } from "./features";
 import { chatKeys } from "./keys";
 import { readText, writeText } from "./storage";
 import type { Activity, Presence } from "./types";
@@ -65,6 +65,13 @@ const visible = () => typeof document === "undefined" || document.visibilityStat
 let onScreen: string | null = null;
 const screenListeners = new Set<() => void>();
 
+export const watchedConversation = () => onScreen;
+
+export function onConversationChange(listener: () => void): () => void {
+  screenListeners.add(listener);
+  return () => screenListeners.delete(listener);
+}
+
 /** The chat shell says which conversation is on screen: what this tab is doing is about that one. */
 export function setPresenceConversation(address: string | null): void {
   if (onScreen === address) return;
@@ -74,11 +81,8 @@ export function setPresenceConversation(address: string | null): void {
 
 function useOnScreen(): string | null {
   return useSyncExternalStore(
-    listener => {
-      screenListeners.add(listener);
-      return () => screenListeners.delete(listener);
-    },
-    () => onScreen,
+    onConversationChange,
+    watchedConversation,
     () => null,
   );
 }
@@ -164,10 +168,11 @@ export function presenceHere(presence: Presence, scoped: boolean): Presence {
 }
 
 /**
- * The presence of these accounts, polled every 15 s while `enabled` (the open conversation's other members); with
+ * The presence of these accounts, refreshed while `enabled` (the open conversation's other members); with
  * `enabled` false, what was last heard (the sidebar's row for the open conversation reads it so).
  */
 export function useParticipantsPresence(accountIds: string[], enabled: boolean): Map<string, Presence> {
+  const updates = useUpdates();
   const scoped = useScopedActivity();
   const conversation = useOnScreen();
   const scope = scoped ? conversation : null;
@@ -176,7 +181,7 @@ export function useParticipantsPresence(accountIds: string[], enabled: boolean):
       queryKey: chatKeys.presence(id, scope),
       queryFn: async ({ signal }: { signal: AbortSignal }) => presenceHere(await getPresence(id, signal, scope), !!scope),
       enabled,
-      refetchInterval: (query: { state: { data?: Presence } }) => (query.state.data?.activity ? ACTIVE_POLL_MS : POLL_MS),
+      refetchInterval: (query: { state: { data?: Presence } }) => (query.state.data?.activity ? ACTIVE_POLL_MS : updates && scope ? 120_000 : POLL_MS),
       refetchIntervalInBackground: false,
       staleTime: 10_000,
       retry: false,

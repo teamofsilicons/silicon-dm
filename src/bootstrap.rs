@@ -63,6 +63,7 @@ pub async fn build_app_state(settings: Settings) -> AppResult<AppState> {
         identity,
         accounts: AccountRuntime::default(),
         contract_usage: Arc::default(),
+        mail: Arc::default(),
         sync: SyncHub::default(),
         gifs,
         speech,

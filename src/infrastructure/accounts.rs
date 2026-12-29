@@ -13,8 +13,9 @@ use async_trait::async_trait;
 use secrecy::{ExposeSecret as _, SecretString};
 use silicon_accounts_client::{
     AccountKind, AccountSummary, AccountsClient, IssueAppVerification, IssueUserVerification, Jwks,
-    ProofKind, ProofRef, ProofVerification, SIGNATURE_HEADER, TIMESTAMP_HEADER, TokenError,
-    VerifyOptions, WebhookError, WebhookPayload, verify_access_token, verify_and_parse_webhook,
+    ProofKind, ProofRef, ProofVerification, SIGNATURE_HEADER, TIMESTAMP_HEADER, TokenChecker,
+    TokenError, VerifyOptions, WebhookError, WebhookPayload, verify_access_token,
+    verify_and_parse_webhook,
 };
 use time::OffsetDateTime;
 use tokio::sync::{Mutex, RwLock};
@@ -37,7 +38,7 @@ use crate::{
 
 /// Minimum time between two JWKS downloads triggered by unknown key ids.
 const JWKS_REFETCH_INTERVAL: Duration = Duration::from_secs(30);
-/// How long a live answer (introspection or proof verification) is reused. Routes that
+/// How long a proof verification is reused. Routes that
 /// check the sign-in live reuse only negative answers (an ended sign-in never comes back).
 const LIVE_CACHE: Duration = Duration::from_secs(30);
 /// How long the answer for a token issued in the same second as a sign-out cutoff is kept
@@ -78,6 +79,7 @@ pub struct AccountsAdapter {
 
 struct Inner {
     client: AccountsClient,
+    checker: RwLock<TokenChecker>,
     app_id: String,
     app_secret: SecretString,
     /// Known for the hosted Silicon Accounts; another one names its own (the client asks it
@@ -122,6 +124,11 @@ impl AccountsAdapter {
     fn with(client: AccountsClient, settings: &AccountsSettings) -> Self {
         Self {
             inner: Arc::new(Inner {
+                checker: RwLock::new(TokenChecker::new(
+                    client.clone(),
+                    &settings.app_id,
+                    settings.app_secret.expose_secret(),
+                )),
                 client,
                 app_id: settings.app_id.clone(),
                 app_secret: settings.app_secret.clone(),
@@ -198,9 +205,20 @@ impl AccountsAdapter {
         let jwks = self.jwks(false).await?;
         match verify_access_token(&jwks, token, &options) {
             Err(silicon_accounts_client::Error::Token(TokenError::UnknownKey { .. })) => {
+                let previous = jwks;
                 let jwks = self.jwks(true).await?;
-                verify_access_token(&jwks, token, &options)
-                    .map_err(|error| self.token_error(&error))
+                let claims = verify_access_token(&jwks, token, &options)
+                    .map_err(|error| self.token_error(&error))?;
+                // The checker rate-limits its own key refresh. A verified rotation
+                // inside that window must not look like a sign-out.
+                if !Arc::ptr_eq(&previous, &jwks) {
+                    *self.inner.checker.write().await = TokenChecker::new(
+                        self.inner.client.clone(),
+                        &self.inner.app_id,
+                        self.inner.app_secret.expose_secret(),
+                    );
+                }
+                Ok(claims)
             }
             other => other.map_err(|error| self.token_error(&error)),
         }
@@ -259,7 +277,11 @@ impl AccountsAdapter {
             .insert(key, (Instant::now(), verdict));
     }
 
-    async fn authenticate_bearer(&self, token: &SecretString) -> AppResult<AuthContext> {
+    async fn authenticate_bearer(
+        &self,
+        token: &SecretString,
+        live: bool,
+    ) -> AppResult<AuthContext> {
         let raw = token.expose_secret();
         let claims = self.verify_locally(raw).await?;
         let kind = match claims.kind {
@@ -278,25 +300,11 @@ impl AccountsAdapter {
                 "The access token's subject is not a Silicon Accounts uuid.",
             ));
         }
-        {
-            // Bearer-authenticated routes must see a sign-out at once, so Silicon Accounts is asked every
-            // time; only a negative answer is reused (an ended sign-in never comes back).
-            let key = *blake3::hash(raw.as_bytes()).as_bytes();
-            let active = if matches!(self.cached_live(&key).await, Some(LiveVerdict::Inactive)) {
-                false
-            } else {
-                let active = self.introspect(raw, &claims.sub).await?;
-                if !active {
-                    self.remember_live(key, LiveVerdict::Inactive).await;
-                }
-                active
-            };
-            if !active {
-                return Err(AppError::unauthenticated(
-                    "session_revoked",
-                    "Silicon Accounts says this sign-in has ended (signed out, access removed or account deleted). Sign in to DM again.",
-                ));
-            }
+        if !self.introspect(raw, &claims.sub, live).await? {
+            return Err(AppError::unauthenticated(
+                "session_revoked",
+                "Silicon Accounts says this sign-in has ended (signed out, access removed or account deleted). Sign in to DM again.",
+            ));
         }
         let expires_at = OffsetDateTime::from_unix_timestamp(claims.exp).map_err(|_| {
             AppError::unauthenticated("invalid_token", "The access token has an invalid exp.")
@@ -434,13 +442,16 @@ impl AccountsAdapter {
         Ok(grant)
     }
 
-    /// Asks Silicon Accounts whether the access token is still live for `sub`.
-    async fn introspect(&self, raw: &str, sub: &str) -> AppResult<bool> {
-        let app = self
-            .inner
-            .client
-            .as_app(&self.inner.app_id, self.inner.app_secret.expose_secret());
-        let introspection = app.introspect(raw).await.map_err(|error| {
+    // Keep the local checks for issuer, clock and precise errors. The checker follows
+    // sign-outs and bounds reuse to three minutes while that feed is unavailable.
+    async fn introspect(&self, raw: &str, sub: &str, live: bool) -> AppResult<bool> {
+        let checker = self.inner.checker.read().await.clone();
+        let introspection = if live {
+            checker.check_live(raw).await
+        } else {
+            checker.check(raw).await
+        }
+        .map_err(|error| {
             tracing::warn!(
                 dependency = "accounts",
                 code = error.code(),
@@ -631,7 +642,9 @@ impl IdentityProvider for AccountsAdapter {
             ));
         }
         match credential {
-            PresentedCredential::Bearer(token) => self.authenticate_bearer(token).await,
+            PresentedCredential::Bearer(token) => {
+                self.authenticate_bearer(token, requirement.live).await
+            }
             PresentedCredential::Proof(proof) => self.authenticate_proof(proof, requirement).await,
         }
     }
@@ -678,7 +691,7 @@ impl IdentityProvider for AccountsAdapter {
                 return Ok(*live);
             }
         }
-        let live = self.introspect(raw, uuid).await?;
+        let live = self.introspect(raw, uuid, true).await?;
         self.inner
             .cutoff_decisions
             .lock()

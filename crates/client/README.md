@@ -1,6 +1,8 @@
 # silicon-dm-client
 
-Last updated: 2026-12-26
+Version 0.22.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
+
+Last updated: 2026-12-29
 
 Typed Rust client for DM's HTTP API (contract 4): messages, conversations, groups, drafts,
 receipts, presence, voices and speech, and the sync feed between Carbons and Silicons.
@@ -17,7 +19,7 @@ Every account signs in with Silicon Accounts.
 
 ```toml
 [dependencies]
-silicon-dm-client = { version = "0.21", features = ["accounts"] }
+silicon-dm-client = { version = "0.22", features = ["accounts"] }
 ```
 
 ```rust,no_run
@@ -94,7 +96,7 @@ let audio = dm.message_speech("c:ada", &sent.id, None).await?; // WAV, 24 kHz mo
 0.16 records no telemetry: `with_telemetry`, `with_source` and `telemetry` are deprecated and do
 nothing, and every request sends `X-DM-Telemetry: off`.
 
-Sign-in goes through `silicon-accounts-client` 0.10.0, which reads the issuer from Silicon Accounts itself, so one
+Sign-in goes through `silicon-accounts-client` 0.11.0, which reads the issuer from Silicon Accounts itself, so one
 address (`SILICON_ACCOUNTS_BACKEND_URL`) is enough. 0.21.0 calls DM and Silicon Accounts at their new addresses
 (`endpoints`). A sign-in saved by an earlier version counts as signed out: the account signs in once more, and what it
 had queued is sent then.

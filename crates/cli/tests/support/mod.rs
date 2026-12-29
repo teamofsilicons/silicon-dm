@@ -46,7 +46,7 @@ pub struct StubState {
     pub chosen_voices: HashMap<String, String>,
     /// Every voice route call: method, decoded account, body, Idempotency-Key.
     pub voice_calls: Vec<(String, String, Value, Option<String>)>,
-    /// Bodies of `POST /api/v1/speech`.
+    /// Bodies of `POST /v1/speech`.
     pub renders: Vec<Value>,
     /// Queries of message speech requests.
     pub listens: Vec<HashMap<String, String>>,
@@ -217,9 +217,9 @@ async fn discovery(State(state): State<Shared>) -> Response {
         .unwrap_or_else(|| state.base.clone());
     envelope(
         "accounts",
-        json!({"app_id":"dm","accounts_url":accounts,"api_base_url":format!("{}/api/v1", state.base),
+        json!({"app_id":"dm","accounts_url":accounts,"api_base_url":format!("{}/v1", state.base),
         "contract_version":4,"sign_in":{},"proof_scopes":[],"delivery":{"transport":"sync","ting_enabled":false,
-        "sync_path":"/api/v1/sync","sync_long_poll_seconds":30,"dm_websocket_supported":false}}),
+        "sync_path":"/v1/sync","sync_long_poll_seconds":30,"dm_websocket_supported":false}}),
     )
 }
 
@@ -234,7 +234,7 @@ async fn me(State(state): State<Shared>, headers: HeaderMap) -> Response {
         json!({"account":{"type":account["kind"],"id":account["id"],"uuid":account["uuid"],"display_name":account["display_name"]},
         "custodian":account.get("custodian").map(|c| json!({"type":"carbon","id":c["id"],"uuid":c["uuid"]})),
         "custodian_of":[],"scopes":[],"via_app":null,"delivery":{"transport":"sync","ting_enabled":false,
-        "sync_path":"/api/v1/sync","sync_long_poll_seconds":30,"dm_websocket_supported":false}}),
+        "sync_path":"/v1/sync","sync_long_poll_seconds":30,"dm_websocket_supported":false}}),
     )
 }
 
@@ -270,7 +270,7 @@ async fn sync(
     envelope("sync", page)
 }
 
-/// `GET /api/v1/conversations/{conversation}`: a summary, naming the `for` it was asked with.
+/// `GET /v1/conversations/{conversation}`: a summary, naming the `for` it was asked with.
 async fn conversation(
     State(shared): State<Shared>,
     headers: HeaderMap,
@@ -708,39 +708,36 @@ impl Stub {
             .route("/v1/device/authorize", post(device_authorize))
             .route("/v1/oauth/token", post(token))
             .route("/v1/oauth/revoke", post(revoke))
-            .route("/api/v1/accounts", get(discovery))
-            .route("/api/v1/me", get(me))
-            .route("/api/v1/sync", get(sync))
-            .route("/api/v1/conversations/{conversation}", get(conversation))
+            .route("/v1/accounts", get(discovery))
+            .route("/v1/me", get(me))
+            .route("/v1/sync", get(sync))
+            .route("/v1/conversations/{conversation}", get(conversation))
             .route(
-                "/api/v1/conversations/{conversation}/messages/{code}",
+                "/v1/conversations/{conversation}/messages/{code}",
                 get(message),
             )
             .route(
-                "/api/v1/conversations/{conversation}/messages/{code}/receipts",
+                "/v1/conversations/{conversation}/messages/{code}/receipts",
                 post(receipt),
             )
-            .route("/api/v1/voices", get(voices))
+            .route("/v1/voices", get(voices))
+            .route("/v1/voices/{account}", get(voice).put(voice).delete(voice))
+            .route("/v1/speech", post(render))
+            .route("/v1/speech/transcriptions", post(transcribe))
             .route(
-                "/api/v1/voices/{account}",
-                get(voice).put(voice).delete(voice),
-            )
-            .route("/api/v1/speech", post(render))
-            .route("/api/v1/speech/transcriptions", post(transcribe))
-            .route(
-                "/api/v1/conversations/{conversation}/messages/{code}/speech",
+                "/v1/conversations/{conversation}/messages/{code}/speech",
                 get(listen),
             )
-            .route("/api/v1/conversations/{conversation}/messages", post(send))
+            .route("/v1/conversations/{conversation}/messages", post(send))
             .route(
-                "/api/v1/conversations/{conversation}/receipts",
+                "/v1/conversations/{conversation}/receipts",
                 post(bulk_receipt),
             )
             .route(
-                "/api/v1/presence/devices/{device}",
+                "/v1/presence/devices/{device}",
                 axum::routing::put(renew_presence),
             )
-            .route("/api/v1/presence/{account}", get(presence))
+            .route("/v1/presence/{account}", get(presence))
             .route("/files/{name}", get(attachment))
             .route("/live", get(|| async { StatusCode::NO_CONTENT }))
             .with_state(state.clone());

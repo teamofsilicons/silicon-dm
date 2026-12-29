@@ -128,6 +128,56 @@ test("a conversation opened at another name moves to its own address, keeps the 
   }
 });
 
+test("two sign-ins in one browser keep each tab's account on chat reads", async ({ browser }) => {
+  const { context, page } = await signedIn(browser, "ada");
+  try {
+    const first = page.waitForRequest(request => request.url().includes("/api/v1/sync?"));
+    await page.goto("/c");
+    const account = (await first).headers()["x-dm-account"];
+    expect(account).toBeTruthy();
+    const next = JSON.parse(helper("cookie", "bo")) as { name: string; value: string };
+    await context.addCookies([{ name: next.name, value: next.value, url: BASE }]);
+    const second = await context.newPage();
+    const other = second.waitForRequest(request => request.url().includes("/api/v1/sync?"));
+    await second.goto("/c");
+    const current = (await other).headers()["x-dm-account"];
+    expect(current).toBeTruthy();
+    expect(current).not.toBe(account);
+    for (const path of ["sync?include=updates", "chat-invitations", "chat-requests", "conversations", "presence/c:dmc-ada"]) {
+      const response = await context.request.get(`/api/api/v1/${path}`, { headers: sameOrigin({ "x-dm-account": account! }) });
+      expect(response.status()).toBe(409);
+      expect((await response.json()).data.error.code).toBe("account_changed");
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("session expiry leaves local drafts and the outbox for the next sign-in", async ({ browser }) => {
+  const group = await ownGroup(`Expiry ${stamp()}`);
+  const { context, page } = await signedIn(browser, "ada");
+  try {
+    await page.goto(`/c/${group.id}`);
+    await page.route(/\/messages$/, route => route.request().method() === "POST" ? route.abort("failed") : route.continue());
+    await field(page).fill(`Pending ${stamp()}`);
+    await field(page).press("Enter");
+    await field(page).fill(`Unsent ${stamp()}`);
+    const saved = () => page.evaluate(() => Object.keys(localStorage).filter(key => /^dm:(outbox|draft):v1:/.test(key)).sort());
+    await expect.poll(saved).toHaveLength(2);
+    const keys = await saved();
+    await page.route("**/auth/sign-out", route => route.fulfill({ status: 401 }));
+    await page.route(/\/sign-in\?/, route => route.fulfill({ contentType: "text/html", body: "<body></body>" }));
+    await page.getByRole("button", { name: /^Account menu, / }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "Sign out anyway" }).click();
+    await page.waitForURL(/\/sign-in\?reason=session_ended/);
+    expect(await saved()).toEqual(keys);
+  } finally {
+    await context.close();
+    await group.leave();
+  }
+});
+
 test("a draft sent in one tab leaves the other tab's field", async ({ browser }) => {
   const group = await ownGroup(`Tabs ${stamp()}`);
   const { context, page: first } = await signedIn(browser, "ada");

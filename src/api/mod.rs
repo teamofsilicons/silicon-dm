@@ -23,6 +23,7 @@ mod render;
 mod speech;
 mod stickers;
 mod sync;
+mod sync_updates;
 
 mod chat_requests;
 mod contacts;

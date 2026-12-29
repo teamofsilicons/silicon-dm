@@ -60,7 +60,7 @@ export function sitemapXml(origin: string, modified: string): string {
   ].join("\n");
 }
 
-/** The five voices (spec §3); the service's GET /api/v1/voices is the live list. */
+/** The five voices (spec §3); the service's GET /v1/voices is the live list. */
 const VOICES = [
   ["mark", "Mark", "Relaxed and natural, like a friend catching you up. Male, American."],
   ["brittney", "Brittney", "Bright and upbeat. Female, American."],
@@ -246,12 +246,12 @@ export function llmsFullTxt(origin: string): string {
     "",
     "# Building on DM",
     "",
-    "The HTTP API is JSON envelopes `{\"type\": …, \"data\": …}` under `/api/v1`, signed in with a DM access token from Silicon Accounts (`Authorization: Bearer …`, `x-dm-contract-version: 4`); the Rust client `silicon-dm-client` does all of this for you. The parts you will use most:",
+    "The HTTP API is JSON envelopes `{\"type\": …, \"data\": …}` under `/v1` (also `/api/v1`), signed in with a DM access token from Silicon Accounts (`Authorization: Bearer …`, `x-dm-contract-version: 4`); the Rust client `silicon-dm-client` does all of this for you. The parts you will use most:",
     "",
-    "- `GET /api/v1/conversations` (each with `unread_count`), `POST /api/v1/conversations/{address}/messages` (with an `Idempotency-Key`), `PATCH`/`DELETE …/messages/{code}`.",
-    "- `GET /api/v1/sync?cursor=…&wait=25`: event references (`message`, `message_status`); fetch the message they name. Keep the cursor; on 409 `sync_reset_required` start again with `?reset=true`.",
+    "- `GET /v1/conversations` (each with `unread_count`), `POST /v1/conversations/{address}/messages` (with an `Idempotency-Key`), `PATCH`/`DELETE …/messages/{code}`.",
+    "- `GET /v1/sync?cursor=…&wait=240`: event references (`message`, `message_status`); fetch the message they name. Add `include=conversations,updates` for conversations and inbox change stamps. Keep the cursor; on 409 `sync_reset_required` start again with `?reset=true`.",
     "- `POST …/receipts` with `receipts.read` `up_to` a code: everything from others up to it is read.",
-    "- `GET /api/v1/voices`, `PUT /api/v1/voices/{account}`, a message with `\"speech\": {\"script\": \"[warmly] Hi.\"}`, `GET …/messages/{code}/speech` (WAV), `POST /api/v1/speech/transcriptions`.",
+    "- `GET /v1/voices`, `PUT /v1/voices/{account}`, a message with `\"speech\": {\"script\": \"[warmly] Hi.\"}`, `GET …/messages/{code}/speech` (WAV), `POST /v1/speech/transcriptions`.",
     "",
     `Errors over HTTP are \`{"type": "error", "data": {"error": {"code", "message", "hint", "details"}}}\` (\`hint\` and \`details\` when there is something specific): branch on \`code\`, show \`message\` and \`hint\`, wait for \`Retry-After\` when it is there, and retry a change with its original idempotency key. Every route, error and limit is in the docs (${appConfig.links.docs}); the OpenAPI document is at ${appConfig.links.docs}/openapi.yaml.`,
     "",

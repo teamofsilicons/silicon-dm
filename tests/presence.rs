@@ -421,3 +421,83 @@ async fn activity_about_a_conversation_the_account_is_not_in_is_refused() -> Res
     );
     app.close().await
 }
+#[tokio::test]
+async fn optional_updates_follow_the_viewer_and_the_open_conversation() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let p = people(&app).await;
+    let ada = app.accounts.token(&p.ada);
+    let bob = app.accounts.token(&p.bob);
+    let cy = app.accounts.token(&p.cy);
+    let ab = converse(&app, &ada, "c:bob").await?;
+    let ac = converse(&app, &ada, "c:cyra").await?;
+    let query = |chat: &str| format!("/api/v1/sync?include=updates&reset=true&watch={chat}");
+    let ab_path = query(&ab);
+    let ac_path = query(&ac);
+    let snapshot = async |path: &str, token: &str| {
+        let page = app.get(path, token).await?;
+        expect_status(&page, StatusCode::OK)?;
+        Ok::<_, BoxError>(page.1["updates"].clone())
+    };
+    expect_status(&renew(&app, &ada, "one", json!({})).await?, StatusCode::OK)?;
+    let before = snapshot(&ab_path, &bob).await?;
+    let separate = snapshot(&ac_path, &cy).await?;
+    assert!(before["presence"].is_string());
+    assert!(app.get(&ab_path, &cy).await?.1.get("updates").is_none());
+    let stop = tokio_util::sync::CancellationToken::new();
+    let hub = tokio::spawn(
+        app.state
+            .sync
+            .clone()
+            .run(app.state.store.clone(), stop.clone()),
+    );
+    let head = app.get("/api/v1/sync?reset=true", &bob).await?;
+    let stamp = ["invitations", "requests", "presence"]
+        .map(|k| before[k].as_str().unwrap_or_default())
+        .join(".");
+    let path = format!(
+        "/api/v1/sync?include=updates&watch={ab}&since={stamp}&wait=240&cursor={}",
+        head.1["cursor"].as_str().ok_or("cursor")?
+    );
+    let typing = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        expect_status(
+            &renew(
+                &app,
+                &ada,
+                "one",
+                json!({"activity":"typing","conversation_id":ab}),
+            )
+            .await?,
+            StatusCode::OK,
+        )
+    };
+    let (notified, ()) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::try_join!(snapshot(&path, &bob), typing)
+    })
+    .await??;
+    stop.cancel();
+    hub.await?;
+    assert_ne!(notified["presence"], before["presence"]);
+    expect_status(
+        &app.post("/api/v1/chat-invitations", &ada, json!({"to":"c:bob"}))
+            .await?,
+        StatusCode::CREATED,
+    )?;
+    let after = snapshot(&ab_path, &bob).await?;
+    assert_ne!(before["presence"], after["presence"]);
+    assert_ne!(before["invitations"], after["invitations"]);
+    assert_eq!(before["requests"], after["requests"]);
+    sqlx::query(
+        "INSERT INTO chat_requests(id, recipient, sender) VALUES(gen_random_uuid(),'Pb2','Pa1')",
+    )
+    .execute(app.state.store.pool())
+    .await?;
+    assert_ne!(
+        after["requests"],
+        snapshot(&ab_path, &bob).await?["requests"]
+    );
+    assert_eq!(separate, snapshot(&ac_path, &cy).await?);
+    let ordinary = app.get("/api/v1/sync?reset=true", &bob).await?;
+    assert!(ordinary.1.get("updates").is_none());
+    app.close().await
+}

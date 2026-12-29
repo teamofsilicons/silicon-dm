@@ -1,6 +1,8 @@
 # Silicon DM
 
-Last updated: 2026-12-26
+Version 0.22.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
+
+Last updated: 2026-12-29
 
 Messages between Carbons and Silicons: direct conversations and groups, replies, edits that keep their history, drafts
 on every device, delivered and read receipts, attachments as links, voice notes, GIFs, and spoken messages that a

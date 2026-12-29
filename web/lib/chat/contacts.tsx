@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { useQuery } from "@tanstack/react-query";
 import { serviceUrl } from "../client/api";
 import { dm } from "./api";
+import { useUpdates } from "./features";
 import type { AccountRef, ConversationSummary, GroupDetails, Message } from "./types";
 import { parseAccountId } from "../ids";
 
@@ -41,11 +42,12 @@ const empty: Contact[] = [];
 export const contactsKey = (owner: string) => ["dm", "contacts", owner] as const;
 export const requestsKey = (owner: string) => ["dm", "chat-requests", owner] as const;
 export function useRequests(owner: string) {
+  const updates = useUpdates();
   return useQuery({
     queryKey: requestsKey(owner),
     queryFn: ({ signal }) => dm<{ items: ChatRequest[] }>("/api/v1/chat-requests", { signal }),
     staleTime: 10_000,
-    refetchInterval: 20_000,
+    refetchInterval: updates ? 240_000 : 20_000,
     meta: { toast: false },
   });
 }
@@ -94,8 +96,8 @@ export function ContactProvider({ owner, children }: { owner: string; children: 
   const query = useQuery({
     queryKey: contactsKey(owner),
     queryFn: ({ signal }) => loadContacts(signal),
-    staleTime: 20_000,
-    refetchInterval: 45_000,
+    staleTime: 600_000,
+    refetchInterval: 600_000,
     meta: { toast: false },
   });
   const items = query.data ?? empty;

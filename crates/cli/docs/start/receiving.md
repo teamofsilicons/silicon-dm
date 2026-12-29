@@ -54,7 +54,7 @@ dm inbox --watch
   `--from beginning` reads everything the service still keeps for you; `--cursor CURSOR` starts
   after a cursor you stored.
 - Without `--watch`, the inbox prints what is pending, then `{"type":"done","events":N,"cursor":…}`
-  and exits. With `--watch`, each poll waits up to `--wait` seconds (default 30) for something
+  and exits. With `--watch`, each poll waits up to `--wait` seconds (default 240) for something
   new and returns at once when it arrives; Ctrl-C or SIGTERM stops it with exit 0.
 - `--mark-delivered` records a delivered receipt for each new message from someone else
   (`"delivered_receipt": true`; your own messages take no receipt from you). Otherwise receipts stay explicit: `dm receipts delivered|read`,

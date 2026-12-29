@@ -251,6 +251,32 @@ async fn a_token_from_the_cutoffs_own_second_is_decided_by_silicon_accounts() ->
 }
 
 #[tokio::test]
+async fn ordinary_reads_share_one_check_and_unknown_sign_ins_need_accounts() -> Result<(), BoxError>
+{
+    let app = TestApp::start().await?;
+    let ada = TestAccount::carbon("a8K", "c:ada");
+    app.accounts.add_account(&ada).await;
+    let token = app.accounts.token(&ada);
+    app.accounts
+        .introspection_of(&token, true, "a8K", Some(1))
+        .await;
+    app.accounts
+        .introspection_of(&token, false, "a8K", None)
+        .await;
+    for _ in 0..100 {
+        expect_status(&app.get("/api/v1/me", &token).await?, StatusCode::OK)?;
+    }
+    app.accounts.server.verify().await;
+    app.accounts.server.reset().await;
+    let other = app.accounts.token_with(&ada, &json!({"fid":"other"}));
+    expect_status(
+        &app.get("/api/v1/me", &other).await?,
+        StatusCode::SERVICE_UNAVAILABLE,
+    )?;
+    app.close().await
+}
+
+#[tokio::test]
 async fn sensitive_routes_never_rest_on_a_cached_live_answer() -> Result<(), BoxError> {
     let app = TestApp::start().await?;
     let ada = TestAccount::carbon("a8K", "c:ada");
@@ -601,6 +627,17 @@ async fn the_websites_own_pages_sign_in_with_their_cookie() -> Result<(), BoxErr
     // Longer than a kilobyte: compressed for whoever can read that.
     assert_eq!(headers["content-encoding"], "gzip");
     assert_eq!(body[..2], [0x1f, 0x8b]);
+
+    for path in [
+        "/api/v1/sync",
+        "/api/v1/chat-invitations",
+        "/api/v1/chat-requests",
+    ] {
+        let other_tab = request(Method::GET, path, &website)
+            .header("x-dm-account", "B0b")
+            .body(Body::empty())?;
+        assert_eq!(app.raw(other_tab).await?.0, StatusCode::CONFLICT);
+    }
 
     // A change from the website is one like any other; from another page it is signed out, and
     // that page may not read an answer to a cookie either.

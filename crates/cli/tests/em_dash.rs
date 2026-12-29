@@ -120,7 +120,7 @@ async fn cli_normalizes_silicon_text_before_queueing_and_checks_final_length() -
             config.profiles.insert(session_key("default"), profile);
             Ok(())
         })?;
-        Mock::given(method("GET")).and(path("/api/v1/conversations"))
+        Mock::given(method("GET")).and(path("/v1/conversations"))
             .respond_with(response(json!({"items":[{"id":conversation,"participants":[{"type":"carbon","id":"reader"}],"last_message":null,"created_at":"now","updated_at":"now"}]})))
             .mount(&server).await;
         Mock::given(path("/status"))

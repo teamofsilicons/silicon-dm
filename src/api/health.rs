@@ -16,6 +16,7 @@ use crate::application::state::AppState;
 /// The health routes alone.
 pub(crate) fn build_health_router(state: AppState) -> Router {
     Router::new()
+        .route("/health", get(running))
         .route("/healthz", get(running))
         .route("/readyz", get(can_work))
         .layer(from_fn_with_state(state.clone(), leave_connections))
@@ -24,7 +25,7 @@ pub(crate) fn build_health_router(state: AppState) -> Router {
 
 /// `GET /healthz`: the process runs. It asks nobody else.
 async fn running() -> impl IntoResponse {
-    answer(StatusCode::OK, "running")
+    ([(header::CACHE_CONTROL, "no-store")], "ok")
 }
 
 /// `GET /readyz`: this process takes requests and its database answers. A slow neighbour, such

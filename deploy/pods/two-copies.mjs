@@ -62,7 +62,7 @@ async function arrives(name, listen, token, act, wanted) {
   const waiting = (async () => {
     const until = Date.now() + 10_000;
     while (Date.now() < until) {
-      const page = await call(listen, 'GET', `/api/v1/sync?include=conversations&wait=9&cursor=${encodeURIComponent(cursor)}`, { token });
+      const page = await call(listen, 'GET', `/api/v1/sync?include=conversations&wait=240&cursor=${encodeURIComponent(cursor)}`, { token });
       cursor = page.data.cursor;
       if (page.data.events?.some(wanted)) return Date.now();
     }
@@ -213,7 +213,7 @@ async function load() {
         ? await request(copy, 'POST', '/api/v1/messages', ada, { type: 'message.create', data: { recipient_id: 'c:ben', message: `Load ${turn}` } })
         : kind === 'speak'
           ? await request(copy, 'POST', '/api/v1/speech', ada, { type: 'speech.render', data: { script: `A long one. ${'word '.repeat(60)}${randomUUID()}` } })
-          : await request(copy, 'GET', kind === 'wait' ? '/api/v1/sync?wait=20' : at(talk, '/messages'), bo);
+          : await request(copy, 'GET', kind === 'wait' ? '/api/v1/sync?wait=240' : at(talk, '/messages'), bo);
       if (answer.error || answer.status >= 500 || (answer.status >= 400 && kind !== 'speak')) failed.push(`${kind} at ${copy.base}: ${answer.error ?? `${answer.status} ${answer.body.slice(0, 200)}`}`);
       else { copy.ok += 1; copy.last = Date.now(); if (kind === 'send') sent.push(JSON.parse(answer.body).data['message-id']); }
       if (kind === 'speak') await sleep(2500);

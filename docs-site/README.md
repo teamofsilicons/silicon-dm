@@ -1,6 +1,8 @@
 # Silicon DM docs site
 
-Last updated: 2026-12-26
+Version 0.22.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
+
+Last updated: 2026-12-29
 
 Builds [docs.dm.teamofsilicons.com](https://docs.dm.teamofsilicons.com) from `../docs`. No credentials are needed.
 

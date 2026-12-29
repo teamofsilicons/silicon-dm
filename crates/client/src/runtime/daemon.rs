@@ -12,7 +12,7 @@ use fs2::FileExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, RwLock,
@@ -104,16 +104,13 @@ struct RuntimeContext {
 /// A pooled connection can silently die while the machine sleeps. The pool
 /// records the wall-clock time of its last successful exchange; the monotonic
 /// clock does not advance during sleep, so only wall-clock time can reveal it.
-/// A gap longer than the keepalive cadence replaces the pool before use.
+/// A gap longer than the idle limit replaces the pool before use.
 struct Pool {
     client: RwLock<reqwest::Client>,
     last_ok: AtomicU64,
 }
-/// Keepalive ping cadence while any profile is logged in; well inside common
-/// load-balancer idle limits (60 s by default on AWS ALB).
-const KEEPALIVE: Duration = Duration::from_secs(20);
 /// A pool idle for longer than this (in wall-clock seconds) is presumed dead.
-const STALE_POOL_SECS: u64 = 45;
+const STALE_POOL_SECS: u64 = 300;
 impl Pool {
     fn new() -> Result<Self> {
         Ok(Self {
@@ -143,9 +140,6 @@ impl Pool {
     }
     fn touch(&self) {
         self.last_ok.store(store::now(), Ordering::Relaxed);
-    }
-    fn idle_for(&self) -> u64 {
-        store::now().saturating_sub(self.last_ok.load(Ordering::Relaxed))
     }
 }
 /// A profile client that sends through the relay's shared pool.
@@ -846,49 +840,29 @@ fn schedule(
     }
 }
 
-/// Background upkeep that keeps the send path free of network setup:
-/// refreshes access tokens well before they expire, keeps one warm connection
-/// per backend and replaces the pool after sleep. None of this runs while a
-/// command waits.
 async fn maintenance(host: Arc<Host>) {
     let mut timer = tokio::time::interval(Duration::from_secs(5));
     let mut last_tick = store::now();
-    // Open a connection as soon as the relay starts so its first send is warm.
-    let mut warm_now = true;
     loop {
         timer.tick().await;
         let now = store::now();
         // The monotonic timer pauses during sleep; wall-clock time does not.
         if now.saturating_sub(last_tick) > 15 {
             host.http.reset();
-            warm_now = true;
         }
         last_tick = now;
         let tenants: Vec<_> = host.homes().values().cloned().collect();
-        let mut backends = BTreeSet::new();
         for tenant in &tenants {
             let context = &tenant.context;
             let Ok(config) = context.store.load() else {
                 continue;
             };
             for (key, profile) in config.profiles.iter().filter(|(_, p)| p.signed_in()) {
-                backends.insert(profile.base_url.clone());
                 // Refresh at 80% of the token's lifetime, at most five minutes early.
                 let lifetime = profile.tokens.as_ref().map_or(0, |t| t.expires_in);
                 let margin = (lifetime / 5).clamp(60, 300);
                 if profile.expires_at <= now + margin {
                     let _ = context.store.fresh_profile_within(key, margin).await;
-                }
-            }
-        }
-        if warm_now || host.http.idle_for() >= KEEPALIVE.as_secs() {
-            warm_now = false;
-            let http = host.http.get();
-            for base in &backends {
-                if let Ok(client) = crate::Client::new(base)
-                    && client.with_http_client(http.clone()).warm().await.is_ok()
-                {
-                    host.http.touch();
                 }
             }
         }
@@ -1090,7 +1064,7 @@ mod tests {
         let activity_count = activities.clone();
         let send_count = sends.clone();
         let router = Router::new()
-            .route("/api/v1/presence/devices/outgoing-device", axum::routing::put(move || {
+            .route("/v1/presence/devices/outgoing-device", axum::routing::put(move || {
                 let count = activity_count.clone();
                 async move {
                     count.fetch_add(1, Ordering::SeqCst);
@@ -1099,7 +1073,7 @@ mod tests {
                     }}})))
                 }
             }))
-            .route("/api/v1/conversations/c:alice::c:bob/messages", post(move |headers: HeaderMap, Json(body): Json<Value>| {
+            .route("/v1/conversations/c:alice::c:bob/messages", post(move |headers: HeaderMap, Json(body): Json<Value>| {
                 let count = send_count.clone();
                 async move {
                     assert_eq!(headers["idempotency-key"], "following-send");
@@ -1177,7 +1151,7 @@ mod tests {
         let sends = Arc::new(AtomicUsize::new(0));
         let counter = sends.clone();
         let router = Router::new().route(
-            "/api/v1/conversations/c:alice::c:carol/messages",
+            "/v1/conversations/c:alice::c:carol/messages",
             post(move |Json(body): Json<Value>| {
                 let counter = counter.clone();
                 async move {
@@ -1382,7 +1356,7 @@ mod tests {
             let entered_handler = entered.clone();
             let released_handler = released.clone();
             let router = Router::new().route(
-                "/api/v1/conversations",
+                "/v1/conversations",
                 axum::routing::any(move |headers: HeaderMap| {
                     let entered = entered_handler.clone();
                     let released = released_handler.clone();
@@ -1718,7 +1692,7 @@ mod tests {
         let unexpected = Arc::new(AtomicUsize::new(0));
         let sends_handler = sends.clone();
         let unexpected_handler = unexpected.clone();
-        let router = Router::new().route("/api/v1/conversations", post(move |headers: HeaderMap, Json(body): Json<Value>| {
+        let router = Router::new().route("/v1/conversations", post(move |headers: HeaderMap, Json(body): Json<Value>| {
             let sends = sends_handler.clone();
             async move {
                 assert_eq!(headers["idempotency-key"], "stable-outgoing-key");
@@ -1732,8 +1706,6 @@ mod tests {
                 }})).into_response()
             }
         }))
-        // The relay keeps its pooled connection warm; this is not delivery.
-        .route("/live", get(|| async { StatusCode::NO_CONTENT }))
         .fallback(move || {
             let counter = unexpected_handler.clone();
             async move { counter.fetch_add(1, Ordering::SeqCst); StatusCode::NOT_FOUND }

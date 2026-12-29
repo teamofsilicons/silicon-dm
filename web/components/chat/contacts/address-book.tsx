@@ -1,6 +1,6 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Button } from "@teamofsilicons/silicon-ui/button";
@@ -173,6 +173,9 @@ export function AddressBookPage() {
     router = useRouter(),
     client = useQueryClient(),
     start = useStartConversation();
+  useEffect(() => {
+    void client.invalidateQueries({ queryKey: contactsKey(book.owner) });
+  }, [client, book.owner]);
   const peer = params.get("person"),
     requestId = params.get("request"),
     [q, setQ] = useState(""),

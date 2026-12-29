@@ -718,6 +718,21 @@ impl PostgresStore {
         .await?)
     }
 
+    /// How long until a waiting render is due: its next attempt, or the end of the lease of a
+    /// worker that is gone. `None` when nothing waits.
+    ///
+    /// # Errors
+    /// Database failures.
+    pub async fn next_speech_due(&self) -> AppResult<Option<Duration>> {
+        let seconds: Option<f64> = sqlx::query_scalar(
+            "SELECT extract(epoch FROM min(greatest(next_attempt_at, lease_expires_at))
+                - clock_timestamp())::float8 FROM speech_renders WHERE status = 'pending'",
+        )
+        .fetch_one(self.pool())
+        .await?;
+        Ok(seconds.map(super::rows::wait_of))
+    }
+
     /// Leases renders that are due.
     ///
     /// # Errors

@@ -130,6 +130,10 @@ async fn every_api_route_needs_the_accounts_own_sign_in() -> Result<(), BoxError
     assert_eq!(contracts.1["identity"]["provider"], "silicon-accounts");
     assert_eq!(contracts.1["identity"]["app_id"], "dm");
     assert_eq!(contracts.1["compatibility"][0]["http"], 4);
+    for entry in contracts.1["contracts"].as_array().ok_or("contracts")? {
+        assert!(entry.get("requests").is_none());
+        assert!(entry.get("last_request_at").is_none());
+    }
     // An explicit older contract is refused with the versions DM speaks.
     let old = app
         .call(
@@ -144,6 +148,8 @@ async fn every_api_route_needs_the_accounts_own_sign_in() -> Result<(), BoxError
     assert_eq!(old.1["error"]["code"], "unsupported_contract");
     // The IAM-era routes are gone.
     for retired in [
+        "/api/v1/ws",
+        "/api/v1/ws/shared",
         "/api/v1/iam",
         "/api/v1/auth/me",
         "/api/v1/testing-environments",
@@ -365,7 +371,7 @@ async fn reports_and_diagnostics_are_kept_per_account() -> Result<(), BoxError> 
 }
 
 #[tokio::test]
-async fn requests_are_counted_in_memory_and_written_together() -> Result<(), BoxError> {
+async fn active_contracts_are_read_only_and_retirement_is_observed() -> Result<(), BoxError> {
     let mut app = TestApp::start().await?;
     let ada = TestAccount::carbon("a8K", "c:ada");
     app.accounts.add_account(&ada).await;
@@ -380,19 +386,16 @@ async fn requests_are_counted_in_memory_and_written_together() -> Result<(), Box
         )
         .fetch_one(&pool)
     };
+    let before = counted().await?;
     for _ in 0..5 {
         expect_status(&app.get("/api/v1/me", &token).await?, StatusCode::OK)?;
     }
-    assert_eq!(
-        counted().await?,
-        1,
-        "the first request writes, the rest wait"
-    );
+    assert_eq!(counted().await?, before);
     tokio::time::sleep(every).await;
     expect_status(&app.get("/api/v1/me", &token).await?, StatusCode::OK)?;
-    assert_eq!(counted().await?, 6, "no request is lost");
+    assert_eq!(counted().await?, before);
 
-    // A contract retired meanwhile is refused from the next write on, and stays refused.
+    // A contract retired meanwhile is refused from the next check on.
     sqlx::query(
         "UPDATE dm.contract_versions SET status = 'sunset', deprecated_at = clock_timestamp()
          WHERE family = 'http' AND version = 4",
@@ -445,5 +448,40 @@ async fn an_old_photo_link_is_handed_out_as_it_is_now_and_stays_saved_as_it_was(
         .fetch_one(app.state.store.pool())
         .await?;
     assert_eq!(kept, old);
+    app.close().await
+}
+#[tokio::test]
+async fn both_api_bases_share_the_contract_and_idempotency_namespace() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let ada = TestAccount::carbon("a8K", "c:ada");
+    app.accounts.add_account(&ada).await;
+    let token = app.accounts.token(&ada);
+    let mut responses = Vec::new();
+    for base in ["/v1", "/api/v1"] {
+        let result = app
+            .call(
+                Method::POST,
+                &format!("{base}/groups"),
+                Some(&token),
+                Some(json!({"name":"Shared"})),
+                &[("idempotency-key", "shared-alias-key".into())],
+            )
+            .await?;
+        expect_status(&result, StatusCode::CREATED)?;
+        responses.push(result.1);
+        let invalid = app.get(&format!("{base}/sync?wait=241"), &token).await?;
+        expect_status(&invalid, StatusCode::UNPROCESSABLE_ENTITY)?;
+        let refused = app
+            .call(
+                Method::GET,
+                &format!("{base}/me"),
+                Some(&token),
+                None,
+                &[("x-dm-contract-version", "3".into())],
+            )
+            .await?;
+        expect_status(&refused, StatusCode::NOT_ACCEPTABLE)?;
+    }
+    assert_eq!(responses[0], responses[1]);
     app.close().await
 }

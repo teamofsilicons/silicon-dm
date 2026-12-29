@@ -1,5 +1,5 @@
 /**
- * The sync loop: one per browser tab, long-polling GET /api/v1/sync?wait=25 for event references and applying each
+ * The sync loop: one per browser tab, long-polling GET /api/v1/sync for event references and applying each
  * one to the cached state (the message is fetched once and put in place; the conversation's row moves up with its new
  * preview, time and unread count; a conversation the list does not have yet brings a refresh of the list, one for the
  * whole burst). The cursor is kept in sessionStorage, so a reload continues where the tab was; a new tab starts at the
@@ -29,13 +29,14 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/errors";
-import { getConversation, getMessage, syncPage } from "./api";
+import { getConversation, getMessage, syncPage, type Contracts } from "./api";
 import { applyMessageToSummaries, applyReadToSummaries, dropSummary, replaceSummary, summariesOf, upsertMessage, type ConversationPages, type MessagePages } from "./cache";
-import { contractsQuery, offersConversationEvents, offersScopedActivity, setConversationEventsActive, setScopedActivity } from "./features";
+import { contractsQuery, offersConversationEvents, offersScopedActivity, setConversationEventsActive, setScopedActivity, setUpdatesActive } from "./features";
+import { onConversationChange, watchedConversation } from "./presence";
 import { chatKeys } from "./keys";
 import { failureOfMessage, fetchInOrder, planConversationEvents, planFeed, SeenEvents, syncDelay, type ConversationPlan, type MessageRef, type ReadRef } from "./sync-plan";
 import { readText, writeText } from "./storage";
-import type { AccountRef, ConversationSummary, Message } from "./types";
+import type { AccountRef, ConversationSummary, Message, SyncPage } from "./types";
 import { sameAccount } from "./address";
 
 export interface IncomingInfo {
@@ -292,6 +293,13 @@ export async function runSync(options: SyncOptions, signal: AbortSignal): Promis
   let expired = false;
   // Conversation events: asked for once the contracts announce them (null until they have answered).
   let events: boolean | null = null;
+  let updates = false;
+  let previous: SyncPage["updates"];
+  let refusedWatch: string | null = null;
+  const unsubscribe = onConversationChange(() => {
+    refusedWatch = null;
+    if (updates) wakeFromTing();
+  });
 
   // Errors the service answered for each message, so one that keeps failing does not hold the feed (MESSAGE_ATTEMPTS).
   const failed = new Map<string, number>();
@@ -358,11 +366,11 @@ export async function runSync(options: SyncOptions, signal: AbortSignal): Promis
   };
 
   while (!signal.aborted) {
+    const watch = watchedConversation();
     try {
       if (events === null) {
         events = await conversationEventsOffered(queryClient);
-        // On as soon as the service offers them (a long poll may take 25 s to answer the first time), so the slower
-        // checks step back at once; off again if the feed refuses them.
+        updates = !!events && queryClient.getQueryData<Contracts>(contractsQuery.queryKey)?.features?.sync_updates === true;
         setConversationEventsActive(events === true);
       }
       const include = events ? "conversations" as const : undefined;
@@ -373,8 +381,26 @@ export async function runSync(options: SyncOptions, signal: AbortSignal): Promis
         refetchAfterReset(queryClient, expired);
         expired = false;
       }
-      const page = await pollSync({ cursor, wait: more ? 0 : WAIT_SECONDS, include }, signal);
+      const watching = updates && watch !== refusedWatch ? watch : null;
+      const since = previous && `${previous.invitations}.${previous.requests}.${previous.presence}`;
+      const page = await pollSync({
+        cursor, wait: more || (updates && !since) ? 0 : updates ? 240 : WAIT_SECONDS,
+        include: updates ? "conversations,updates" : include, watch: watching, since: updates ? since : undefined,
+      }, signal);
       if (page === TING_INTERRUPTED) continue;
+      if (signal.aborted) break;
+      if (updates && page.updates) {
+        // A new tab has no stamps. Reconcile its first snapshot too: the initial
+        // list may have loaded just before an invitation arrived.
+        if (previous?.invitations !== page.updates.invitations) void queryClient.invalidateQueries({ queryKey: chatKeys.chatInvitations });
+        if (previous?.requests !== page.updates.requests) void queryClient.invalidateQueries({ queryKey: ["dm", "chat-requests", account] });
+        if (watching && previous?.presence !== page.updates.presence) {
+          void queryClient.invalidateQueries({ predicate: q => q.queryKey[0] === "dm" && q.queryKey[1] === "presence" && q.queryKey[3] === watching });
+        }
+        previous = page.updates;
+        setUpdatesActive(!refusedWatch);
+        if (watch !== watchedConversation()) continue;
+      }
       const plan = planConversationEvents(page.events, seen);
       await applyConversationPlan(queryClient, plan, signal, options.onConversationGone);
       for (const id of plan.eventIds) seen.add(id);
@@ -402,6 +428,17 @@ export async function runSync(options: SyncOptions, signal: AbortSignal): Promis
       if (signal.aborted) break;
       const failure = ApiError.from(error);
       if (failure.status === 401) break;
+      if (updates && watch && !refusedWatch && [403, 404].includes(failure.status)) {
+        refusedWatch = watch;
+        setUpdatesActive(false);
+        continue;
+      }
+      if (updates && failure.status === 422) {
+        // An older copy during rollout: keep the message cursor and resume polling.
+        updates = false;
+        setUpdatesActive(false);
+        continue;
+      }
       if (failure.status === 422 && events && failure.details.field === "include") {
         // A service that does not take `include` after all: read messages only, and let the slower checks keep up.
         events = false;
@@ -417,9 +454,13 @@ export async function runSync(options: SyncOptions, signal: AbortSignal): Promis
         continue;
       }
       failures += 1;
+      setUpdatesActive(false);
+      previous = undefined;
       await sleep(syncDelay(failures), signal);
     }
   }
+  unsubscribe();
+  setUpdatesActive(false);
   setConversationEventsActive(false);
 }
 

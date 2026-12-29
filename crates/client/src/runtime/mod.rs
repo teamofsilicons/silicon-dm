@@ -82,7 +82,7 @@ impl SignInTarget {
         let api_url = crate::api_base(api_url)?
             .as_str()
             .trim_end_matches('/')
-            .trim_end_matches("/api/v1")
+            .trim_end_matches("/v1")
             .to_owned();
         Ok(Self {
             profile: profile.into(),
@@ -327,7 +327,7 @@ impl LocalRuntime {
         )?)
     }
 
-    /// Asks the DM service (`GET /api/v1/accounts`, no credential) which Silicon Accounts and
+    /// Asks the DM service (`GET /v1/accounts`, no credential) which Silicon Accounts and
     /// app id it trusts, before a single-use code or token is spent. A service that trusts
     /// another Silicon Accounts or app id, or predates Silicon Accounts, is refused; an
     /// unreachable one is reported and signing in goes ahead.
@@ -527,7 +527,7 @@ impl LocalRuntime {
     }
 
     /// `dm login status`: refreshes the sign-in when needed and confirms it with
-    /// `GET /api/v1/me` (`verified: true`, current id and name). A service that cannot be
+    /// `GET /v1/me` (`verified: true`, current id and name). A service that cannot be
     /// reached leaves the stored sign-in reported unverified with a warning; a sign-in Silicon
     /// Accounts ended reports `authenticated: false`.
     pub async fn login_status(&self, name: &str) -> Result<Value> {

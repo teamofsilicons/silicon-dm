@@ -1,6 +1,6 @@
 # Silicon DM website
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 The chat app Carbons use: conversations at `/c`, a conversation at `/c/<address>`, the settings at `/settings`.
 Next.js 16, React 19 and Silicon UI (the npm package `@teamofsilicons/silicon-ui`). `components/chat/README.md` is the map of the chat (routes, frame, data, keyboard,
@@ -106,7 +106,8 @@ Testing section has the rules for running beside others on one stack.
 
 ## Deployment
 
-Production runs on Vercel, as the project `silicon-dm-web` (`vercel.json`): `../docs/operations/deployment.md` has how
+Production runs on Vercel, as the project `silicon-dm-web` (`vercel.json`). The website job moves
+the `website` branch after the service is ready. `../docs/operations/deployment.md` has how
 to upgrade it, its settings and the checks after a deployment. `NEXT_OUTPUT=standalone` builds a server to run yourself
 (`node server.js`). When it starts, `instrumentation.ts` runs `prepareServer` (`lib/server/briefcase.ts`):
 from its first request a request's body may take a day (Node's own limit is 5 minutes) and idle connections are kept
@@ -117,6 +118,9 @@ deployment. Sign-in redirects, refreshed sessions, writes, uploads and sign-out 
 deploying is a deliberate step a Carbon takes (`../docs/operations/deployment.md`), never part of these tests.
 
 ## Durable browser sessions
+
+Each tab sends `X-DM-Account` with its original account uuid, including on retries through the proxy.
+An account change reloads the workspace. Session expiry leaves drafts and the outbox in place.
 
 `lib/server/refresh-store.ts` and `refresh-state.ts` hold the current session and a random refresh operation key before
 calling Accounts. A compare-and-set update prevents late responses from overwriting newer tokens or a saved sign-out.

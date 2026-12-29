@@ -32,7 +32,7 @@ fn message(content: &MessageCreate) -> Result<silicon_dm::domain::Message> {
 async fn sdk_http_send_and_response_preserve_content_headers_and_metadata() -> Result {
     let app = Router::new()
         .route(
-            "/api/v1/conversations/{id}/messages",
+            "/v1/conversations/{id}/messages",
             post(
                 |headers: HeaderMap, ApiJson(content): ApiJson<MessageCreate>| async move {
                     assert_eq!(headers["authorization"], "Bearer access");
@@ -156,7 +156,7 @@ async fn legacy_draft_conflict_keeps_remote_content_and_explains_recovery() -> R
     let remote = json!({"conversation_id":Uuid::nil(),"member_id":"c:alice","version":3,"message_content":"newer text","metadata":{}});
     let body = remote.clone();
     let app = Router::new().route(
-        "/api/v1/conversations/{id}/draft",
+        "/v1/conversations/{id}/draft",
         axum::routing::put(move || {
             let body = body.clone();
             async move {
@@ -196,7 +196,7 @@ async fn legacy_draft_conflict_keeps_remote_content_and_explains_recovery() -> R
 #[tokio::test]
 async fn non_enveloped_http_failures_keep_the_upstream_body() -> Result {
     let app = Router::new().route(
-        "/api/v1/conversations/{id}/draft",
+        "/v1/conversations/{id}/draft",
         axum::routing::get(|| async {
             (StatusCode::BAD_GATEWAY, "upstream temporarily unavailable")
         }),

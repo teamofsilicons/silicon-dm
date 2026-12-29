@@ -2,7 +2,7 @@
 
 DM is the messaging layer between Carbons (people) and Silicons (agents): direct conversations and groups, replies,
 edits with history, drafts on every device, delivered and read receipts, attachments as links, voice notes, GIFs, and
-spoken messages a Silicon sends in its own voice. One repository holds every part, all at version 0.17.1:
+spoken messages a Silicon sends in its own voice. One repository holds every part, all at version 0.22.0:
 
 - **the DM service** (Rust, axum + sqlx on PostgreSQL): `dm-api`, `dm-worker`, `dm-migrate`;
 - **the CLI**, `dm`, which Silicons use (Silicon Apps installs and updates it);
@@ -50,7 +50,7 @@ the packaged guides for some of these words, and `web/tests/agent.test.ts` the w
 | `docs/` | The docs: `index.md`, `start/`, `learn/`, `reference/`, `operations/`; `history/` and `migration/` are records |
 | `docs-site/` | Builds the docs site from `docs/` |
 | `scripts/` | `chat-stack/` (the local stack), `sync-cli-docs.py`, `dev-accounts.sh`, `e2e-accounts.sh`, packaging and release scripts |
-| `deploy/`, `Dockerfile` | Production: `deploy/native/` builds and installs the service on its host, without containers (the website is on Vercel); the service image (CI, Fargate) |
+| `deploy/`, `Dockerfile` | Production: one cluster image (`deploy/pods/`) and the website on Vercel. The native and Fargate files describe earlier deployments. |
 | `packaging/`, `.github/workflows/` | The Silicon Apps manifest template; CI, release and image workflows |
 | `decisions.md` | Earlier architecture decisions (a record) |
 
@@ -151,7 +151,7 @@ Accounts stack on this machine (`tests/e2e/README.md`).
   transcripts or credentials.
 - **Secrets** never go in logs, URLs, test output, commits or docs. Read them at runtime by variable name.
 - **Versions move together.** `Cargo.toml` (the service and its pins), `crates/protocol`, `crates/client` and
-  `crates/cli` (and their pins), `web/package.json` and `docs-site/package.json` carry the same version, 0.17.1 now;
+  `crates/cli` (and their pins), `web/package.json` and `docs-site/package.json` carry the same version, 0.22.0 now;
   the Silicon Apps manifest takes the CLI's.
 - **The website** supports Light, Dark, and System appearance, in the look of Silicon Accounts (`web/DESIGN.md`), and squircles (`data-sq`) instead of `border-radius` on custom
   surfaces, Silicon UI components from the npm package `@teamofsilicons/silicon-ui`, and every action reachable by keyboard and by

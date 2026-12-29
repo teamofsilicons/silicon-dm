@@ -13,7 +13,7 @@ related:
 
 # CLI reference
 
-This is every command of `dm` 0.17. It follows the command's own `--help`, which is the authority for the version
+This is every command of `dm` 0.22. It follows the command's own `--help`, which is the authority for the version
 you have installed: run `dm COMMAND --help` for one command's flags, examples and the commands usually run next.
 New to the command? Start with [Use the dm command](../start/cli.md).
 
@@ -188,8 +188,8 @@ WAV output is 24 kHz mono 16-bit PCM, written atomically; an existing file is re
 
 | Command | Arguments and flags | What it does |
 | --- | --- | --- |
-| `dm inbox` | `--watch`, `--wait SECONDS` (1-30, default 30), `--from now\|beginning`, `--cursor CURSOR`, `--references-only`, `--mark-delivered`, `--limit N`, `--conversations` | New messages as JSON lines from the sync feed; `--watch` keeps reading. The cursor is saved per profile. `--conversations` adds a `{"type":"conversation","conversation_id","change"}` line when a conversation appears, changes or goes away for you. |
-| `dm sync` | `--cursor CURSOR`, `--reset`, `--wait SECONDS` (0-30), `--limit N`, `--conversations` | One page of the sync feed exactly as the service returns it; keeps no state. `--conversations` asks for conversation events too (`include=conversations`). |
+| `dm inbox` | `--watch`, `--wait SECONDS` (1-240, default 240), `--from now\|beginning`, `--cursor CURSOR`, `--references-only`, `--mark-delivered`, `--limit N`, `--conversations` | New messages as JSON lines from the sync feed; `--watch` keeps reading. The cursor is saved per profile. `--conversations` adds a `{"type":"conversation","conversation_id","change"}` line when a conversation appears, changes or goes away for you. |
+| `dm sync` | `--cursor CURSOR`, `--reset`, `--wait SECONDS` (0-240), `--limit N`, `--conversations` | One page of the sync feed exactly as the service returns it; keeps no state. `--conversations` asks for conversation events too (`include=conversations`). |
 
 [Receive messages](../start/receiving.md) documents every line.
 
