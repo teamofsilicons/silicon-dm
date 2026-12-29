@@ -31,7 +31,7 @@ pub(super) struct SyncQuery {
     reset: bool,
     /// Seconds to wait for a new event when there is none yet (0 to 240).
     wait: Option<u16>,
-    /// Extra kinds of events, comma-separated: `conversations`. Opt-in, so a client that
+    /// Extra kinds, comma-separated: `conversations` and `updates`. Opt-in, so a client that
     /// does not know an event kind never receives one.
     include: Option<String>,
     watch: Option<String>,
@@ -41,8 +41,8 @@ pub(super) struct SyncQuery {
 /// The event kinds a client may add with `include`.
 pub(crate) const INCLUDABLE: [&str; 2] = ["conversations", "updates"];
 
-/// Whether `include` asks for conversation events; anything it names that DM does not have
-/// is refused, so a typo is not silently a feed without them.
+/// Whether `include` asks for conversation events and change stamps. Unknown names
+/// are refused, so a typo is not silently a feed without them.
 fn includes(include: Option<&str>) -> AppResult<(bool, bool)> {
     let mut updates = false;
     let mut conversations = false;

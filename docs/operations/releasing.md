@@ -22,7 +22,7 @@ by the workflow: each step that reaches people is a deliberate command.
    `crates/client/Cargo.toml` and `crates/protocol/Cargo.toml`, in the path dependencies that pin them
    (`Cargo.toml` `[dependencies]` and `[dev-dependencies]`, `crates/client/Cargo.toml`,
    `crates/cli/Cargo.toml`), and in `web/package.json` and `docs-site/package.json`. Every part carries
-   the same version (0.21.0 in this release), so a version names one consistent set: the packager and the release
+   the same version (0.22.0 in this release), so a version names one consistent set: the packager and the release
    workflow refuse a service and CLI that differ.
 2. Within contract 4 a change is additive (new optional fields and routes); a change that removes or
    redefines something needs a new contract version ([contracts](../reference/contracts.md)).
@@ -136,9 +136,8 @@ from older releases keep working; add a redirect whenever you move a page.
 
 ## 6. Deploy the service
 
-A release that changes the service also needs a deployment: a build of the reviewed commit and its
-migrations ([deploying the service](deployment.md)). Deploy the service before you promote
-a CLI that needs its new routes: the CLI refuses an older service rather than half-working with it.
+Promote the tested image from `staging` through `main` ([deployment](deployment.md)).
+Deploy the service before promoting a command that uses new routes.
 
 ## 7. Deploy the website
 
