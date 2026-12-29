@@ -1,4 +1,4 @@
-//! The per-account delivery outbox that feeds `/api/sync` and Ting: wakeups and
+//! The per-account delivery outbox that feeds `/api/v1/sync` and Ting: wakeups and
 //! retention. (Socket replay, ACKs and claims retired with DM's WebSocket.)
 
 use std::time::Duration;

@@ -12,7 +12,7 @@ use crate::{
     domain::{ActorId, ActorRef, ActorType},
 };
 
-/// `GET /api/me`: the signed-in account, its custodian or the Silicons it looks after,
+/// `GET /api/v1/me`: the signed-in account, its custodian or the Silicons it looks after,
 /// and how DM delivers to it.
 pub(super) async fn me(
     State(state): State<AppState>,
@@ -60,7 +60,7 @@ pub(super) fn speech_discovery(state: &AppState) -> Value {
         "enabled": state.speech.enabled(),
         "model": speech.model,
         "stt_model": speech.stt_model,
-        "voices_path": "/api/voices",
+        "voices_path": "/api/v1/voices",
         "limits": {
             "script_characters": crate::domain::speech::MAX_SCRIPT_CHARACTERS,
             "renders_per_minute": speech.renders_per_minute,
@@ -71,7 +71,7 @@ pub(super) fn speech_discovery(state: &AppState) -> Value {
     })
 }
 
-/// `GET /api/accounts` (no sign-in needed): how to sign in to DM.
+/// `GET /api/v1/accounts` (no sign-in needed): how to sign in to DM.
 pub(super) async fn accounts(State(state): State<AppState>) -> AppResult<Json<Value>> {
     let settings = &state.settings;
     Ok(Json(json!({
@@ -91,7 +91,7 @@ pub(super) async fn accounts(State(state): State<AppState>) -> AppResult<Json<Va
     })))
 }
 
-/// `GET /api/delivery`: whether updates go through Ting and how to sync without it.
+/// `GET /api/v1/delivery`: whether updates go through Ting and how to sync without it.
 pub(super) async fn delivery_status(
     State(state): State<AppState>,
     Authenticated(auth): Authenticated,
@@ -149,7 +149,7 @@ async fn allow_list_view(state: &AppState, silicon: &ActorRef) -> AppResult<Json
     })))
 }
 
-/// `GET /api/allow-list[?for=si:x]`. The allow-list routes answer as they always did, so
+/// `GET /api/v1/allow-list[?for=si:x]`. The allow-list routes answer as they always did, so
 /// older CLIs and open browser tabs keep working, but the list no longer limits anything.
 pub(super) async fn allow_list(
     State(state): State<AppState>,
@@ -160,7 +160,7 @@ pub(super) async fn allow_list(
     allow_list_view(&state, &silicon).await
 }
 
-/// `POST /api/allow-list[?for=si:x]` `{"account_ids": [...]}`.
+/// `POST /api/v1/allow-list[?for=si:x]` `{"account_ids": [...]}`.
 pub(super) async fn allow(
     State(state): State<AppState>,
     Authenticated(auth): Authenticated,
@@ -187,7 +187,7 @@ pub(super) async fn allow(
     allow_list_view(&state, &silicon).await
 }
 
-/// `DELETE /api/allow-list[?for=si:x]` `{"account_ids": [...]}`.
+/// `DELETE /api/v1/allow-list[?for=si:x]` `{"account_ids": [...]}`.
 pub(super) async fn disallow(
     State(state): State<AppState>,
     Authenticated(auth): Authenticated,

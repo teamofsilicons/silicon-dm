@@ -18,7 +18,7 @@ first (the Writings look with light, dark and system appearance).
 | `/settings#<section>` | Settings: `voice`, `listening`, `sending`, `direct-messages`, `emoji`, `keyboard`, `notifications`, `account`, `report`; `?silicon=si:x` puts that Silicon first in `#voice`. An address naming no section (`#reach`, which 0.17.0 and older linked to) opens at the top | `settings/settings-page.tsx` |
 | `/conversations…`, `/groups…` | Older addresses: redirect to the above | `app/conversations/**`, `app/groups/**` |
 
-The workspace layout (`app/(workspace)/layout.tsx`) checks the session on the server, reads `/api/me`, the first
+The workspace layout (`app/(workspace)/layout.tsx`) checks the session on the server, reads `/api/v1/me`, the first
 page of conversations and the invitations so the list paints with the page (and nothing moves when they arrive), and
 mounts `<ChatApp>` once; it stays mounted while you move between conversations and the settings.
 
@@ -59,11 +59,11 @@ under 768. The frame never scrolls (`overflow: clip`); the list, the thread and 
 
 Server state is TanStack Query, keyed by `lib/chat/keys.ts` (every key starts with `"dm"` and carries the view).
 No script holds a token: `lib/chat/api.ts` calls the service itself where it answers beneath this site's host (an httpOnly cookie
-signs the call in), otherwise through the same-origin proxy (`/api` + the service path, so `/api/me` is fetched at
-`/api/api/me`), which also takes a call whose cookie has ended.
+signs the call in), otherwise through the same-origin proxy (`/api` + the service path, so `/api/v1/me` is fetched at
+`/api/api/v1/me`), which also takes a call whose cookie has ended.
 
 ```
-service ──GET /api/sync?wait=25──▶ sync.ts ──getMessage──▶ cache.ts (upsertMessage, applyMessageToSummaries)
+service ──GET /api/v1/sync?wait=25──▶ sync.ts ──getMessage──▶ cache.ts (upsertMessage, applyMessageToSummaries)
    ▲     (&include=conversations)       │  ├─ a conversation the list lacks ─▶ refreshConversationsSoon (once per burst)
    │                                    │  ├─ conversation events ─▶ planConversationEvents ─▶ applyConversationPlan
    │                                    │  │     (drop what you left, refresh a changed row in place, list, invitations)
@@ -78,7 +78,7 @@ news.ts ◀▶ this browser's other tabs (BroadcastChannel): a conversation star
            a conversation read here takes the service's unread count there
 ```
 
-Conversations reach an open list through the sync feed too. When GET /api/contracts announces
+Conversations reach an open list through the sync feed too. When GET /api/v1/contracts announces
 `features.conversation_events` (DM 0.17), the loop asks for them (`include=conversations`): a conversation created
 with you, an invitation, a group joined (`added`, `invitation_accepted`) or left (`left`, `removed`) on any device, a
 rename, a new description, members or owners, and a read of yours on any device (`read`, with its unread count and

@@ -108,7 +108,7 @@ test("an item whose sending tab went away is sent from this tab, once", async ()
     release();
     await pause(2600);
     assert.equal(service.sent.length, 1, `sent ${service.sent.length} times`);
-    assert.match(service.sent[0]!, /POST \/api\/api\/conversations\/g%3Aoutbox-tabs\/messages left-behind$/, "with the item's own Idempotency-Key");
+    assert.match(service.sent[0]!, /POST \/api\/api\/v1\/conversations\/g%3Aoutbox-tabs\/messages left-behind$/, "with the item's own Idempotency-Key");
     assert.equal(stored.has(KEY), false, "gone from the stored outbox once the service had it");
   } finally {
     detach();

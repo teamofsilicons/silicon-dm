@@ -21,7 +21,7 @@
  * and anything else playing pauses (the microphone would hear it). A voice message may last 48 hours (it stops by
  * itself there, and sends, with a warning a minute before): its bytes go to this browser's disk as they are recorded
  * (lib/voice/takes.ts), never all into memory, and the upload reads them from there. It is transcribed when it fits
- * what DM transcribes at once (`/api/me` speech.limits, 100 MB by default, about four hours); a longer one goes
+ * what DM transcribes at once (`/api/v1/me` speech.limits, 100 MB by default, about four hours); a longer one goes
  * without a transcript and says so. A dictation stops when it reaches that size. If the microphone goes away
  * mid-recording, what was recorded waits in the bar for ✓ or Esc.
  *

@@ -19,7 +19,7 @@ const session: StoredSession = { v: 1, at: "eyJ.live.sig", rt: "sar_live", ae: D
 /** The sealed cookie (sealing needs the test environment in place, so it is made when a test runs). */
 const cookie = () => `webkit_session=${sealSession(session)}`;
 const API = "https://api.briefcase.test";
-const FILE = `${API}/api/public/9e9693be-62a6-414c-9cb0-78453a2337f0/apps/dm/20261017-181014-78w1mb-Harbour%20at%20dusk.png?view=inline`;
+const FILE = `${API}/api/v1/public/9e9693be-62a6-414c-9cb0-78453a2337f0/apps/dm/20261017-181014-78w1mb-Harbour%20at%20dusk.png?view=inline`;
 
 let restore: () => void = () => undefined;
 beforeEach(() => applyTestEnv({ SILICON_BRIEFCASE_BACKEND_URL: API, UPLOADS_MAX_BYTES: undefined }));
@@ -45,8 +45,8 @@ test("settings: uploads go to Team of Silicons' Briefcase by default, with its S
   assert.match(off.enabled ? "" : off.problem, /SILICON_BRIEFCASE_BACKEND_URL is not set/);
   assert.equal(off.maxBytes, 5 * 1024 ** 4, "no limit of the website's own: Silicon Briefcase's 5 TiB per file");
   assert.equal(off.capped, false);
-  const live = enabled({ SILICON_BRIEFCASE_BACKEND_URL: "https://backend.briefcase.teamofsilicons.com/api/" });
-  assert.equal(live.apiBase, "https://backend.briefcase.teamofsilicons.com", "a trailing /api is the same API");
+  const live = enabled({ SILICON_BRIEFCASE_BACKEND_URL: "https://backend.briefcase.teamofsilicons.com/api/v1/" });
+  assert.equal(live.apiBase, "https://backend.briefcase.teamofsilicons.com", "a trailing /api/v1 is the same API");
   assert.equal(live.publicBase, live.apiBase);
   const stand = enabled({ SILICON_BRIEFCASE_BACKEND_URL: "http://127.0.0.1:4541", UPLOADS_MAX_BYTES: "1000" });
   assert.equal(stand.apiBase, "http://127.0.0.1:4541");
@@ -106,21 +106,21 @@ test("what the proxy may fetch: the configured Briefcase's public files only, by
   const attachment = publicFileTarget(settings, FILE.replace("view=inline", "view=attachment"));
   assert.ok(!("problem" in attachment) && attachment.download && attachment.upstream === FILE, "the bytes are always fetched inline; the proxy decides how they are shown");
   const local = enabled({ SILICON_BRIEFCASE_BACKEND_URL: "http://127.0.0.1:4541" });
-  const lifted = publicFileTarget(local, "https://127.0.0.1:4541/api/public/u/apps/dm/a.png?view=inline");
-  assert.ok(!("problem" in lifted) && lifted.upstream === "http://127.0.0.1:4541/api/public/u/apps/dm/a.png?view=inline");
+  const lifted = publicFileTarget(local, "https://127.0.0.1:4541/api/v1/public/u/apps/dm/a.png?view=inline");
+  assert.ok(!("problem" in lifted) && lifted.upstream === "http://127.0.0.1:4541/api/v1/public/u/apps/dm/a.png?view=inline");
   for (const bad of [
     null,
     "not a url",
-    "https://evil.test/api/public/u/apps/dm/a.png",
-    "https://api.briefcase.test.evil.test/api/public/u/a.png",
-    `${API}/api/obo/uploads/reserve`,
-    `${API}/api/public/onlyowner`,
-    `${API}/api/public/u/a%2Fb.png`,
-    `${API}/api/public/u/a%5cb.png`,
-    `${API}/api/public/u//a.png`,
-    `${API}/api/public/u/a.png?view=metadata`,
-    "https://user:pw@api.briefcase.test/api/public/u/a.png",
-    "http://api.briefcase.test/api/public/u/a.png",
+    "https://evil.test/api/v1/public/u/apps/dm/a.png",
+    "https://api.briefcase.test.evil.test/api/v1/public/u/a.png",
+    `${API}/api/v1/obo/uploads/reserve`,
+    `${API}/api/v1/public/onlyowner`,
+    `${API}/api/v1/public/u/a%2Fb.png`,
+    `${API}/api/v1/public/u/a%5cb.png`,
+    `${API}/api/v1/public/u//a.png`,
+    `${API}/api/v1/public/u/a.png?view=metadata`,
+    "https://user:pw@api.briefcase.test/api/v1/public/u/a.png",
+    "http://api.briefcase.test/api/v1/public/u/a.png",
   ]) {
     assert.ok("problem" in publicFileTarget(settings, bad), String(bad));
   }
@@ -186,7 +186,7 @@ test("the proxy streams the file with its range, and sends Briefcase nothing of 
 test("the proxy refuses what is not a Briefcase public file, and a browser that is not signed in", async () => {
   const mock = mockFetch(() => new Response("nope"));
   restore = mock.restore;
-  const other = await GET(request(proxyUrl("https://evil.test/api/public/u/a.png")));
+  const other = await GET(request(proxyUrl("https://evil.test/api/v1/public/u/a.png")));
   assert.equal(other.status, 400);
   assert.equal(((await other.json()) as { error: { code: string } }).error.code, "invalid_file_link");
   const signedOut = await GET(new NextRequest(proxyUrl(FILE)));
@@ -195,8 +195,8 @@ test("the proxy refuses what is not a Briefcase public file, and a browser that 
 });
 
 test("the proxy follows Briefcase's own move to another public address, and nothing else", async () => {
-  const moved = `${API}/api/public/c:ada-new/apps/dm/a.png?view=inline`;
-  let mock = mockFetch(url => (url === FILE ? new Response(null, { status: 308, headers: { location: "/api/public/c:ada-new/apps/dm/a.png?view=inline" } }) : new Response("A", { status: 200, headers: { "content-type": "image/png" } })));
+  const moved = `${API}/api/v1/public/c:ada-new/apps/dm/a.png?view=inline`;
+  let mock = mockFetch(url => (url === FILE ? new Response(null, { status: 308, headers: { location: "/api/v1/public/c:ada-new/apps/dm/a.png?view=inline" } }) : new Response("A", { status: 200, headers: { "content-type": "image/png" } })));
   restore = mock.restore;
   const followed = await GET(request(proxyUrl(FILE)));
   assert.equal(followed.status, 200);
@@ -244,10 +244,10 @@ test("displayUrl: Briefcase public files come through this website, everything e
   assert.equal(isBriefcaseFile(FILE), true);
   assert.equal(displayUrl(FILE), `/api/uploads/file?url=${encodeURIComponent(FILE)}`);
   assert.equal(downloadUrl(FILE), `/api/uploads/file?url=${encodeURIComponent(FILE)}&download=1`);
-  assert.equal(isBriefcaseFile("https://briefcase.example/prefix/api/public/9e9693be-62a6-414c-9cb0-78453a2337f0/a.png"), true, "a Briefcase under a path prefix");
-  assert.equal(isBriefcaseFile("https://api.briefcase.test/api/public/c:ada/notes/plan.pdf?view=inline"), true, "a link made in Briefcase itself names the owner by id");
-  assert.equal(isBriefcaseFile("https://api.briefcase.test/api/public/si%3Ascout/notes/plan.pdf"), true);
-  for (const other of ["https://media.giphy.com/media/x/giphy.gif", "https://example.com/a.png", "https://example.com/api/public/onlyowner", "https://example.com/api/public/reports/q4.png", "https://user:pw@api.briefcase.test/api/public/c:ada/a.png", "/api/uploads/file?url=x", "not a url"]) {
+  assert.equal(isBriefcaseFile("https://briefcase.example/prefix/api/v1/public/9e9693be-62a6-414c-9cb0-78453a2337f0/a.png"), true, "a Briefcase under a path prefix");
+  assert.equal(isBriefcaseFile("https://api.briefcase.test/api/v1/public/c:ada/notes/plan.pdf?view=inline"), true, "a link made in Briefcase itself names the owner by id");
+  assert.equal(isBriefcaseFile("https://api.briefcase.test/api/v1/public/si%3Ascout/notes/plan.pdf"), true);
+  for (const other of ["https://media.giphy.com/media/x/giphy.gif", "https://example.com/a.png", "https://example.com/api/v1/public/onlyowner", "https://example.com/api/v1/public/reports/q4.png", "https://user:pw@api.briefcase.test/api/v1/public/c:ada/a.png", "/api/uploads/file?url=x", "not a url"]) {
     assert.equal(displayUrl(other), other, other);
   }
 });
@@ -271,10 +271,10 @@ test("your own upload shows from this tab's bytes only for pictures, recordings 
 });
 
 test("the configured Briefcase's files load from it directly; a link that only looks like one never does", () => {
-  const stored = "https://api.briefcase.test/api/public/9e9693be-62a6-414c-9cb0-78453a2337f0/apps/dm/20261224-101112-k3f9a2-beach%20day.jpg";
+  const stored = "https://api.briefcase.test/api/v1/public/9e9693be-62a6-414c-9cb0-78453a2337f0/apps/dm/20261224-101112-k3f9a2-beach%20day.jpg";
   const storage = "https://files.briefcase.test, https://bucket.storage.test";
   const settings = enabled({ SILICON_BRIEFCASE_BACKEND_URL: API, BRIEFCASE_STORAGE_ORIGINS: storage });
-  assert.deepEqual(directFiles(settings), { links: `${API}/api/public/`, files: `${API}/api/public/` });
+  assert.deepEqual(directFiles(settings), { links: `${API}/api/v1/public/`, files: `${API}/api/v1/public/` });
   assert.deepEqual(directOrigins(settings), [API, "https://files.briefcase.test", "https://bucket.storage.test"]);
   assert.equal(directFiles(enabled({ SILICON_BRIEFCASE_BACKEND_URL: API })), null, "without the storage's origins, every file comes through this website");
   assert.deepEqual(directOrigins(uploadsSettings({ SILICON_ACCOUNTS_BACKEND_URL: "https://backend.accounts.example", BRIEFCASE_STORAGE_ORIGINS: storage })), []);

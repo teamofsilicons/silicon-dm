@@ -154,9 +154,9 @@ async fn a_stopping_copy_turns_the_load_balancer_away_and_answers_who_waits() ->
         assert_eq!(body, format!(r#"{{"status":"{word}"}}"#).as_bytes());
         assert!(!headers.contains_key("connection"));
     }
-    let (_, page) = app.get("/api/sync", &token).await?;
+    let (_, page) = app.get("/api/v1/sync", &token).await?;
     let cursor = page["cursor"].as_str().ok_or("a cursor")?;
-    let path = format!("/api/sync?wait=20&cursor={cursor}");
+    let path = format!("/api/v1/sync?wait=20&cursor={cursor}");
 
     let began = Instant::now();
     let (waited, ()) = tokio::join!(app.get(&path, &token), async {
@@ -174,7 +174,7 @@ async fn a_stopping_copy_turns_the_load_balancer_away_and_answers_who_waits() ->
     assert_eq!(body, r#"{"status":"stopping"}"#.as_bytes());
     assert_eq!(headers["connection"], "close");
     assert_eq!(ask("/healthz").await?.0, StatusCode::OK, "it still runs");
-    expect_status(&app.get("/api/me", &token).await?, StatusCode::OK)?;
+    expect_status(&app.get("/api/v1/me", &token).await?, StatusCode::OK)?;
     app.close().await
 }
 

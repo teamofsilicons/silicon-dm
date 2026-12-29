@@ -844,7 +844,7 @@ pub fn invalid_content(rule: &'static str) -> crate::AppError {
         | "GIF URL must be HTTPS and at most 8,192 bytes"
         | "GIF preview URL must be HTTPS and at most 8,192 bytes"
         | "GIF title may not exceed 1,000 characters" => {
-            "Send a GIF exactly as GET /api/gifs/search (dm gifs search) gives it."
+            "Send a GIF exactly as GET /api/v1/gifs/search (dm gifs search) gives it."
         }
         "silicon address must be ISI@si:handle with a non-empty ISI"
         | "actor ID must be c:handle or si:handle" => {

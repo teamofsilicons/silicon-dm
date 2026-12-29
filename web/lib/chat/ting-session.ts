@@ -55,14 +55,14 @@ export function openTingSession(options: TingSessionOptions): { close(): void; r
     deadline = setTimeout(() => { if (run === epoch) end("unavailable", true); }, 10_000);
     try {
       // A handle may change; only the immutable UUID and kind bind this receiver.
-      const response = await fetch(new URL("/me", base), { credentials: "include", cache: "no-store", redirect: "error", signal: abort.signal });
+      const response = await fetch(new URL("/v1/me", base), { credentials: "include", cache: "no-store", redirect: "error", signal: abort.signal });
       if (stopped || run !== epoch) return;
       if (response.status === 401) { end("sign-in", false); return; }
       if (!response.ok) throw new Error("Ting unavailable");
       const me: unknown = await response.json();
       if (stopped || run !== epoch) return;
       if (!object(me) || me.authenticated !== true || !options.account.uuid || me.uuid !== options.account.uuid || me.kind !== options.account.type) { end("sign-in", false); return; }
-      const url = new URL("/ws?protocol=v1", base);
+      const url = new URL("/v1/ws?protocol=v1", base);
       url.protocol = base.protocol === "https:" ? "wss:" : "ws:";
       const target = new WebSocket(url);
       socket = target;

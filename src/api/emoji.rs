@@ -57,7 +57,7 @@ pub(super) async fn unreact(
         .map(Json)
 }
 
-/// `GET /api/emojis`: your custom emoji, oldest first.
+/// `GET /api/v1/emojis`: your custom emoji, oldest first.
 pub(super) async fn list(
     State(state): State<AppState>,
     Authenticated(context): Authenticated,
@@ -65,7 +65,7 @@ pub(super) async fn list(
     state.store.custom_emojis(&context.actor).await.map(Json)
 }
 
-/// `POST /api/emojis` (`emoji.add`): adds a custom emoji under the first free name for
+/// `POST /api/v1/emojis` (`emoji.add`): adds a custom emoji under the first free name for
 /// the one asked: 201 when it is new, 200 when the collection already had that picture.
 pub(super) async fn add(
     State(state): State<AppState>,
@@ -87,7 +87,7 @@ pub(super) struct EmojiPath {
     name: String,
 }
 
-/// `DELETE /api/emojis/{name}`: takes a custom emoji out of your collection (204).
+/// `DELETE /api/v1/emojis/{name}`: takes a custom emoji out of your collection (204).
 pub(super) async fn remove(
     State(state): State<AppState>,
     Authenticated(context): Authenticated,

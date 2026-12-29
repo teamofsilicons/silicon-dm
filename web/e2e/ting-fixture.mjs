@@ -14,7 +14,7 @@ const server = createServer(async (req, res) => {
     const body = Buffer.from(await upstream.arrayBuffer());
     for (const [key, value] of upstream.headers) if (!['content-length', 'content-encoding', 'transfer-encoding', 'connection'].includes(key)) res.setHeader(key, value);
     res.statusCode = upstream.status;
-    if (req.url === '/api/me' && upstream.ok) {
+    if (req.url === '/api/v1/me' && upstream.ok) {
       const value = JSON.parse(body.toString());
       value.data.delivery.ting_enabled = true;
       value.data.delivery.transport = 'ting';

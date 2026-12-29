@@ -148,7 +148,7 @@ pub fn not_configured() -> AppError {
         "speech_not_configured",
         "This DM service has no speech provider configured (DM_DEEPGRAM_API_KEY is not set), so it cannot render speech or transcribe audio.",
     )
-    .with_hint("Send text instead; speech works once the operator of this DM sets DM_DEEPGRAM_API_KEY. GET /api/accounts says whether speech is enabled.")
+    .with_hint("Send text instead; speech works once the operator of this DM sets DM_DEEPGRAM_API_KEY. GET /api/v1/accounts says whether speech is enabled.")
 }
 
 /// 422 `invalid_speech_script`.
@@ -174,7 +174,7 @@ pub fn voice_not_found(key: &str, catalog: &VoiceCatalog) -> AppError {
             keys.join(", ")
         ),
     )
-    .with_hint("Use one of the keys in details.voices (GET /api/voices describes each).")
+    .with_hint("Use one of the keys in details.voices (GET /api/v1/voices describes each).")
     .with_details(serde_json::json!({ "voices": keys }))
 }
 

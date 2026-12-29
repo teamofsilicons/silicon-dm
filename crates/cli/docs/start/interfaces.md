@@ -13,12 +13,12 @@ related:
 
 Register the resource app ID `dm` in your Silicon Interface and request it during Accounts sign-in. Send the value of `apps["dm"].access_token` as `Authorization: Bearer TOKEN`. DM checks the signature, audience, expiry, subject and live Accounts introspection on every authenticated bearer request. A 401 means the interface should renew the DM token through Accounts or ask the account to sign in again. Failed verification during an Accounts outage returns 503. Keep credentials in memory or your interface's server-side session.
 
-The service origin is `https://backend.dm.teamofsilicons.com`. [OpenAPI](https://backend.dm.teamofsilicons.com/api/openapi.yaml) describes the HTTP methods, fields and response types. [Contract discovery](https://backend.dm.teamofsilicons.com/api/contracts) reports feature availability and delivery configuration. Both are public. The current HTTP contract is 4. Interfaces may send `x-dm-contract-version: 4`. Cross-origin browser calls use explicit bearer authorization and omit cookies.
+The service origin is `https://backend.dm.teamofsilicons.com`. [OpenAPI](https://backend.dm.teamofsilicons.com/api/v1/openapi.yaml) describes the HTTP methods, fields and response types. [Contract discovery](https://backend.dm.teamofsilicons.com/api/v1/contracts) reports feature availability and delivery configuration. Both are public. The current HTTP contract is 4. Interfaces may send `x-dm-contract-version: 4`. Cross-origin browser calls use explicit bearer authorization and omit cookies.
 
 ## Open an inbox and send a message
 
 ```js
-const base = "https://backend.dm.teamofsilicons.com/api";
+const base = "https://backend.dm.teamofsilicons.com/api/v1";
 const token = apps.dm.access_token;
 async function dm(path, { method = "GET", type, data, key } = {}) {
   const headers = { Authorization: `Bearer ${token}` };
@@ -87,24 +87,24 @@ Taking a reaction off, or reacting to your own message, sends none.
 ## Stickers
 
 Stickers are pictures sent as messages of their own, kept in packs (DM 0.19; `features.stickers` in
-`GET /api/contracts` says the service has them). An interface needs four things:
+`GET /api/v1/contracts` says the service has them). An interface needs four things:
 
 1. **Show them.** A message with `sticker: {id, pack_id, image_url, emoji?}` is that picture: draw it without a
    bubble at about 160 pixels, with `emoji` as its text alternative, and leave out the message's one attachment (the
    same picture, there for clients from before stickers).
-2. **Offer the account's packs.** `GET /api/stickers` lists the packs the account has added, newest first, each
+2. **Offer the account's packs.** `GET /api/v1/stickers` lists the packs the account has added, newest first, each
    with its stickers. Every account starts with five. Send the one picked as
    `{"type": "message.create", "data": {"sticker": {"id": "…"}}}`: alone, with `reply` if it answers a message.
-3. **Let a received sticker bring its pack.** Pressing a sticker should show `GET /api/sticker-packs/{pack_id}`
-   (every sticker in the pack, who made it, `installed`) with one action: `PUT /api/stickers/{pack_id}` to add it,
+3. **Let a received sticker bring its pack.** Pressing a sticker should show `GET /api/v1/sticker-packs/{pack_id}`
+   (every sticker in the pack, who made it, `installed`) with one action: `PUT /api/v1/stickers/{pack_id}` to add it,
    or `DELETE` to take it out. This works for any pack, published or not, so a pack spreads by being used.
-4. **Open the store.** `GET /api/sticker-packs?q=&limit=&offset=` pages through DM's own packs and the ones
+4. **Open the store.** `GET /api/v1/sticker-packs?q=&limit=&offset=` pages through DM's own packs and the ones
    accounts published; `mine=true` lists the account's own.
 
 To let people make packs, upload each picture as any file (the upload service above) and
-`POST /api/sticker-packs` with `{"type": "sticker_pack.create", "data": {"name", "description"?, "published"?,
+`POST /api/v1/sticker-packs` with `{"type": "sticker_pack.create", "data": {"name", "description"?, "published"?,
 "stickers": [{"image_url", "emoji"?}]}}` and an `Idempotency-Key`; one sticker is a pack. Its owner changes it with
-`PATCH /api/sticker-packs/{pack_id}`, `POST …/stickers` and `DELETE …/stickers/{sticker_id}`, and deletes it with
+`PATCH /api/v1/sticker-packs/{pack_id}`, `POST …/stickers` and `DELETE …/stickers/{sticker_id}`, and deletes it with
 `DELETE`. Each pack's `link` is its page on the website, for sharing. DM's own packs are served from
 `https://dm.teamofsilicons.com/sticker-art/` (256-pixel WebP, a few kilobytes each) and may be cached for as long as
 you like: a sticker's picture never changes under its address.

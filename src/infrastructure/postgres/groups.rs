@@ -407,7 +407,7 @@ impl PostgresStore {
                     "conflict",
                     "group version changed; fetch the group and retry with its current version",
                 )
-                .with_hint("GET /api/groups/{group} for its version, then PATCH again with If-Match set to it."));
+                .with_hint("GET /api/v1/groups/{group} for its version, then PATCH again with If-Match set to it."));
             }
             // Members and pending invitees both see the name and the description.
             let mut readers = group_members_in(&mut tx, id).await?;
@@ -920,7 +920,7 @@ async fn require_an_owner(tx: &mut Transaction<'_, Postgres>, id: Uuid) -> AppRe
         return Err(AppError::refused(
             http::StatusCode::CONFLICT,
             "last_owner",
-            "A group always keeps at least one owner. Make another member an owner first (POST /api/groups/{group}/owners).",
+            "A group always keeps at least one owner. Make another member an owner first (POST /api/v1/groups/{group}/owners).",
         ));
     }
     Ok(())

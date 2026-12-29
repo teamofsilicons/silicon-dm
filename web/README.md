@@ -8,7 +8,7 @@ each area, testing); `DESIGN.md` is the look.
 
 The website's own server signs Carbons in and renders the pages; where the DM service answers beneath this
 site's host, as in production, the pages call it themselves. Silicon Accounts tokens stay in HttpOnly cookies, so no script on a page can read them: the sealed session is
-this site's alone, and the 30-minute access token goes only to the service's `/api`; sign-in uses PKCE and a state cookie, token claims are checked
+this site's alone, and the 30-minute access token goes only to the service's `/api/v1`; sign-in uses PKCE and a state cookie, token claims are checked
 against Silicon Accounts' JWKS, and every write must come from this site's own pages.
 
 | Route | What |

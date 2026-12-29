@@ -68,7 +68,7 @@ const shellQuote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
 async function carbonSessionWorks(identity, stack) {
   if (!identity?.accounts_session?.cookies?.length) return false;
   const { api, site } = stackUrls(stack);
-  const answer = await http('GET', `${api}/me`, { headers: sessionHeaders(identity, site) });
+  const answer = await http('GET', `${api}/v1/me`, { headers: sessionHeaders(identity, site) });
   return answer.status === 200 && answer.json?.id === identity.id;
 }
 
@@ -94,20 +94,20 @@ async function ensureSilicon(spec, custodian, existing, stack) {
   const { api, site } = stackUrls(stack);
   const id = siliconId(spec);
   if (existing?.stk) {
-    const answer = await http('POST', `${api}/silicons/login`, { json: { id, stk: existing.stk, client_label: 'chat stack pool check' } });
+    const answer = await http('POST', `${api}/v1/silicons/login`, { json: { id, stk: existing.stk, client_label: 'chat stack pool check' } });
     if (answer.status === 200) return { uuid: existing.uuid, stk: existing.stk };
   }
   const headers = sessionHeaders(custodian, site);
-  const listed = await http('GET', `${api}/me/silicons?limit=100`, { headers });
+  const listed = await http('GET', `${api}/v1/me/silicons?limit=100`, { headers });
   if (listed.status !== 200) throw new StackError(`Listing ${custodian.id}'s Silicons failed: ${describe(listed)}`);
   const found = (listed.json.items ?? []).find((item) => item.id === id);
   if (found) {
-    const rotated = await http('POST', `${api}/me/silicons/${encodeURIComponent(found.uuid)}/stk`, { headers, json: {} });
+    const rotated = await http('POST', `${api}/v1/me/silicons/${encodeURIComponent(found.uuid)}/stk`, { headers, json: {} });
     if (rotated.status !== 200 || !rotated.json?.stk) throw new StackError(`Rotating the STK of ${id} failed: ${describe(rotated)}`);
     say(`${id} existed without a usable STK in the pool: rotated it`);
     return { uuid: found.uuid, stk: rotated.json.stk };
   }
-  const created = await http('POST', `${api}/me/silicons`, {
+  const created = await http('POST', `${api}/v1/me/silicons`, {
     headers: { ...headers, 'idempotency-key': `chat-stack-${randomUUID()}` },
     json: { id, display_name: spec.display_name, timezone: 'UTC' },
   });
@@ -156,7 +156,7 @@ async function init() {
   // DM learns every account on its first request. Nobody needs allowing: anyone may message any Silicon.
   for (const identity of pool.identities) {
     const signedIn = await appTokens(identity, 'dm', stack);
-    const me = await dmCall(signedIn.access_token, 'GET', '/api/me', undefined, { stack });
+    const me = await dmCall(signedIn.access_token, 'GET', '/api/v1/me', undefined, { stack });
     if (me.status !== 200) throw new StackError(`DM did not admit ${identity.id}: ${describe(me)}`, 'Is dm-api up? scripts/chat-stack/status.sh');
   }
   for (const identity of pool.identities) {
@@ -247,7 +247,7 @@ async function initDemo() {
     // DM learns each account on its first request.
     for (const identity of demo.identities) {
       const signedIn = await appTokens(identity, 'dm', stack);
-      const me = await dmCall(signedIn.access_token, 'GET', '/api/me', undefined, { stack });
+      const me = await dmCall(signedIn.access_token, 'GET', '/api/v1/me', undefined, { stack });
       if (me.status !== 200) throw new StackError(`DM did not admit ${identity.id}: ${describe(me)}`, 'Is dm-api up? scripts/chat-stack/status.sh');
     }
     for (const identity of demo.identities) {
@@ -328,7 +328,7 @@ async function login(identity) {
       if (!line) return;
       approved = true;
       const event = JSON.parse(line);
-      const answer = await http('POST', `${api}/device/${encodeURIComponent(event.user_code)}/approve`, { headers: sessionHeaders(identity, site), json: {} });
+      const answer = await http('POST', `${api}/v1/device/${encodeURIComponent(event.user_code)}/approve`, { headers: sessionHeaders(identity, site), json: {} });
       if (answer.status !== 204 && answer.status !== 200) {
         child.kill();
         reject(new StackError(`Approving ${identity.id}'s device code failed: ${describe(answer)}`));

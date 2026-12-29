@@ -3,27 +3,27 @@
 // `openapi.yaml` and `docs/obo.md` on silicon-briefcase's main branch), with the same request and response shapes,
 // error codes and headers, so the DM website can save files and voice notes into a Carbon's own Briefcase locally.
 //
-//   POST /api/obo/uploads/reserve   {operation_id, parent_path, name, content_type, size, sha256}
+//   POST /api/v1/obo/uploads/reserve   {operation_id, parent_path, name, content_type, size, sha256}
 //        -> {operation_id, upload_id, state:"reserved", expires_at, published_entry_id:null, capability}
-//   PUT  /api/obo/uploads/{upload_id}/content   X-Briefcase-Upload-Capability, exact Content-Length, no
+//   PUT  /api/v1/obo/uploads/{upload_id}/content   X-Briefcase-Upload-Capability, exact Content-Length, no
 //        Authorization, no chunked encoding; the SHA-256 must match -> {…, state:"staged"}
-//   POST /api/obo/uploads/{upload_id}/parts   X-Briefcase-Upload-Capability, {part_sha256:[…]}, from any page: instead
+//   POST /api/v1/obo/uploads/{upload_id}/parts   X-Briefcase-Upload-Capability, {part_sha256:[…]}, from any page: instead
 //        of PUT …/content -> 202 {part_size, part_count, parts:[{part_number, url, headers}]} (the parts not there yet, to
 //        PUT to the storage), then 200 {…, state:"staged"} once all are. The storage is this same stand-in under its
 //        other name (http://localhost:4541), so a page needs both in its security policy, as in production.
-//   POST /api/obo/uploads/commit    {operation_id, upload_id} -> {…, state:"committed", published_entry_id}
-//   POST /api/obo/uploads/status    {operation_id}            POST /api/obo/uploads/cancel {operation_id}
-//   POST /api/obo/folders/create    {operation_id, parent_path, name}
-//   POST /api/obo/link-access       {operation_id, entry_id, enabled, expires_in_minutes?}
+//   POST /api/v1/obo/uploads/commit    {operation_id, upload_id} -> {…, state:"committed", published_entry_id}
+//   POST /api/v1/obo/uploads/status    {operation_id}            POST /api/v1/obo/uploads/cancel {operation_id}
+//   POST /api/v1/obo/folders/create    {operation_id, parent_path, name}
+//   POST /api/v1/obo/link-access       {operation_id, entry_id, enabled, expires_in_minutes?}
 //        -> {url:"http://127.0.0.1:4541/{owner id}/{path}", enabled, effective, inherited_from, can_manage, expires_at}
-//   GET  /api/public/{owner}/{path}?view=metadata|contents|inline|preview|attachment   what anyone with the link may
+//   GET  /api/v1/public/{owner}/{path}?view=metadata|contents|inline|preview|attachment   what anyone with the link may
 //        read, from any page (Range supported). direct=true: 307 to the storage for a file of 1 MiB or more. The
 //        stand-in makes no previews: a photo answers with itself, anything else with 404, as Briefcase does meanwhile.
 //   GET  /{owner}/{path}                -> 302 to the inline view (the "permanent URL" of a linked file)
 //
-// Every route under /api/obo/ except the byte transfer needs `Authorization: Proof sap_…`: a User verification
+// Every route under /api/v1/obo/ except the byte transfer needs `Authorization: Proof sap_…`: a User verification
 // proof whose receiving app is briefcase. Each one is verified with the LOCAL Silicon Accounts stack
-// (POST /proofs/verify with briefcase's app credentials) and must carry the route's scope, from an issuer
+// (POST /v1/proofs/verify with briefcase's app credentials) and must carry the route's scope, from an issuer
 // BRIEFCASE_PROOF_ISSUERS allows (default: dm, for every delegated scope). As in Briefcase, an ordinary issuer reaches
 // only apps/{issuer}/ in the account's own drive; parent_path "" is that folder.
 //
@@ -215,7 +215,7 @@ async function authorizeProof(req, scope) {
   }
   let verification;
   try {
-    const answer = await fetch(`${ACCOUNTS_BACKEND_URL}/proofs/verify`, {
+    const answer = await fetch(`${ACCOUNTS_BACKEND_URL}/v1/proofs/verify`, {
       method: 'POST',
       headers: { authorization: `Basic ${Buffer.from(`${APP_ID}:${APP_SECRET}`).toString('base64')}`, 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ proof_token: token }),
@@ -835,12 +835,12 @@ async function controls(req, res, url) {
 }
 
 const ROUTES = {
-  'POST /api/obo/uploads/reserve': ['reserve', reserve],
-  'POST /api/obo/uploads/commit': ['commit', commit],
-  'POST /api/obo/uploads/status': ['status', status],
-  'POST /api/obo/uploads/cancel': ['cancel', cancel],
-  'POST /api/obo/folders/create': ['folders-create', createFolder],
-  'POST /api/obo/link-access': ['link-access', setLinkAccess],
+  'POST /api/v1/obo/uploads/reserve': ['reserve', reserve],
+  'POST /api/v1/obo/uploads/commit': ['commit', commit],
+  'POST /api/v1/obo/uploads/status': ['status', status],
+  'POST /api/v1/obo/uploads/cancel': ['cancel', cancel],
+  'POST /api/v1/obo/folders/create': ['folders-create', createFolder],
+  'POST /api/v1/obo/link-access': ['link-access', setLinkAccess],
 };
 const OWNER = /^(c:|si:)[a-z0-9_-]+$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -872,7 +872,7 @@ const server = http.createServer(async (req, res) => {
     }
     const key = `${req.method} ${url.pathname}`;
     const transferMatch = /^\/api\/v1\/obo\/uploads\/([0-9a-fA-F-]{36})\/content$/.exec(url.pathname);
-    const routeName = ROUTES[key]?.[0] ?? (transferMatch ? 'transfer' : url.pathname.startsWith('/api/public/') ? 'public' : null);
+    const routeName = ROUTES[key]?.[0] ?? (transferMatch ? 'transfer' : url.pathname.startsWith('/api/v1/public/') ? 'public' : null);
     const fault = routeName ? takeFault(routeName) : null;
     if (fault) {
       req.resume();
@@ -890,7 +890,7 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, answer.status, answer.body);
       return log(answer.status, { bytes_in: Number(req.headers['content-length'] || 0), state: answer.body.state });
     }
-    if (url.pathname === '/api/obo/files' && req.method === 'POST') {
+    if (url.pathname === '/api/v1/obo/files' && req.method === 'POST') {
       req.resume();
       throw refuse(410, 'obo_upload_retired', 'Raw OBO uploads are retired. Use delegated upload reserve, transfer, and commit.');
     }
@@ -901,7 +901,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (segments.length >= 2 && OWNER.test(decodeURIComponent(segments[0])) && (req.method === 'GET' || req.method === 'HEAD')) {
       // A permanent file address: the website shows it; the stand-in sends the browser to the inline bytes.
-      res.writeHead(302, { location: `/api/public/${segments.join('/')}?view=inline`, 'x-dm-stand-in': 'briefcase' });
+      res.writeHead(302, { location: `/api/v1/public/${segments.join('/')}?view=inline`, 'x-dm-stand-in': 'briefcase' });
       res.end();
       return log(302);
     }

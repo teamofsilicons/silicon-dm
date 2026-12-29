@@ -77,7 +77,7 @@ function Editor({
         router.replace(`/contacts?${next}`);
         return;
       }
-      const current = selected ? await dm<Contact>(`/api/contacts/${enc(selected.uuid)}`) : undefined;
+      const current = selected ? await dm<Contact>(`/api/v1/contacts/${enc(selected.uuid)}`) : undefined;
       const data: ContactFields = { ...defaults };
       if (current)
         for (const key of Object.keys(defaults) as Array<keyof ContactFields>)
@@ -89,9 +89,9 @@ function Editor({
       if (file) {
         const form = new FormData();
         form.append("photo", file);
-        data.photo_id = (await dm<{ id: string }>("/api/contact-photos", { method: "POST", raw: form })).id;
+        data.photo_id = (await dm<{ id: string }>("/api/v1/contact-photos", { method: "POST", raw: form })).id;
       }
-      await dm(current ? `/api/contacts/${enc(current.uuid)}` : "/api/contacts", {
+      await dm(current ? `/api/v1/contacts/${enc(current.uuid)}` : "/api/v1/contacts", {
         method: current ? "PUT" : "POST",
         body: { type: current ? "contact.update" : "contact.save", data: { ...data, id } },
       });
@@ -183,7 +183,7 @@ export function AddressBookPage() {
   const matches = matchAccounts(refs, q, refs.length);
   async function remove(uuid: string) {
     try {
-      await dm(`/api/contacts/${enc(uuid)}`, { method: "DELETE" });
+      await dm(`/api/v1/contacts/${enc(uuid)}`, { method: "DELETE" });
       await client.invalidateQueries({ queryKey: contactsKey(book.owner) });
       setConfirm("");
     } catch (e) {

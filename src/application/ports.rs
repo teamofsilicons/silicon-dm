@@ -168,13 +168,13 @@ pub trait IdentityProvider: Send + Sync {
         cutoff: OffsetDateTime,
     ) -> AppResult<bool>;
 
-    /// `GET /accounts/{uuid}`.
+    /// `GET /v1/accounts/{uuid}`.
     async fn lookup(&self, uuid: &str) -> AppResult<AccountLookup>;
 
-    /// `GET /accounts/by-id/{id}` (current ids only).
+    /// `GET /v1/accounts/by-id/{id}` (current ids only).
     async fn lookup_by_id(&self, id: &str) -> AppResult<AccountLookup>;
 
-    /// `GET /apps/{app_id}/users/{uuid}`: the profile a member shared with DM, or
+    /// `GET /v1/apps/{app_id}/users/{uuid}`: the profile a member shared with DM, or
     /// `None` for an account that never signed in to DM or removed its access.
     async fn member_profile(&self, uuid: &str) -> AppResult<Option<MemberProfile>>;
 

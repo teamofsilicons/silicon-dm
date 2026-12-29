@@ -1,5 +1,5 @@
 /**
- * What this DM service offers beyond the basics, as GET /api/contracts says (the sync loop asks once per tab):
+ * What this DM service offers beyond the basics, as GET /api/v1/contracts says (the sync loop asks once per tab):
  *
  * - Conversation events (`features.conversation_events`): this tab hears about conversations through the sync feed
  *   (`include=conversations`). While it does, a new invitation, a group joined or left on another device, a rename and

@@ -60,7 +60,7 @@ async fn a_script_renders_through_the_voice_agent_and_transcribes_back() -> Resu
         let started = Instant::now();
         let (status, headers, wav) = app
             .post_envelope(
-                "/api/speech",
+                "/api/v1/speech",
                 &token,
                 &json!({"type": "speech.render", "data": {"script": script, "voice": voice}}),
             )
@@ -79,7 +79,7 @@ async fn a_script_renders_through_the_voice_agent_and_transcribes_back() -> Resu
         let started = Instant::now();
         let request = Request::builder()
             .method(Method::POST)
-            .uri("/api/speech/transcriptions?language=en")
+            .uri("/api/v1/speech/transcriptions?language=en")
             .header("authorization", format!("Bearer {token}"))
             .header("content-type", "audio/wav")
             .header("content-length", wav.len().to_string())

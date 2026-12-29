@@ -1,4 +1,4 @@
-//! Wakes long-polling `/api/sync` requests. One Postgres `LISTEN dm_delivery` per
+//! Wakes long-polling `/api/v1/sync` requests. One Postgres `LISTEN dm_delivery` per
 //! process fans notifications out to waiting requests. A shared check of the durable
 //! stream heads also covers a notification lost before a broken connection is detected.
 

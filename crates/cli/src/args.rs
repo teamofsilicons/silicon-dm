@@ -341,7 +341,7 @@ pub enum Command {
     },
     /// The HTTP contract versions the DM service supports.
     #[command(
-        after_help = "Prints GET /api/contracts: the versions, and the features this service has (speech, conversation events, attachment sizes…).\nEXAMPLES\n  dm contracts\nNEXT: dm docs contracts"
+        after_help = "Prints GET /api/v1/contracts: the versions, and the features this service has (speech, conversation events, attachment sizes…).\nEXAMPLES\n  dm contracts\nNEXT: dm docs contracts"
     )]
     Contracts,
     /// The outgoing relay at dm.localhost, shared by every DM home of this user.

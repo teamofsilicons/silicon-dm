@@ -89,7 +89,7 @@ test("shared pages are links; file evidence keeps uploads and downloads as files
   assert.equal(mediaKind("https://example.com/download", undefined, { name: "report.csv" }), "file");
   assert.equal(mediaKind("https://example.com/download", undefined, { name: "LICENSE", size: 0 }), "file");
   assert.equal(mediaKind("https://example.com/download", undefined, { name: "photo.png" }), "image");
-  const upload = "https://briefcase.teamofsilicons.com/api/public/c:ada/apps/dm/README";
+  const upload = "https://briefcase.teamofsilicons.com/api/v1/public/c:ada/apps/dm/README";
   assert.equal(mediaKind(upload), "file", "extensionless Briefcase upload");
   assert.equal(mediaKind(`${upload}.html`, "text/html"), "file", "uploaded HTML still downloads safely");
   const media = messageMedia(base({ attachments: [sheet, "javascript:alert(1)", "https://user:pass@example.com/private"], attachment_details: [{ url: sheet, name: "Bank uses" }] }));

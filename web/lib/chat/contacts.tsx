@@ -43,7 +43,7 @@ export const requestsKey = (owner: string) => ["dm", "chat-requests", owner] as 
 export function useRequests(owner: string) {
   return useQuery({
     queryKey: requestsKey(owner),
-    queryFn: ({ signal }) => dm<{ items: ChatRequest[] }>("/api/chat-requests", { signal }),
+    queryFn: ({ signal }) => dm<{ items: ChatRequest[] }>("/api/v1/chat-requests", { signal }),
     staleTime: 10_000,
     refetchInterval: 20_000,
     meta: { toast: false },
@@ -52,7 +52,7 @@ export function useRequests(owner: string) {
 async function loadContacts(signal: AbortSignal) {
   const contacts: Contact[] = [];
   for (;;) {
-    const page = await dm<{ items: Contact[]; total: number }>("/api/contacts", {
+    const page = await dm<{ items: Contact[]; total: number }>("/api/v1/contacts", {
       query: { limit: 200, offset: contacts.length },
       signal,
     });
@@ -66,7 +66,7 @@ export function refOf(p: Profile): AccountRef {
     id: p.id,
     type: p.kind,
     display_name: p.display_name || undefined,
-    pfp_url: p.pfp_url?.startsWith("/api/contact-photos/") ? serviceUrl(p.pfp_url) : p.pfp_url || undefined,
+    pfp_url: p.pfp_url?.startsWith("/api/v1/contact-photos/") ? serviceUrl(p.pfp_url) : p.pfp_url || undefined,
     deleted: p.status === "deleted",
   };
 }
@@ -76,7 +76,7 @@ function savedRef(c: Contact): AccountRef {
     display_name: c.name,
     trust: c.trust,
     pfp_url: c.photo_id
-      ? serviceUrl(`/api/contact-photos/${encodeURIComponent(c.photo_id)}`)
+      ? serviceUrl(`/api/v1/contact-photos/${encodeURIComponent(c.photo_id)}`)
       : c.account.pfp_url || undefined,
   };
 }
@@ -153,7 +153,7 @@ export function useExactPerson(text: string, known?: AccountRef) {
   const id = settled === normalized && parseAccountId(settled).ok ? settled : "";
   const query = useQuery({
     queryKey: ["dm", "profile", owner, id],
-    queryFn: ({ signal }) => dm<Profile>("/api/people/lookup", { query: { q: id }, signal }),
+    queryFn: ({ signal }) => dm<Profile>("/api/v1/people/lookup", { query: { q: id }, signal }),
     enabled: !!id && !known?.trust,
     staleTime: 60_000,
     retry: false,

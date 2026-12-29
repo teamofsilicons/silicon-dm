@@ -99,7 +99,7 @@ function scoutSays(conversation: string, args: string[]): void {
  * by this test alone, whatever other runs say to Ada meanwhile.
  */
 async function groupWithScout(label: string): Promise<string> {
-  const group = await dmApi<{ id: string }>("ada", "POST", "/api/groups", { type: "create_group", data: { name: `${label} ${stamp()}`, member_ids: ["si:dmc-scout"] } });
+  const group = await dmApi<{ id: string }>("ada", "POST", "/api/v1/groups", { type: "create_group", data: { name: `${label} ${stamp()}`, member_ids: ["si:dmc-scout"] } });
   return group.id;
 }
 
@@ -187,8 +187,8 @@ async function audit(page: Page, label: string): Promise<void> {
 
 test("a voice note: recorded, uploaded, transcribed, heard by the other Carbon; dictation types the words", async ({ browser }) => {
   const name = `Voice check ${stamp()}`;
-  const group = await dmApi<{ id: string }>("ada", "POST", "/api/groups", { type: "create_group", data: { name, member_ids: ["c:dmc-bo"] } });
-  await dmApi("bo", "POST", `/api/groups/${encodeURIComponent(group.id)}/accept`);
+  const group = await dmApi<{ id: string }>("ada", "POST", "/api/v1/groups", { type: "create_group", data: { name, member_ids: ["c:dmc-bo"] } });
+  await dmApi("bo", "POST", `/api/v1/groups/${encodeURIComponent(group.id)}/accept`);
 
   const ada = await signedIn(browser, "ada");
   const page = await ada.newPage();
@@ -239,7 +239,7 @@ test("a voice note: recorded, uploaded, transcribed, heard by the other Carbon; 
   await expect(sent).toBeVisible();
   await expect(sent).toContainText(STAND_IN_WORDS, { timeout: 30_000 });
   type Stored = { items: Array<{ message: string; voice: { url: string; duration_milliseconds: number } | null; voice_transcript: string | null }> };
-  const storedNote = async () => (await dmApi<Stored>("ada", "GET", `/api/conversations/${encodeURIComponent(group.id)}/messages?limit=5`)).items.find(item => item.message === caption);
+  const storedNote = async () => (await dmApi<Stored>("ada", "GET", `/api/v1/conversations/${encodeURIComponent(group.id)}/messages?limit=5`)).items.find(item => item.message === caption);
   await expect.poll(async () => (await storedNote())?.voice?.url ?? null, { timeout: 30_000, message: "the message carries the voice note's Briefcase link" }).toMatch(/\/api\/v1\/public\//);
   const note = await storedNote();
   expect(note?.voice?.duration_milliseconds ?? 0).toBeGreaterThan(1000);
@@ -302,7 +302,7 @@ test("a voice note: recorded, uploaded, transcribed, heard by the other Carbon; 
 /* What a failure does not take away ------------------------------------------------------------------------------- */
 
 test("a failed transcription keeps what was said (Try again sends it again); a failed upload is tried again from its toast", async ({ browser }) => {
-  const group = await dmApi<{ id: string }>("ada", "POST", "/api/groups", { type: "create_group", data: { name: `Voice failures ${stamp()}`, member_ids: ["c:dmc-bo"] } });
+  const group = await dmApi<{ id: string }>("ada", "POST", "/api/v1/groups", { type: "create_group", data: { name: `Voice failures ${stamp()}`, member_ids: ["c:dmc-bo"] } });
   const ada = await signedIn(browser, "ada");
   const page = await ada.newPage();
   const errors = watchErrors(page);
@@ -313,7 +313,7 @@ test("a failed transcription keeps what was said (Try again sends it again); a f
   // Dictation: the service is unavailable for the first transcription only (this page's requests, nobody else's).
   let refuse = true;
   let asked = 0;
-  await page.route(url => url.pathname.endsWith("/api/speech/transcriptions"), async route => {
+  await page.route(url => url.pathname.endsWith("/api/v1/speech/transcriptions"), async route => {
     asked += 1;
     if (!refuse) return route.continue();
     return route.fulfill({ status: 503, headers: { "content-type": "application/json", "retry-after": "5", "access-control-expose-headers": "retry-after" }, body: JSON.stringify({ type: "error", data: { error: { code: "speech_unavailable", message: "The speech provider did not answer in time.", hint: "Try again in a moment." } } }) });
@@ -372,10 +372,10 @@ test("with uploads off the microphone dictates and says why; with speech off lis
     const response = await route.fetch();
     const body = (await response.json()) as { data?: { speech?: { enabled?: boolean }; enabled?: boolean } };
     if (body.data?.speech) body.data.speech.enabled = false;
-    if (route.request().url().endsWith("/api/voices") && body.data) body.data.enabled = false;
+    if (route.request().url().endsWith("/api/v1/voices") && body.data) body.data.enabled = false;
     await route.fulfill({ response, json: body });
   };
-  await page.route(url => url.pathname.endsWith("/api/me") || url.pathname.endsWith("/api/voices"), speechOff);
+  await page.route(url => url.pathname.endsWith("/api/v1/me") || url.pathname.endsWith("/api/v1/voices"), speechOff);
   await page.reload();
   await expect(page.getByRole("button", { name: /^Listen mode \(Speech is not set up on this DM service/ })).toBeVisible();
   await page.goto("/settings#voice");
@@ -386,14 +386,14 @@ test("with uploads off the microphone dictates and says why; with speech off lis
 });
 
 test("a voice message waits for an open edit (it would go as a new message); one on a link elsewhere plays without errors", async ({ browser }) => {
-  const group = await dmApi<{ id: string }>("ada", "POST", "/api/groups", { type: "create_group", data: { name: `Voice edits ${stamp()}`, member_ids: ["c:dmc-bo"] } });
-  await dmApi("bo", "POST", `/api/groups/${encodeURIComponent(group.id)}/accept`);
+  const group = await dmApi<{ id: string }>("ada", "POST", "/api/v1/groups", { type: "create_group", data: { name: `Voice edits ${stamp()}`, member_ids: ["c:dmc-bo"] } });
+  await dmApi("bo", "POST", `/api/v1/groups/${encodeURIComponent(group.id)}/accept`);
   const mine = `Edit me ${stamp()}`;
-  await dmApi("ada", "POST", `/api/conversations/${encodeURIComponent(group.id)}/messages`, { type: "message.create", data: { message: mine } });
+  await dmApi("ada", "POST", `/api/v1/conversations/${encodeURIComponent(group.id)}/messages`, { type: "message.create", data: { message: mine } });
   // A voice message whose link is not a Briefcase file: the page may not read it (connect-src 'self'), so it is not
   // fetched for a waveform; it shows its words and plays through the audio element when asked.
   const elsewhere = `From elsewhere ${stamp()}`;
-  await dmApi("bo", "POST", `/api/conversations/${encodeURIComponent(group.id)}/messages`, { type: "message.create", data: { message: elsewhere, voice: { permanent_url: "https://cdn.example.com/notes/hello.ogg", content_type: "audio/ogg", duration_milliseconds: 4000 }, voice_transcript: "Hello from somewhere else." } });
+  await dmApi("bo", "POST", `/api/v1/conversations/${encodeURIComponent(group.id)}/messages`, { type: "message.create", data: { message: elsewhere, voice: { permanent_url: "https://cdn.example.com/notes/hello.ogg", content_type: "audio/ogg", duration_milliseconds: 4000 }, voice_transcript: "Hello from somewhere else." } });
 
   const ada = await signedIn(browser, "ada");
   await ada.route(/^https:\/\/cdn\.example\.com\//, route => route.fulfill({ status: 404, body: "" }));
@@ -455,9 +455,9 @@ test("Listen plays a Silicon's words; a spoken message prepares, then shows its 
   await expect(page.getByRole("main").getByRole("status").filter({ hasText: /^Playing$/ })).toHaveCount(1);
 
   // A voice that cannot say the words: the Carbon reads what happened and what to do, never the service's wording for
-  // Silicons ("choose another voice from GET /api/voices"). This page's speech requests only.
+  // Silicons ("choose another voice from GET /api/v1/voices"). This page's speech requests only.
   const refusing = (url: URL) => url.pathname.includes(`/conversations/${encodeURIComponent(group)}/messages/`) && url.pathname.endsWith("/speech");
-  await page.route(refusing, route => route.fulfill({ status: 422, headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "error", data: { error: { code: "speech_rejected", message: "Deepgram refused this voice or script; retrying the same script and voice will not help.", hint: "Change the script (plain words, cues in square brackets) or choose another voice from GET /api/voices." } } }) }));
+  await page.route(refusing, route => route.fulfill({ status: 422, headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "error", data: { error: { code: "speech_rejected", message: "Deepgram refused this voice or script; retrying the same script and voice will not help.", hint: "Change the script (plain words, cues in square brackets) or choose another voice from GET /api/v1/voices." } } }) }));
   const refused = `Refused words ${stamp()}`;
   scoutSays(group, ["--text", `${refused}, in a voice that cannot say them.`]);
   const refusedRow = page.locator("article[data-message-code]", { hasText: refused });
@@ -465,7 +465,7 @@ test("Listen plays a Silicon's words; a spoken message prepares, then shows its 
   await refusedRow.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Listen" }).click();
   await expect(page.getByText("The voice could not say these words, so there is no audio for them.")).toBeVisible();
-  await expect(page.getByText(/GET \/api\/voices|Deepgram/)).toHaveCount(0);
+  await expect(page.getByText(/GET \/api\/v1\/voices|Deepgram/)).toHaveCount(0);
   await page.unroute(refusing);
 
   // A spoken message: its words show at once, "Preparing audio…" while the service renders, then the waveform.
@@ -571,13 +571,13 @@ test("Listen plays a Silicon's words; a spoken message prepares, then shows its 
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
 
   // What was typed is gone from the stack too.
-  await dmApi("ada", "DELETE", `/api/conversations/${encodeURIComponent(group)}/draft`).catch(() => undefined);
+  await dmApi("ada", "DELETE", `/api/v1/conversations/${encodeURIComponent(group)}/draft`).catch(() => undefined);
   expect(errors).toEqual([]);
   await ada.close();
 });
 
 test("Listen mode is offered only where a Silicon takes part: elsewhere the palette leaves it out and ⌘⇧L says why", async ({ browser }) => {
-  const carbons = await dmApi<{ id: string }>("ada", "POST", "/api/groups", { type: "create_group", data: { name: `Carbons only ${stamp()}`, member_ids: ["c:dmc-bo"] } });
+  const carbons = await dmApi<{ id: string }>("ada", "POST", "/api/v1/groups", { type: "create_group", data: { name: `Carbons only ${stamp()}`, member_ids: ["c:dmc-bo"] } });
   const withScout = await groupWithScout("Listen offered");
   const ada = await signedIn(browser, "ada");
   const page = await ada.newPage();
@@ -625,11 +625,11 @@ test("Settings → Voice: a sample plays, Scout's voice is chosen and reset, and
   await page.getByRole("button", { name: "Play Hope's sample" }).first().click();
   await expectPlaying(page, /^sample\|hope\|/);
 
-  const was = await dmApi<{ voice: { key: string }; chosen: boolean }>("ada", "GET", "/api/voices/si:dmc-scout");
+  const was = await dmApi<{ voice: { key: string }; chosen: boolean }>("ada", "GET", "/api/v1/voices/si:dmc-scout");
   const pick = was.voice.key === "brittney" ? "Mark" : "Brittney";
   await voices.getByRole("radio", { name: new RegExp(`^${pick}`) }).click();
-  await expect.poll(async () => (await dmApi<{ voice: { name: string } }>("ada", "GET", "/api/voices/si:dmc-scout")).voice.name, { timeout: 10_000 }).toBe(pick);
-  const chosen = await dmApi<{ voice: { key: string; name: string }; chosen: boolean; chosen_by: { id: string } | null }>("ada", "GET", "/api/voices/si:dmc-scout");
+  await expect.poll(async () => (await dmApi<{ voice: { name: string } }>("ada", "GET", "/api/v1/voices/si:dmc-scout")).voice.name, { timeout: 10_000 }).toBe(pick);
+  const chosen = await dmApi<{ voice: { key: string; name: string }; chosen: boolean; chosen_by: { id: string } | null }>("ada", "GET", "/api/v1/voices/si:dmc-scout");
   expect(chosen.chosen).toBe(true);
   expect(chosen.chosen_by?.id).toBe("c:dmc-ada");
   // Who chose it and when, on one line: where the time does not fit (a medium window) it gives way whole, never cut.
@@ -644,8 +644,8 @@ test("Settings → Voice: a sample plays, Scout's voice is chosen and reset, and
 
   // Back to the default, as it was: Reset to default sits beside Scout's name (it appears without moving anything).
   await page.getByRole("region", { name: "Scout's voice" }).getByRole("button", { name: "Reset to default" }).click();
-  await expect.poll(async () => (await dmApi<{ chosen: boolean }>("ada", "GET", "/api/voices/si:dmc-scout")).chosen, { timeout: 10_000 }).toBe(false);
-  if (was.chosen) await dmApi("ada", "PUT", "/api/voices/si:dmc-scout", { type: "voice.set", data: { voice: was.voice.key } });
+  await expect.poll(async () => (await dmApi<{ chosen: boolean }>("ada", "GET", "/api/v1/voices/si:dmc-scout")).chosen, { timeout: 10_000 }).toBe(false);
+  if (was.chosen) await dmApi("ada", "PUT", "/api/v1/voices/si:dmc-scout", { type: "voice.set", data: { voice: was.voice.key } });
 
   await page.goto("/settings#listening");
   await expect(page.getByRole("switch", { name: "Play spoken messages when they arrive" })).toBeVisible();
@@ -688,7 +688,7 @@ test("a spoken message's written caption is the message; its spoken words are th
 });
 
 test("a voice message cut off by a reload is kept on disk, offered when its conversation opens again, and sent from there", async ({ browser }) => {
-  const group = await dmApi<{ id: string }>("ada", "POST", "/api/groups", { type: "create_group", data: { name: `Voice kept ${stamp()}`, member_ids: ["c:dmc-bo"] } });
+  const group = await dmApi<{ id: string }>("ada", "POST", "/api/v1/groups", { type: "create_group", data: { name: `Voice kept ${stamp()}`, member_ids: ["c:dmc-bo"] } });
   const ada = await signedIn(browser, "ada");
   const page = await ada.newPage();
   const errors = watchErrors(page);
@@ -713,7 +713,7 @@ test("a voice message cut off by a reload is kept on disk, offered when its conv
   await expect(offer.getByRole("button", { name: "Send" })).toBeFocused();
   await page.keyboard.press("Enter");
   type Stored = { items: Array<{ voice: { duration_milliseconds: number } | null }> };
-  await expect.poll(async () => (await dmApi<Stored>("ada", "GET", `/api/conversations/${encodeURIComponent(group.id)}/messages?limit=5`)).items.find(item => item.voice)?.voice?.duration_milliseconds ?? 0, { timeout: 30_000, message: "it went as a voice message" }).toBeGreaterThan(4000);
+  await expect.poll(async () => (await dmApi<Stored>("ada", "GET", `/api/v1/conversations/${encodeURIComponent(group.id)}/messages?limit=5`)).items.find(item => item.voice)?.voice?.duration_milliseconds ?? 0, { timeout: 30_000, message: "it went as a voice message" }).toBeGreaterThan(4000);
   await expect(page.locator("article[data-message-code]").getByRole("button", { name: /^Play your voice message/ })).toBeVisible({ timeout: 30_000 });
   // Sent: nothing is left on disk.
   await expect.poll(kept).toEqual([]);

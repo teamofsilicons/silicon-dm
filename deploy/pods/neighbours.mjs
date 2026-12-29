@@ -228,42 +228,42 @@ serve('accounts', 9001, (request, url, body) => {
   if (path.startsWith('/control/')) return control(request, path, body);
   if (path === '/.well-known/jwks.json') return { keys: [KEY.jwk] };
   if (path === '/.well-known/openid-configuration') {
-    return { issuer: ORIGIN, authorization_endpoint: `${ORIGIN}/authorize`, token_endpoint: `${ORIGIN}/oauth/token`, jwks_uri: `${ORIGIN}/.well-known/jwks.json` };
+    return { issuer: ORIGIN, authorization_endpoint: `${ORIGIN}/authorize`, token_endpoint: `${ORIGIN}/v1/oauth/token`, jwks_uri: `${ORIGIN}/.well-known/jwks.json` };
   }
-  if (path === '/userinfo') {
+  if (path === '/v1/userinfo') {
     const account = lookup(accounts.get(claimsOf((request.headers.authorization || '').slice('Bearer '.length)).sub));
     return { sub: account.uuid, ...summary(account), display_name: account.display_name, email: `${account.id.replace(/^.*:/, '')}@example.test`, email_verified: true };
   }
   asApp(request);
-  if (path === '/oauth/introspect') {
+  if (path === '/v1/oauth/introspect') {
     const claims = claimsOf(body.token || '');
     const active = accounts.has(claims.sub) && !ended.has(body.token) && claims.exp > seconds();
     return active ? { active, sub: claims.sub, token_type: 'access_token', client_id: APP.id } : { active: false };
   }
-  if (path.startsWith('/accounts/by-id/')) return summary(lookup(find(decodeURIComponent(path.slice('/accounts/by-id/'.length)))));
-  if (path.startsWith('/accounts/')) return summary(lookup(accounts.get(path.slice('/accounts/'.length))));
-  if (path.startsWith(`/apps/${APP.id}/users/`)) {
+  if (path.startsWith('/v1/accounts/by-id/')) return summary(lookup(find(decodeURIComponent(path.slice('/v1/accounts/by-id/'.length)))));
+  if (path.startsWith('/v1/accounts/')) return summary(lookup(accounts.get(path.slice('/v1/accounts/'.length))));
+  if (path.startsWith(`/v1/apps/${APP.id}/users/`)) {
     const { uuid, kind, id, display_name, pfp_url } = lookup(accounts.get(path.split('/').pop()));
     return { user: { membership_id: `${APP.id}:${uuid}`, uuid, kind, id, display_name, pfp_url, status: 'active', source: 'signin', granted_scopes: ['profile'] } };
   }
   switch (path) {
-    case '/proofs/user-verification': {
+    case '/v1/proofs/user-verification': {
       const claims = claimsOf(body.subject_token);
       if (ended.has(body.subject_token)) throw refuse(400, 'invalid_subject_token');
       return new Answer(201, issueProof({ kind: 'user_verification', issuing_app: APP.id, receiving_app: body.receiving_app, scopes: body.scopes, user: lookup(accounts.get(claims.sub)) }));
     }
-    case '/proofs/app-verification':
+    case '/v1/proofs/app-verification':
       return new Answer(201, issueProof({ kind: 'app_verification', issuing_app: APP.id, receiving_app: body.receiving_app, scopes: body.scopes }));
-    case '/proofs/refresh': {
+    case '/v1/proofs/refresh': {
       const proof = refreshes.get(body.proof_refresh_token);
       if (!proof) throw refuse(400, 'invalid_proof_refresh_token');
       refreshes.delete(body.proof_refresh_token);
       proof.ended = true;
       return issueProof({ ...proof, lasts: undefined });
     }
-    case '/proofs/verify':
+    case '/v1/proofs/verify':
       return verifyProof(body.proof_token, APP.id);
-    case '/proofs/revoke': {
+    case '/v1/proofs/revoke': {
       for (const proof of proofs.values()) if (proof.proof_id === body.proof_id) proof.ended = true;
       return { revoked: true };
     }
@@ -292,7 +292,7 @@ function tingSend(frame) {
 }
 
 serve('ting', 9002, (request, url, body) => {
-  if (url.pathname !== '/subscriptions') return undefined;
+  if (url.pathname !== '/v1/subscriptions') return undefined;
   const proof = verifyProof((request.headers.authorization || '').replace(/^(Bearer|Proof) /, ''), 'ting');
   if (!acceptable(proof, 'user_verification', 'subscriptions.register') || proof.user.uuid !== body.for || body.app_id !== APP.id) throw refuse(401, 'invalid_proof');
   return new Answer(201, { id: `sub_${createHash('sha256').update(body.for).digest('hex').slice(0, 12)}` });
@@ -315,7 +315,7 @@ serve('contacts', 9003, (request, url, body) => {
   const { method } = request;
   const [, , area, peer] = url.pathname.split('/').map(decodeURIComponent);
   const proof = verifyProof((request.headers.authorization || '').replace(/^Proof /, ''), 'silicon-contacts');
-  if (url.pathname === '/integrations/dm/contact-check') {
+  if (url.pathname === '/v1/integrations/dm/contact-check') {
     if (!acceptable(proof, 'app_verification', 'dm.contact.check')) throw refuse(401, 'invalid_proof');
     return { saved: books.get(body.recipient)?.has(body.sender) ?? false };
   }

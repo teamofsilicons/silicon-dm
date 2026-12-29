@@ -28,7 +28,7 @@ impl PostgresStore {
         .await?
         .ok_or_else(|| {
             AppError::not_found(format!("This conversation has no bundle {value}."))
-                .with_hint("A bundle's code is in the answer to POST /api/conversations/{conversation}/bundles (dm bundles create), and on every message folded into it.")
+                .with_hint("A bundle's code is in the answer to POST /api/v1/conversations/{conversation}/bundles (dm bundles create), and on every message folded into it.")
         })
     }
     pub(crate) async fn resolve_message_id(
@@ -53,7 +53,7 @@ impl PostgresStore {
             .await?
             .ok_or_else(|| {
                 AppError::not_found(format!("This conversation has no message {value}."))
-                    .with_hint("Codes count up from 000 in each conversation: dm messages list CONVERSATION (GET /api/conversations/{conversation}/messages) shows them.")
+                    .with_hint("Codes count up from 000 in each conversation: dm messages list CONVERSATION (GET /api/v1/conversations/{conversation}/messages) shows them.")
             })
     }
 
@@ -709,10 +709,10 @@ mod media_layout_tests {
     #[test]
     fn old_file_links_are_handed_out_with_the_new_address() {
         let old = |name: &str| {
-            format!("https://api.briefcase.teamofsilicons.com/api/public/u/apps/dm/{name}")
+            format!("https://api.briefcase.teamofsilicons.com/api/v1/public/u/apps/dm/{name}")
         };
         let new = |name: &str| {
-            format!("https://backend.briefcase.teamofsilicons.com/api/public/u/apps/dm/{name}")
+            format!("https://backend.briefcase.teamofsilicons.com/api/v1/public/u/apps/dm/{name}")
         };
         let content = public_content(&json!({
             "message": format!("see {}", old("text.pdf")),

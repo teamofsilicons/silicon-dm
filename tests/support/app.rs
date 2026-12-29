@@ -45,7 +45,7 @@ pub fn settings(
         environment: RuntimeEnvironment::Test,
         server: ServerSettings {
             bind_addr: "127.0.0.1:0".parse()?,
-            public_base_url: "http://127.0.0.1:4121/api".parse()?,
+            public_base_url: "http://127.0.0.1:4121/api/v1".parse()?,
             request_timeout: Duration::from_secs(15),
             max_body_bytes: 134_217_728,
             shutdown_timeout: Duration::from_secs(5),

@@ -70,7 +70,7 @@ fn conversation_not_found(value: &str) -> AppError {
     } else {
         (
             "conversation",
-            "dm conversations list shows yours (GET /api/conversations). A direct address is two current ids joined by ::, such as c:ada::si:scout; a group's is its id, such as g:product-design.",
+            "dm conversations list shows yours (GET /api/v1/conversations). A direct address is two current ids joined by ::, such as c:ada::si:scout; a group's is its id, such as g:product-design.",
         )
     };
     AppError::not_found(format!(
@@ -139,7 +139,7 @@ fn group_not_found(value: &str) -> AppError {
         shown(value)
     ))
     .with_hint(
-        "dm groups list shows the groups you are in (GET /api/conversations lists them with your other conversations), and dm groups invitations the ones waiting for you.",
+        "dm groups list shows the groups you are in (GET /api/v1/conversations lists them with your other conversations), and dm groups invitations the ones waiting for you.",
     )
 }
 
@@ -230,7 +230,7 @@ async fn recipient_conversation(
             recipient.display_id()
         ))
         .with_hint(format!(
-            "Send a message to start it: dm messages send {} --text '…' (POST /api/messages with recipient_id).",
+            "Send a message to start it: dm messages send {} --text '…' (POST /api/v1/messages with recipient_id).",
             recipient.display_id()
         )));
     }

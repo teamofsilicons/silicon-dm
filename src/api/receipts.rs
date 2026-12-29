@@ -40,7 +40,7 @@ pub(super) fn read_only_view() -> AppError {
     .with_hint("Read without marking; the Silicon records its own receipts (`dm receipts read`).")
 }
 
-/// `POST /api/conversations/{conversation}/receipts` with `receipts.read` or
+/// `POST /api/v1/conversations/{conversation}/receipts` with `receipts.read` or
 /// `receipts.delivered` `{"up_to": "0a3"}`.
 pub(super) async fn record_receipts(
     State(state): State<AppState>,
