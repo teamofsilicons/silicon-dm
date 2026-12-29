@@ -3027,7 +3027,7 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
   /health:
     get:
-      operationId: liveness
+      operationId: health
       tags: [Operations]
       summary: The process is running.
       security: []
