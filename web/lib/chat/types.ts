@@ -327,6 +327,7 @@ export type SyncEvent =
     };
 
 export interface SyncPage {
+  updates?: { invitations: string; requests: string; presence: string };
   events: SyncEvent[];
   cursor: string;
   has_more: boolean;

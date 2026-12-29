@@ -230,6 +230,7 @@ pub(super) async fn describe(State(state): State<AppState>) -> AppResult<Json<se
         "message_fields": {"interface": "optional interface name", "interface_url": "optional HTTPS interface URL"},
         "empty": "both fields may be omitted or empty"
     });
+    contracts["features"]["sync_updates"] = json!(true);
     Ok(Json(contracts))
 }
 

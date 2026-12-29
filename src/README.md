@@ -28,6 +28,9 @@ A spoken message is saved first and rendered afterwards by `worker/speech.rs` th
 
 Accounts tells DM about changed names, photos and ended accounts at `POST /webhook/` (`api/webhook.rs`).
 
+`api/sync_updates.rs` compares the account's current inbox and open conversation. Migration 0067 wakes
+waiting copies on changes; the notification itself never decides what a caller may see.
+
 Every route, with an example, is in [openapi.yaml](../openapi.yaml). A test fails when a route is missing there.
 
 ## Run and test it

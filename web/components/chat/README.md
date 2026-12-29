@@ -67,7 +67,7 @@ signs the call in), otherwise through the same-origin proxy (`/api` + the servic
 `/api/api/v1/me`), which also takes a call whose cookie has ended.
 
 ```
-service ──GET /api/v1/sync?wait=25──▶ sync.ts ──getMessage──▶ cache.ts (upsertMessage, applyMessageToSummaries)
+service ──GET /api/v1/sync?wait=240──▶ sync.ts ──getMessage──▶ cache.ts (upsertMessage, applyMessageToSummaries)
    ▲     (&include=conversations)       │  ├─ a conversation the list lacks ─▶ refreshConversationsSoon (once per burst)
    │                                    │  ├─ conversation events ─▶ planConversationEvents ─▶ applyConversationPlan
    │                                    │  │     (drop what you left, refresh a changed row in place, list, invitations)
@@ -81,6 +81,11 @@ service ──GET /api/v1/sync?wait=25──▶ sync.ts ──getMessage──�
 news.ts ◀▶ this browser's other tabs (BroadcastChannel): a conversation started, joined or left here refreshes theirs;
            a conversation read here takes the service's unread count there
 ```
+
+`features.sync_updates` enables four-minute waits with change stamps for direct invitations, chat
+requests and presence in the open conversation. Changing conversations interrupts the wait. The
+website reads the relevant list again on a change or after a break. Contacts refresh when opened and
+every ten minutes. Older copies use short waits and polling.
 
 Conversations reach an open list through the sync feed too. When GET /api/v1/contracts announces
 `features.conversation_events` (DM 0.17), the loop asks for them (`include=conversations`): a conversation created

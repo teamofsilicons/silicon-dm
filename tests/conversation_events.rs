@@ -574,7 +574,7 @@ async fn only_clients_that_ask_get_conversation_events() -> Result<(), BoxError>
     assert_eq!(unknown.1["error"]["code"], "validation_error");
     assert_eq!(
         unknown.1["error"]["details"]["valid"],
-        json!(["conversations"])
+        json!(["conversations", "updates"])
     );
 
     // A long-poll that asks wakes for a conversation event.

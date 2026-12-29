@@ -439,6 +439,15 @@ announces all this as `features.presence_activity` (`{"scope": "conversation", "
 
 ## Updates: sync and Ting
 
+When `features.sync_updates` is true, your own sign-in can add `include=updates` or
+`include=conversations,updates`. The extra `updates` object has three opaque strings:
+`invitations` (chat invitations addressed to this account), `requests` (pending chat requests)
+and `presence` (online state and activity of others in the participant conversation named by
+`watch`, if supplied). Pass those three strings in order, joined with dots, as `since` on the
+next wait. Omit `since` for an immediate snapshot. Keep the message cursor separately.
+When a string changes, read the corresponding list or scoped presence again. Reconcile after a
+break. Read invitations periodically too: email invitations require fresh address verification.
+
 `GET /sync` returns references to new events (`message`, `message_status`) for the signed-in account. Keep the
 returned `cursor`; continue while `has_more` is true. `?wait=240` holds an empty page open until something arrives
 (long-poll, 0 to 240 seconds; 30 still works). DM checks the sign-in again after waiting. 409 `sync_reset_required` means: ask for `?reset=true`, refresh conversations, then continue. The feed

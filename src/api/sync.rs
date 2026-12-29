@@ -34,14 +34,17 @@ pub(super) struct SyncQuery {
     /// Extra kinds of events, comma-separated: `conversations`. Opt-in, so a client that
     /// does not know an event kind never receives one.
     include: Option<String>,
+    watch: Option<String>,
+    since: Option<String>,
 }
 
 /// The event kinds a client may add with `include`.
-pub(crate) const INCLUDABLE: [&str; 1] = ["conversations"];
+pub(crate) const INCLUDABLE: [&str; 2] = ["conversations", "updates"];
 
 /// Whether `include` asks for conversation events; anything it names that DM does not have
 /// is refused, so a typo is not silently a feed without them.
-fn includes_conversations(include: Option<&str>) -> AppResult<bool> {
+fn includes(include: Option<&str>) -> AppResult<(bool, bool)> {
+    let mut updates = false;
     let mut conversations = false;
     for kind in include
         .unwrap_or_default()
@@ -51,6 +54,8 @@ fn includes_conversations(include: Option<&str>) -> AppResult<bool> {
     {
         if kind == "conversations" {
             conversations = true;
+        } else if kind == "updates" {
+            updates = true;
         } else {
             let shown: String = kind.chars().take(64).collect();
             return Err(AppError::invalid(format!(
@@ -61,7 +66,7 @@ fn includes_conversations(include: Option<&str>) -> AppResult<bool> {
             .with_details(serde_json::json!({"field": "include", "valid": INCLUDABLE})));
         }
     }
-    Ok(conversations)
+    Ok((conversations, updates))
 }
 
 /// Conversation events say which conversations the account is in, which it is invited to and
@@ -104,6 +109,8 @@ fn require_conversation_scope(state: &AppState, auth: &AuthContext) -> AppResult
 
 #[derive(Serialize)]
 pub(super) struct SyncPage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    updates: Option<super::sync_updates::Updates>,
     events: Vec<SyncEvent>,
     cursor: String,
     has_more: bool,
@@ -139,7 +146,19 @@ pub(super) async fn events(
         )
         .with_hint("Send cursor to continue where the last answer left off, or reset=true to start from now (then refresh conversations), not both."));
     }
-    let conversations = includes_conversations(query.include.as_deref())?;
+    let (conversations, updates) = includes(query.include.as_deref())?;
+    if updates {
+        auth.require_own_session("Inbox and presence updates")?;
+    } else if query.watch.is_some() || query.since.is_some() {
+        return Err(
+            AppError::invalid("watch and since require include=updates.")
+                .with_hint("Add updates to include or omit both fields."),
+        );
+    }
+    let watch = match query.watch.as_deref() {
+        Some(value) => Some(activity_conversation(&state, &auth, value).await?),
+        None => None,
+    };
     if conversations {
         require_conversation_scope(&state, &auth)?;
     }
@@ -165,34 +184,29 @@ pub(super) async fn events(
     loop {
         // Subscribe before reading, so an event committed in between still wakes us.
         let wakeups = state.sync.subscribe();
-        let page = page(&state, &auth, &query, limit, conversations).await?;
-        if !page.events.is_empty()
+        let mut activity = state.sync.presence_changes();
+        let mut page = page(&state, &auth, &query, limit, conversations).await?;
+        let mut changed = false;
+        if updates {
+            let current = super::sync_updates::snapshot(&state, &auth, watch).await?;
+            changed = query.since.as_deref() != Some(current.stamp().as_str());
+            page.updates = Some(current);
+        }
+        if changed
+            || !page.events.is_empty()
             || page.has_more
             || query.reset
             || tokio::time::Instant::now() >= deadline
         {
             if waited {
-                // The original request can outlive a sign-in. Ask live before
-                // handing over news; even an empty answer checks expiry and cutoffs.
-                let mut requirement =
-                    super::extract::route_requirement(&axum::http::Method::GET, "/api/v1/sync");
-                requirement.live = !page.events.is_empty();
-                let fresh = super::extract::authenticate(
+                recheck(
                     &state,
-                    &axum::http::Method::GET,
+                    &auth,
                     &headers,
-                    requirement,
+                    conversations,
+                    changed || !page.events.is_empty(),
                 )
                 .await?;
-                if fresh.actor != auth.actor {
-                    return Err(AppError::unauthenticated(
-                        "session_revoked",
-                        "The sign-in changed while waiting. Sign in again.",
-                    ));
-                }
-                if conversations {
-                    require_conversation_scope(&state, &fresh)?;
-                }
             }
             return Ok(Json(page));
         }
@@ -200,13 +214,53 @@ pub(super) async fn events(
         // the deadline read once more: the original empty page may now be stale.
         query.cursor = Some(page.cursor);
         waited = true;
-        let woken = state
+        let wake = state
             .sync
             .wait_for(wakeups, &auth.actor, page.upper_sequence, deadline);
+        let woken = async {
+            let Some(current) = &page.updates else {
+                return wake.await;
+            };
+            tokio::select! {
+                () = wake => (),
+                () = async {
+                    while let Ok(peer) = activity.recv().await {
+                        if current.peers.iter().any(|id| id == &*peer) { break; }
+                    }
+                }, if watch.is_some() => (),
+                () = tokio::time::sleep(std::time::Duration::from_secs(60)) => (),
+            }
+        };
         if stopping.run_until_cancelled(woken).await.is_none() {
             deadline = tokio::time::Instant::now();
         }
     }
+}
+
+async fn recheck(
+    state: &AppState,
+    auth: &AuthContext,
+    headers: &axum::http::HeaderMap,
+    conversations: bool,
+    news: bool,
+) -> AppResult<()> {
+    // The original request can outlive a sign-in. Ask live before
+    // handing over news; even an empty answer checks expiry and cutoffs.
+    let mut requirement =
+        super::extract::route_requirement(&axum::http::Method::GET, "/api/v1/sync");
+    requirement.live = news;
+    let fresh =
+        super::extract::authenticate(state, &axum::http::Method::GET, headers, requirement).await?;
+    if fresh.actor != auth.actor {
+        return Err(AppError::unauthenticated(
+            "session_revoked",
+            "The sign-in changed while waiting. Sign in again.",
+        ));
+    }
+    if conversations {
+        require_conversation_scope(state, &fresh)?;
+    }
+    Ok(())
 }
 
 async fn page(
@@ -255,6 +309,7 @@ async fn page(
             .map_or(now + CURSOR_SECONDS, |cursor| cursor.expires_at),
     };
     Ok(SyncPage {
+        updates: None,
         events,
         cursor: encode_cursor(&next, &key)?,
         has_more,

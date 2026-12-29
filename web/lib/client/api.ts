@@ -69,7 +69,7 @@ export const serviceUrl = (path: string) => `${service ?? "/api"}${path}`;
  * the site's server: it renews the browser's sign-in to the service if only that was missing, and ends the session if it
  * is over. The refused call did nothing, so a change is safe to repeat.
  */
-export async function serviceFetch(path: string, init: RequestInit & { method: string; headers: Record<string, string> }): Promise<Response> {
+export async function serviceFetch(path: string, init: Omit<RequestInit, "headers"> & { method: string; headers: Record<string, string> }): Promise<Response> {
   await ensureFreshSession();
   if (workspaceAccount) init = { ...init, headers: { ...init.headers, "x-dm-account": workspaceAccount } };
   if (service) {

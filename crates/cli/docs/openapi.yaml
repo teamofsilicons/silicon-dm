@@ -1603,11 +1603,20 @@ paths:
           description: Seconds to wait for a new event when there is none yet.
         - name: include
           in: query
-          schema: {type: string, enum: [conversations]}
+          schema: {type: string, example: 'conversations,updates'}
           description: >-
-            Extra kinds of events, comma-separated: `conversations` adds conversation events.
+            Extra kinds of events, comma-separated: `conversations` adds conversation events;
+            `updates` adds account-bound change stamps (own sign-in only).
             Anything else is 422 `validation_error` naming the kinds there are.
           example: conversations
+        - name: watch
+          in: query
+          schema: {type: string}
+          description: With updates, watch presence and activity in this conversation as a participant.
+        - name: since
+          in: query
+          schema: {type: string}
+          description: With updates, join the last invitations, requests and presence stamps with dots. Omit for a snapshot.
       responses:
         '200':
           description: Current references and the next cursor.
@@ -3849,6 +3858,13 @@ components:
       type: object
       required: [events, cursor, has_more, upper_sequence]
       properties:
+        updates:
+          type: object
+          required: [invitations, requests, presence]
+          properties:
+            invitations: {type: string}
+            requests: {type: string}
+            presence: {type: string}
         events: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/SyncEvent'}}
         cursor: {type: string, description: Opaque cursor bound to the account; keep it even after an empty page.}
         has_more: {type: boolean}

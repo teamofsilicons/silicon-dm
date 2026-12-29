@@ -38,6 +38,7 @@ impl Drop for Waiting<'_> {
 #[derive(Clone)]
 pub struct SyncHub {
     sender: broadcast::Sender<Option<Arc<str>>>,
+    presence: broadcast::Sender<Arc<str>>,
     waiters: Arc<Waiters>,
 }
 
@@ -46,6 +47,7 @@ impl Default for SyncHub {
         let (sender, _) = broadcast::channel(4096);
         Self {
             sender,
+            presence: broadcast::channel(4096).0,
             waiters: Arc::default(),
         }
     }
@@ -56,6 +58,10 @@ impl SyncHub {
     #[must_use]
     pub fn subscribe(&self) -> broadcast::Receiver<Option<Arc<str>>> {
         self.sender.subscribe()
+    }
+
+    pub(crate) fn presence_changes(&self) -> broadcast::Receiver<Arc<str>> {
+        self.presence.subscribe()
     }
 
     /// Signals waiters of `account`.
@@ -99,9 +105,12 @@ impl SyncHub {
                 };
                 // The Ting trigger also sends a plain schema name on this channel.
                 if let Ok(value) = serde_json::from_str::<serde_json::Value>(payload)
-                    && let Some(account) = value.get("account").and_then(serde_json::Value::as_str)
                 {
-                    self.publish(account);
+                    if let Some(account) = value.get("account").and_then(serde_json::Value::as_str) {
+                        self.publish(account);
+                    } else if let Some(peer) = value.get("presence").and_then(serde_json::Value::as_str) {
+                        let _ = self.presence.send(Arc::from(peer));
+                    }
                 }
             }) => {},
         }
