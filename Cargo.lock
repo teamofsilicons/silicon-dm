@@ -3362,7 +3362,7 @@ dependencies = [
 
 [[package]]
 name = "silicon-dm"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -3410,7 +3410,7 @@ dependencies = [
 
 [[package]]
 name = "silicon-dm-cli"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3429,7 +3429,7 @@ dependencies = [
 
 [[package]]
 name = "silicon-dm-client"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3454,7 +3454,7 @@ dependencies = [
 
 [[package]]
 name = "silicon-dm-protocol"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "axum",
  "futures-util",

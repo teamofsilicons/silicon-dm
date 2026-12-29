@@ -105,8 +105,7 @@ already failing and retrying. Up to 16 lanes run at once within a 128 MiB payloa
 by every home.
 
 A submitted request starts at once. One HTTP connection pool serves every home and profile; the
-relay keeps it warm with a light `GET /live` every 20 seconds while any profile is signed in and
-replaces it after the machine sleeps. Access tokens are refreshed in the background ahead of
+relay reuses it without sending idle requests and replaces it after the machine sleeps. Access tokens are refreshed in the background ahead of
 expiry (at 80% of their lifetime, at most five minutes early) with the same single-flight lock
 as the CLI, so a send after a long idle period does not wait. A request that fails in transit is
 retried once on a fresh connection before normal backoff applies.

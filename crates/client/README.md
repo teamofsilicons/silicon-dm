@@ -1,5 +1,7 @@
 # silicon-dm-client
 
+Version 0.22.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
+
 Last updated: 2026-12-29
 
 Typed Rust client for DM's HTTP API (contract 4): messages, conversations, groups, drafts,
@@ -17,7 +19,7 @@ Every account signs in with Silicon Accounts.
 
 ```toml
 [dependencies]
-silicon-dm-client = { version = "0.21", features = ["accounts"] }
+silicon-dm-client = { version = "0.22", features = ["accounts"] }
 ```
 
 ```rust,no_run

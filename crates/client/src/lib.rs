@@ -175,7 +175,7 @@ impl std::fmt::Debug for Client {
     }
 }
 impl Client {
-    /// Accepts an origin or an `/api/v1` base. HTTP is limited to loopback hosts.
+    /// Accepts an origin, `/v1` or a saved `/api/v1` base. HTTP is limited to loopback hosts.
     pub fn new(base: impl AsRef<str>) -> Result<Self> {
         Ok(Self {
             http: http_client()?,
@@ -183,7 +183,7 @@ impl Client {
             credential: None,
         })
     }
-    /// The normalized `/api/v1/` base of this client.
+    /// The normalized `/v1/` base of this client.
     pub fn base_url(&self) -> &Url {
         &self.base
     }
@@ -195,24 +195,7 @@ impl Client {
         self.http = http;
         self
     }
-    /// A cheap unauthenticated request that opens, or keeps open, a pooled
-    /// connection to this backend's origin.
-    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
-    pub(crate) async fn warm(&self) -> Result<()> {
-        let url = self
-            .base
-            .join("/live")
-            .map_err(|e| Error::Configuration(e.to_string()))?;
-        checked(
-            self.http
-                .get(url)
-                .timeout(Duration::from_secs(10))
-                .send()
-                .await?,
-        )
-        .await?;
-        Ok(())
-    }
+
     /// Authenticates as the signed-in account with its DM access token from Silicon
     /// Accounts (`aud = dm`).
     pub fn with_token(mut self, access_token: impl Into<String>) -> Self {
@@ -731,9 +714,9 @@ impl Client {
                 "sync limit must be between 1 and 100".into(),
             ));
         }
-        if request.wait.is_some_and(|wait| wait > 30) {
+        if request.wait.is_some_and(|wait| wait > 240) {
             return Err(Error::Configuration(
-                "sync wait must be between 0 and 30 seconds".into(),
+                "sync wait must be between 0 and 240 seconds".into(),
             ));
         }
         let mut builder = self.request(Method::GET, "sync")?.query(request);
@@ -1634,7 +1617,7 @@ pub(crate) fn http_client() -> Result<HttpClient> {
         .user_agent(concat!("silicon-dm-client/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
-/// Normalizes a DM origin or `/api/v1` base to the `/api/v1/` base every route joins.
+/// Normalizes a DM origin or `/v1` base to the `/v1/` base every route joins.
 pub fn api_base(base: &str) -> Result<Url> {
     let mut base = Url::parse(base.trim()).map_err(|e| {
         Error::Configuration(format!(
@@ -1649,8 +1632,8 @@ pub fn api_base(base: &str) -> Result<Url> {
         ));
     }
     let path = base.path().trim_end_matches('/');
-    let path = if path.is_empty() {
-        "/api/v1/".to_owned()
+    let path = if matches!(path, "" | "/api/v1") {
+        "/v1/".to_owned()
     } else {
         format!("{path}/")
     };
@@ -1796,10 +1779,20 @@ mod tests {
 
     #[test]
     fn endpoints_are_https_or_this_machine() {
+        for saved in [
+            "http://localhost:4121",
+            "http://localhost:4121/api/v1/",
+            "http://localhost:4121/v1",
+        ] {
+            assert_eq!(
+                api_base(saved).ok().map(|url| url.to_string()).as_deref(),
+                Some("http://localhost:4121/v1/")
+            );
+        }
         for good in [
             "https://backend.dm.teamofsilicons.com",
             "http://127.0.0.1:4121",
-            "http://localhost:4121/api/v1",
+            "http://localhost:4121/v1",
             "http://dm.localhost:19780",
             "http://[::1]:4121",
         ] {
@@ -1819,7 +1812,7 @@ mod tests {
             api_base("https://backend.dm.teamofsilicons.com")
                 .map(|u| u.to_string())
                 .ok(),
-            Some("https://backend.dm.teamofsilicons.com/api/v1/".to_owned())
+            Some("https://backend.dm.teamofsilicons.com/v1/".to_owned())
         );
     }
 

@@ -126,7 +126,7 @@ waiting the few seconds of `Retry-After` is all it takes (the website retries by
 | How long a command waits for the relay | 30 seconds (`--wait-seconds`); the request stays queued after that |
 | Relay lanes and payload | 16 lanes at once, 128 MiB of payload shared by every home |
 | The relay's port | 19780 by default, else the next 100 ports, else any free loopback port |
-| `dm inbox --wait` | 1 to 30 seconds per long-poll |
+| `dm inbox --wait` | 1 to 240 seconds per long-poll (default 240) |
 | `dm messages transcribe` download | https only, at most 100 MiB, and only from public hosts: never this machine or a private network (a link, a redirect or a name that resolves there), because the link is the sender's to choose. The one exception is local development, when the DM service itself runs on this machine |
 | The website's outbox | 5 automatic attempts while online: at once, then after 1, 2, 4 and 8 seconds (with a little jitter); offline attempts do not count |
 | The website's draft save | about 1.5 seconds after you stop typing |

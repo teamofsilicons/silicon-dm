@@ -1093,7 +1093,7 @@ pub struct TingReceiverSessions {
     pub recovery: String,
 }
 
-/// `GET /api/v1/me`: the account behind the credential.
+/// `GET /v1/me`: the account behind the credential.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Me {
     pub account: Actor,
@@ -1115,7 +1115,7 @@ pub struct Me {
     pub speech: Option<SpeechDiscovery>,
 }
 
-/// What a DM service says about speech (`speech` on `GET /api/v1/accounts` and `/me`).
+/// What a DM service says about speech (`speech` on `GET /v1/accounts` and `/me`).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SpeechDiscovery {
     /// False when the service has no speech provider configured: speech and transcription
@@ -1128,12 +1128,12 @@ pub struct SpeechDiscovery {
     /// The transcription model (`nova-3`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stt_model: Option<String>,
-    /// `/api/v1/voices`.
+    /// `/v1/voices`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voices_path: Option<String>,
 }
 
-/// One voice DM speaks with (`GET /api/v1/voices`).
+/// One voice DM speaks with (`GET /v1/voices`).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Voice {
     /// The public identifier used by the API, the CLI and the website (`mark`).
@@ -1147,7 +1147,7 @@ pub struct Voice {
     pub voice_id: Option<String>,
 }
 
-/// The voices of a DM service (`GET /api/v1/voices`, no sign-in needed).
+/// The voices of a DM service (`GET /v1/voices`, no sign-in needed).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VoiceCatalog {
     /// The text-to-speech model every voice speaks with (`eleven_v4`).
@@ -1174,7 +1174,7 @@ impl VoiceCatalog {
     }
 }
 
-/// An account's voice (`GET|PUT|DELETE /api/v1/voices/{account}`). Every account has one: a
+/// An account's voice (`GET|PUT|DELETE /v1/voices/{account}`). Every account has one: a
 /// stored choice, else a default derived from its uuid.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AccountVoice {
@@ -1209,7 +1209,7 @@ pub struct SpeechAudio {
     pub etag: Option<String>,
 }
 
-/// Speech to text (`POST /api/v1/speech/transcriptions`). An empty transcript means no speech
+/// Speech to text (`POST /v1/speech/transcriptions`). An empty transcript means no speech
 /// was recognised.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Transcription {
@@ -1234,7 +1234,7 @@ pub struct ReceiptsUpdate {
     pub last_read_message_id: Option<String>,
 }
 
-/// How to sign in to DM (`GET /api/v1/accounts`, no sign-in needed).
+/// How to sign in to DM (`GET /v1/accounts`, no sign-in needed).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SignInDiscovery {
     pub app_id: String,
