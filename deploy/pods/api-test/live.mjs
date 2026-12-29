@@ -127,7 +127,7 @@ export async function sync(s) {
   check('page after page, at one copy and the other, gives each event once and in order', all.length > 10 && new Set(all.map((event) => event.event_id)).size === all.length && all.every((event, n) => n === 0 || event.sequence > all[n - 1].sequence), `${all.length} events`);
   refused('others', 'the place of somebody else', await get(`/sync?cursor=${enc(cursor)}`, vic), 409, 'sync_reset_required');
   for (const query of ['wait=241', 'wait=-1', 'wait=x', 'limit=0', 'limit=101', 'cursor=nonsense', 'other=1', `reset=true&cursor=${enc(cursor)}`, `cursor=${'x'.repeat(2049)}`]) refused('input', `the feed with ${query.slice(0, 30)}`, await get(`/sync?${query}`, wes), 422, 'validation_error');
-  refused('input', 'the feed with something else included', await get('/sync?include=people', wes), 422, 'validation_error', (error) => error.details.valid.join() === 'conversations');
+  refused('input', 'the feed with something else included', await get('/sync?include=people', wes), 422, 'validation_error', (error) => error.details.valid.join() === 'conversations,updates');
   refused('input', 'a place that was changed', await get(`/sync?cursor=${enc(`x${cursor.slice(1)}`)}`, wes), [409, 422], ['sync_reset_required', 'validation_error']);
 }
 
