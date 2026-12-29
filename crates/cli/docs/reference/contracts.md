@@ -23,8 +23,7 @@ headers, or another version, is 406.
 routes (so an old client learns why a path now answers 404 or 410) and how updates are delivered.
 `GET /api/v1/accounts` (no sign-in) says how to sign in to this DM service.
 
-The retired WebSocket paths (`/api/v1/ws`, `/api/v1/ws/shared`) answer 410 `delivery_moved`
-regardless of headers. Updates come from the sync feed, or through Ting where the service is
+Discovery lists the lifecycle of each contract without usage counts. Updates come from the sync feed, or through Ting where the service is
 configured for it ([receiving](../start/receiving.md)).
 
 Compatibility rules within a contract:

@@ -8,7 +8,7 @@ The Accounts stand-in includes token expiry in active checks, so ordinary reads 
 | Command | What it does |
 | --- | --- |
 | `/server serve` (also `/server` alone) | The HTTP service on port 8080 |
-| `/server worker` | Hands messages to Ting and renders speech; answers `/healthz` and `/readyz` on 8080 |
+| `/server worker` | Hands messages to Ting and renders speech; answers `/health`, `/healthz` and `/readyz` on 8080 |
 | `/server migrate` | Updates the tables and ends; running it again changes nothing |
 
 `dm-api`, `dm-worker` and `dm-migrate` are the same programs under their old names. [pod.yaml](../pod.yaml) lists what a

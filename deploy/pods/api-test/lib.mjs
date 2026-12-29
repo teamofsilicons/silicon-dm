@@ -86,7 +86,7 @@ const answered = new Map(); // route -> number of calls
  */
 export async function call(method, path, { as, on, type, data, body, headers = {}, key } = {}) {
   const copy = on ?? turn++ % 2;
-  const full = path.startsWith('/api/') || /^\/(webhook\/|live|ready|healthz|readyz)/.test(path) ? path : `/api/v1${path}`;
+  const full = path.startsWith('/api/') || /^\/(webhook\/|live|ready|health|readyz)/.test(path) ? path : `/api/v1${path}`;
   const token = typeof as === 'string' ? as : as?.token;
   const sent = {
     ...(token && { authorization: token.startsWith('sap_') ? `Proof ${token}` : `Bearer ${token}` }),
@@ -244,7 +244,7 @@ export function refused(kind, name, answer, status, code, test = () => true) {
 
 /** Says why a route has no case of a kind. */
 export function excuse(kinds, why, ...routes) {
-  for (const route of routes) for (const kind of kinds) excused.set(`${template(route.replace(/ (?!\/(api|webhook|live|ready|healthz|readyz))/, ' /api/v1'))} ${kind}`, why);
+  for (const route of routes) for (const kind of kinds) excused.set(`${template(route.replace(/ (?!\/(api|webhook|live|ready|health|readyz))/, ' /api/v1'))} ${kind}`, why);
 }
 
 /** Compares the list with the router and openapi.yaml, prints it, and answers whether everything is well. */

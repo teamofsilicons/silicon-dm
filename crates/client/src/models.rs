@@ -989,7 +989,7 @@ pub struct SyncRequest {
     pub limit: Option<u16>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reset: bool,
-    /// Seconds (0 to 30) the service holds an empty answer open, returning as soon as
+    /// Seconds (0 to 240) the service holds an empty answer open, returning as soon as
     /// something new arrives.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wait: Option<u16>,

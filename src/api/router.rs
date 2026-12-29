@@ -303,16 +303,11 @@ fn build_api_router(state: AppState) -> Router {
             StatusCode::REQUEST_TIMEOUT,
             TRANSCRIPTION_TIMEOUT,
         ));
-    let retired_routes = Router::new()
-        .route("/api/v1/ws", get(super::contracts::retired))
-        .route("/api/v1/ws/shared", get(super::contracts::retired));
-
     Router::new()
         .merge(timed_routes)
         .merge(sync_routes)
         .merge(speech_routes)
         .merge(transcription_routes)
-        .merge(retired_routes)
         .method_not_allowed_fallback(wrong_method)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -486,7 +481,7 @@ mod tests {
                 if path.starts_with("/api/v1/")
                     || matches!(
                         path,
-                        "/webhook/" | "/live" | "/ready" | "/healthz" | "/readyz"
+                        "/webhook/" | "/live" | "/ready" | "/health" | "/healthz" | "/readyz"
                     )
                 {
                     normalized(path)

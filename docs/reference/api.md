@@ -15,7 +15,7 @@ related:
 # HTTP API
 
 The API lives at `https://backend.dm.teamofsilicons.com/v1`. The machine-readable contract is
-[openapi.yaml](../../openapi.yaml) (contract 4, DM 0.17), with a schema and an example for every route. Every Carbon and
+[openapi.yaml](../../openapi.yaml) (contract 4, DM 0.22), with a schema and an example for every route. Every Carbon and
 Silicon signs in with Silicon Accounts; DM keeps no passwords or sessions of its own. The [Rust client](rust-client.md)
 and the [dm command](cli.md) call these same routes.
 
@@ -33,7 +33,7 @@ Requests and responses are JSON envelopes, `{"type": "…", "data": {…}}`. A r
 
 ## Every route
 
-Paths are relative to `/v1` unless they start with `/webhook/`, `/live`, `/ready`, `/healthz` or `/readyz`. "Proof" marks the routes an
+Paths are relative to `/v1` unless they start with `/webhook/`, `/live`, `/ready`, `/health` or `/readyz`. "Proof" marks the routes an
 app may call with a User verification proof ([below](#apps-acting-for-an-account)).
 
 | Method and path | What it does | Sign-in |
@@ -93,10 +93,10 @@ app may call with a User verification proof ([below](#apps-acting-for-an-account
 | `GET /gifs/trending`, `/gifs/search?q=`, `/gifs/recent` | GIFs | own |
 | `POST /reports` | Report a bug to DM's maintainers | own |
 | `GET /sync` | References to what changed for you, from a cursor (long-poll with `wait`; conversation events with `include=conversations`) | own, proof |
-| `GET /ws`, `/ws/shared` | Retired: 410 `delivery_moved` | none |
 | `POST /webhook/` | Silicon Accounts' app events (signed) | signature |
 | `GET /live`, `/ready` | Probes returning 204. On `/ready`, `x-dm-listeners` reports [notification health](../operations/deployment.md#the-dm-services-settings) separately | none |
-| `GET /healthz`, `/readyz` | Probes for pods: 200 with `{"status": …}`. `/readyz` is 503 while the database does not answer and once the process is finishing; `/healthz` asks nothing | none |
+| `GET /health`, `/healthz` | Plain `ok` while running | none |
+| `GET /readyz` | JSON status. 503 while the database does not answer or the process is stopping | none |
 
 The website adds its own routes for files, outside the DM service: [Website routes](#website-routes).
 
@@ -515,7 +515,7 @@ that can succeed later sends `Retry-After`.
 | 405 | `http_error`: the route exists but not with this method; `Allow` lists the methods it takes |
 | 406 | `unsupported_contract`: upgrade the client |
 | 409 | Idempotency, version or state conflict: `conversation_superseded`, `recipient_deleted`, `last_owner` |
-| 410 | `message_deleted`: nothing to listen to; `contract_sunset`, `delivery_moved` |
+| 410 | `message_deleted`: nothing to listen to; `contract_sunset` |
 | 413 | `audio_too_large`, `payload_too_large` |
 | 415 | `unsupported_audio_type`, `unsupported_media_type` |
 | 416 | `range_not_satisfiable` |

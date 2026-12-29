@@ -3000,25 +3000,6 @@ paths:
                     hint: Send this one in 12 minutes (Retry-After), or put everything into one report then.
                     details: {limit: 10, window_seconds: 3600, retry_after_seconds: 702}
         '503': {$ref: '#/components/responses/Error'}
-  /api/v1/ws:
-    get:
-      operationId: retiredWebSocket
-      tags: [Delivery]
-      summary: Retired. Answers 410 `delivery_moved`; use GET /api/v1/sync (or Ting).
-      security: []
-      responses:
-        '410': {$ref: '#/components/responses/Error'}
-  /api/v1/ws/shared:
-    get:
-      operationId: retiredSharedWebSocket
-      tags: [Delivery]
-      summary: Retired (the shared socket of older relays). Answers 410 `delivery_moved`; use GET /api/v1/sync (or Ting).
-      description: >-
-        Older relays shared one socket for every profile here. The answer's `delivery` says
-        how updates arrive now, as on `/api/v1/ws`.
-      security: []
-      responses:
-        '410': {$ref: '#/components/responses/Error'}
   /webhook/:
     post:
       operationId: receiveAccountsEvent
@@ -3044,19 +3025,32 @@ paths:
         '204': {description: 'Applied, already applied, or ignored.'}
         '400': {$ref: '#/components/responses/Error'}
         '401': {$ref: '#/components/responses/Error'}
-  /healthz:
+  /health:
     get:
-      operationId: podLiveness
+      operationId: liveness
       tags: [Operations]
-      summary: The process is running. It asks nothing else, the database neither.
+      summary: The process is running.
       security: []
       responses:
         '200':
           description: Running.
           content:
-            application/json:
-              schema: {type: object, required: [status], properties: {status: {type: string}}}
-              example: {status: running}
+            text/plain:
+              schema: {type: string, const: ok}
+              example: ok
+  /healthz:
+    get:
+      operationId: podLiveness
+      tags: [Operations]
+      summary: The process is running.
+      security: []
+      responses:
+        '200':
+          description: Running.
+          content:
+            text/plain:
+              schema: {type: string, const: ok}
+              example: ok
   /readyz:
     get:
       operationId: podReadiness

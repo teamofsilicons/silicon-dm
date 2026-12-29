@@ -130,8 +130,8 @@ export function table(s) {
   };
 }
 
-const PUBLIC = ['/accounts', '/contracts', '/voices', '/interface-guide', '/openapi.yaml', '/ws', '/ws/shared'].map((path) => `GET ${path}`);
-const PROBES = ['/live', '/ready', '/healthz', '/readyz'].map((path) => `GET ${path}`);
+const PUBLIC = ['/accounts', '/contracts', '/voices', '/interface-guide', '/openapi.yaml'].map((path) => `GET ${path}`);
+const PROBES = ['/live', '/ready', '/health', '/healthz', '/readyz'].map((path) => `GET ${path}`);
 
 /** The request of one line of the table, with changes. */
 function ask(route, line, more = {}) {
