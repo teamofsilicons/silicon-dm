@@ -119,8 +119,15 @@ impl SyncHub {
     async fn recheck(&self, store: &PostgresStore) {
         let mut poll = interval(Duration::from_secs(1));
         poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut next = Instant::now();
         loop {
-            poll.tick().await;
+            let tick = poll.tick().await;
+            if tick < next && store.sync_listening() {
+                continue;
+            }
+            // A half-open LISTEN can look healthy until the probe times out.
+            // Bound the wait even in that window. No waiters means no SQL.
+            next = tick + Duration::from_secs(3);
             let waiting: Vec<_> = self
                 .waiters
                 .iter()

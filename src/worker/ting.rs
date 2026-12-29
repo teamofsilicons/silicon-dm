@@ -244,14 +244,16 @@ impl TingDeliveryWorker {
                         .await
                 }
                 Err(error) => {
-                    if matches!(&error, TingFailure::Rejected(code) if code == "recipient_not_registered")
-                    {
+                    let unregistered = matches!(&error, TingFailure::Rejected(code) if code == "recipient_not_registered");
+                    let report = !unregistered || claim.attempt_count == 0;
+                    if unregistered {
                         let state = self.state.clone();
                         let target = claim.target.clone();
                         self.state.lifecycle.tasks.spawn(async move {
                             if let Err(error) =
                                 crate::infrastructure::ting_enrollment::reenrol(&state, &target)
                                     .await
+                                && report
                             {
                                 tracing::warn!(
                                     code = error.code(),
@@ -260,11 +262,17 @@ impl TingDeliveryWorker {
                             }
                         });
                     }
-                    let delay = retry_delay(claim.attempt_count, settings.max_retry_delay);
+                    let delay = if unregistered {
+                        retry_delay(claim.attempt_count, Duration::from_hours(24))
+                    } else {
+                        retry_delay(claim.attempt_count, settings.max_retry_delay)
+                    };
                     let next = OffsetDateTime::now_utc()
                         + time::Duration::try_from(delay).map_err(AppError::internal)?;
-                    tracing::warn!(delivery_id = %claim.delivery_id, code = error.code(),
-                        "Ting handoff remains pending");
+                    if report {
+                        tracing::warn!(delivery_id = %claim.delivery_id, code = error.code(),
+                            "Ting handoff remains pending");
+                    }
                     self.state
                         .store
                         .retry_ting_delivery(claim.delivery_id, claim.lease_id, next, error.code())

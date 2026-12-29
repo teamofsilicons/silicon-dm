@@ -177,6 +177,7 @@ impl TestApp {
             store,
             accounts: AccountRuntime::default(),
             contract_usage: Arc::default(),
+            mail: Arc::default(),
             sync: SyncHub::default(),
             speech,
             lifecycle: silicon_dm::shutdown::Lifecycle::default(),

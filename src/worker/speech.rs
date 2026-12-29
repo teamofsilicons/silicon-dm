@@ -25,7 +25,7 @@ use crate::{
 
 /// Renders running at once in one process.
 const CONCURRENT_RENDERS: i64 = 4;
-const POLL_INTERVAL: Duration = Duration::from_secs(2);
+const POLL_INTERVAL: Duration = Duration::from_secs(60);
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(600);
 /// Waits before the second to fifth attempt.
 const RETRY_DELAYS: [i64; 4] = [5, 30, 120, 600];

@@ -52,7 +52,7 @@ switched off** until the variable `SILICON_DEPLOYS` is `on`: until then it stops
   `DM_RUNTIME_DATABASE_ROLE` names another user.
 - **A copied database is restored as `dm`,** without the old owner and rights; the next `migrate` sets them.
 - **Copies talk through PostgreSQL.** `LISTEN`/`NOTIFY` wakes a client that waits on another copy, and each copy also
-  looks once a second. So the database address must be the server itself or a pooler in session mode: `LISTEN` does not
+  checks waiting stream heads every three seconds (every second if disconnected). So the database address must be the server itself or a pooler in session mode: `LISTEN` does not
   work through one in transaction mode.
 - **Work happens once** because it is claimed in the database, with a time limit. A copy that dies loses its claim after
   at most 30 seconds, and another one goes on, or the same one after it was started again.

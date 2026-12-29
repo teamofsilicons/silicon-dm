@@ -23,6 +23,8 @@ pub struct AppState {
     pub accounts: AccountRuntime,
     /// Requests counted since the last write of the contract's usage.
     pub contract_usage: Arc<crate::api::ContractUsage>,
+    /// New mail committed by this copy. Other copies also check the queues once a minute.
+    pub mail: Arc<tokio::sync::Notify>,
     /// Wakes long-polling sync requests.
     pub sync: super::sync_hub::SyncHub,
     /// Giphy adapter.
