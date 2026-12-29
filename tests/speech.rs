@@ -1025,6 +1025,52 @@ async fn a_render_under_way_in_another_process_is_waited_for() -> Result<(), Box
     app.close().await
 }
 
+/// The worker sleeps up to a minute while nothing is due, but not past the end of the lease of a
+/// worker that is gone.
+#[tokio::test]
+async fn a_render_of_a_worker_that_is_gone_is_taken_over_when_its_lease_ends()
+-> Result<(), BoxError> {
+    let deepgram = FakeDeepgram::start().await;
+    let app = TestApp::start_with_speech(&deepgram, |_| {}).await?;
+    let p = people(&app).await;
+    let sent = app
+        .post(
+            "/api/v1/messages",
+            &app.accounts.token(&p.scout),
+            json!({"recipient_id": "c:ada", "speech": {"script": "Taken over."}}),
+        )
+        .await?;
+    expect_status(&sent, StatusCode::ACCEPTED)?;
+    sqlx::query(
+        "UPDATE speech_renders SET lease_id = gen_random_uuid(),
+            lease_expires_at = clock_timestamp() + interval '3 seconds'",
+    )
+    .execute(app.state.store.pool())
+    .await?;
+    let stop = tokio_util::sync::CancellationToken::new();
+    let worker = SpeechWorker::new(app.state.clone());
+    let running = tokio::spawn({
+        let stop = stop.clone();
+        async move { worker.run(stop).await }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(12), async {
+        while !sqlx::query_scalar::<_, bool>(
+            "SELECT bool_and(status = 'ready') FROM speech_renders",
+        )
+        .fetch_one(app.state.store.pool())
+        .await?
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        Ok::<_, BoxError>(())
+    })
+    .await??;
+    assert_eq!(deepgram.sessions().len(), 1, "rendered once");
+    stop.cancel();
+    running.await??;
+    app.close().await
+}
+
 /// A render the provider fails gives the day's characters back: the budget counts what was
 /// rendered. (The attempt still counts towards the per-minute limit, which paces retries.)
 #[tokio::test]

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use time::OffsetDateTime;
 use tokio::sync::Notify;
-use tokio::time::{Instant, MissedTickBehavior, interval, interval_at};
+use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep_until};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -25,7 +25,10 @@ use crate::{
 
 /// Renders running at once in one process.
 const CONCURRENT_RENDERS: i64 = 4;
+/// The longest time without a look at the queue; it looks sooner when something is due.
 const POLL_INTERVAL: Duration = Duration::from_secs(60);
+/// After a pass that failed on the database.
+const RETRY_INTERVAL: Duration = Duration::from_secs(2);
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(600);
 /// Waits before the second to fifth attempt.
 const RETRY_DELAYS: [i64; 4] = [5, 30, 120, 600];
@@ -57,8 +60,7 @@ impl SpeechWorker {
     }
 
     async fn poll(&self, wake: &Notify, cancellation: CancellationToken) -> AppResult<()> {
-        let mut poll = interval(POLL_INTERVAL);
-        poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut look = Instant::now();
         let mut maintenance = interval_at(Instant::now(), MAINTENANCE_INTERVAL);
         maintenance.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
@@ -66,7 +68,7 @@ impl SpeechWorker {
                 biased;
                 () = cancellation.cancelled() => return Ok(()),
                 _ = maintenance.tick() => true,
-                _ = poll.tick() => false,
+                () = sleep_until(look) => false,
                 () = wake.notified() => false,
             };
             let result = if maintain {
@@ -83,13 +85,33 @@ impl SpeechWorker {
                 if cancellation.is_cancelled() {
                     return Ok(());
                 }
-                self.process_once().await.map(|_| ())
+                match self.pass().await {
+                    Ok(next) => {
+                        look = next;
+                        Ok(())
+                    }
+                    Err(error) => {
+                        look = Instant::now() + RETRY_INTERVAL;
+                        Err(error)
+                    }
+                }
             };
             if let Err(error) = result {
                 // A database hiccup must not stop speech for good; the next tick retries.
                 tracing::warn!(code = error.code(), "speech worker pass failed; retrying");
             }
         }
+    }
+
+    /// One pass, and when to look again.
+    async fn pass(&self) -> AppResult<Instant> {
+        let processed = self.process_once().await?;
+        let due = if self.state.speech.enabled() {
+            self.state.store.next_speech_due().await?
+        } else {
+            None
+        };
+        Ok(super::next_look(processed, due, POLL_INTERVAL))
     }
 
     /// Renders the queued messages that are due (a few at a time). Returns how many were

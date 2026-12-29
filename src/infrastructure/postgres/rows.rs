@@ -23,6 +23,11 @@ use super::PostgresStore;
 /// message is always allowed, so every valid message remains retrievable.
 pub(crate) const MESSAGE_PAGE_BYTE_BUDGET: usize = 16 * 1024 * 1024;
 
+/// A wait the database gave in seconds; what is past is due now.
+pub(super) fn wait_of(seconds: f64) -> std::time::Duration {
+    std::time::Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(std::time::Duration::MAX)
+}
+
 /// An `ILIKE … ESCAPE '\'` pattern for text that contains `query`, whose `%`, `_` and `\` are
 /// the characters themselves.
 pub(super) fn contains_pattern(query: &str) -> String {
