@@ -8,6 +8,7 @@ mod support;
 use axum::http::StatusCode;
 use serde_json::json;
 use silicon_dm::infrastructure::postgres::TingDeliveryClaim;
+use sqlx::postgres::PgListener;
 use std::time::Duration;
 use support::{
     BoxError,
@@ -159,6 +160,85 @@ async fn outbound_delivery_is_atomic_concurrent_and_independent_of_read_receipts
             accept(&app, &status).await?;
         }
     }
+    app.close().await
+}
+
+/// The accounts that `dm_delivery` woke since the last call. A marker sent last says when every
+/// notification before it has arrived, so an absence is seen without waiting for a timeout.
+async fn woken(app: &TestApp, listener: &mut PgListener) -> Result<Vec<String>, BoxError> {
+    sqlx::query("SELECT pg_notify('dm_delivery', 'marker')")
+        .execute(app.state.store.pool())
+        .await?;
+    let mut accounts = Vec::new();
+    loop {
+        let heard = tokio::time::timeout(Duration::from_secs(10), listener.recv()).await??;
+        if heard.payload() == "marker" {
+            return Ok(accounts);
+        }
+        // The Ting trigger sends a plain schema name on the same channel.
+        if let Ok(payload) = serde_json::from_str::<serde_json::Value>(heard.payload())
+            && let Some(account) = payload["account"].as_str()
+        {
+            accounts.push(account.to_owned());
+        }
+    }
+}
+
+/// The sender's waiting clients hear at once that Ting took the message, not at the next check of
+/// the waiting streams.
+#[tokio::test]
+async fn ting_acceptance_wakes_the_sender() -> Result<(), BoxError> {
+    let app = TestApp::start().await?;
+    let ada = TestAccount::carbon("a8K", "c:ada");
+    let bob = TestAccount::carbon("Bb2", "c:bob");
+    let cy = TestAccount::carbon("Cy3", "c:cy");
+    app.accounts.add_accounts(&[&ada, &bob, &cy]).await;
+    let token = app.accounts.token(&ada);
+    let created = app
+        .post(
+            "/api/v1/conversations",
+            &token,
+            json!({"participant_ids":["c:bob","c:cy"]}),
+        )
+        .await?;
+    expect_status(&created, StatusCode::CREATED)?;
+    let chat = created.1["id"].as_str().ok_or("chat ID missing")?;
+    expect_status(
+        &app.post(
+            &format!("/api/v1/conversations/{chat}/messages"),
+            &token,
+            json!({"message":"Did you get it?"}),
+        )
+        .await?,
+        StatusCode::ACCEPTED,
+    )?;
+    let context = app.state.ting_delivery_context();
+    let claims = app
+        .state
+        .store
+        .claim_ting_deliveries("wakes", 100, Duration::from_secs(60), &context)
+        .await?;
+    let claim = |account: &TestAccount| {
+        claims
+            .iter()
+            .find(|claim| claim.target.id.as_str() == account.uuid)
+            .ok_or("claim missing")
+    };
+    let mut listener = app
+        .state
+        .store
+        .subscribe_delivery_wakeups()
+        .await?
+        .ok_or("no listener")?;
+
+    // One of two recipients: the message is not delivered yet, so there is nothing to hear.
+    accept(&app, claim(&bob)?).await?;
+    assert_eq!(woken(&app, &mut listener).await?, Vec::<String>::new());
+    accept(&app, claim(&cy)?).await?;
+    assert_eq!(woken(&app, &mut listener).await?, [ada.uuid.as_str()]);
+    // The sender's own copy changes nothing, and wakes nobody.
+    accept(&app, claim(&ada)?).await?;
+    assert_eq!(woken(&app, &mut listener).await?, Vec::<String>::new());
     app.close().await
 }
 
