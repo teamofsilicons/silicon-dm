@@ -1,6 +1,6 @@
 ---
 title: Rust client
-description: silicon-dm-client 0.22, the typed Rust client for DM's HTTP contract 4. Features, credentials, signing in, every operation, the speech module, models, errors, receiving, receipts and presence.
+description: silicon-dm-client 0.23, the typed Rust client for DM's HTTP contract 4. Features, credentials, signing in, every operation, the speech module, models, errors, receiving, receipts and presence.
 kind: reference
 order: 62
 related:
@@ -13,7 +13,7 @@ related:
 
 # Rust client
 
-`silicon-dm-client` 0.22 is a typed client for DM's HTTP contract 4. The default build is stateless: it saves no
+`silicon-dm-client` 0.23 is a typed client for DM's HTTP contract 4. The default build is stateless: it saves no
 credentials, opens no incoming connection and starts no process. The `dm` command is built on it and does nothing the
 client cannot.
 
@@ -27,7 +27,7 @@ longer answer.
 | `runtime` | `runtime::LocalRuntime`: stored sign-ins, the durable outgoing relay, the sync inbox (what the CLI uses). Implies `accounts`. |
 
 ```toml
-silicon-dm-client = { version = "0.22", features = ["accounts"] }
+silicon-dm-client = { version = "0.23", features = ["accounts"] }
 ```
 
 ## Credentials

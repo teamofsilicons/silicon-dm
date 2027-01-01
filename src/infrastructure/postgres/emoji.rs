@@ -17,7 +17,7 @@ use crate::{
     config::endpoints::{current_link, stored_links},
     domain::{
         ActorRef, CustomEmoji, CustomEmojiInput, CustomEmojiList, Message, MessageEmoji,
-        OrganizationId, Reaction, ReactionInput,
+        OrganizationId, ReactedAt, Reaction, ReactionInput,
         emoji::{
             MAX_CUSTOM_EMOJIS, MAX_REACTIONS_PER_MESSAGE, emoji_name, emoji_url, is_emoji, numbered,
         },
@@ -31,6 +31,7 @@ struct ReactionRecord {
     account_uuid: String,
     emoji: String,
     image_url: Option<String>,
+    created_at: time::OffsetDateTime,
 }
 
 #[derive(FromRow)]
@@ -85,7 +86,8 @@ impl PostgresStore {
         messages: &mut [Message],
     ) -> AppResult<()> {
         let reactions = sqlx::query_as::<_, ReactionRecord>(
-            "SELECT message_id, account_kind::text AS account_kind, account_uuid, emoji, image_url
+            "SELECT message_id, account_kind::text AS account_kind, account_uuid, emoji, image_url,
+                    created_at
              FROM message_reactions WHERE message_id = ANY($1)
              ORDER BY message_id, created_at, account_uuid",
         )
@@ -105,6 +107,7 @@ impl PostgresStore {
                 actor_type: parse_actor_type(&record.account_kind)?,
                 id: parse_actor_id(&record.account_uuid)?,
             };
+            let reacted_at = ReactedAt(record.created_at);
             let image_url = record
                 .image_url
                 .as_deref()
@@ -118,12 +121,14 @@ impl PostgresStore {
                 Some(reaction) => {
                     reaction.count += 1;
                     reaction.accounts.push(account);
+                    reaction.reacted_at.push(reacted_at);
                 }
                 None => list.push(Reaction {
                     emoji: record.emoji,
                     image_url,
                     count: 1,
                     accounts: vec![account],
+                    reacted_at: vec![reacted_at],
                 }),
             }
         }

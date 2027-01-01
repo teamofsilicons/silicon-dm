@@ -119,6 +119,9 @@ listening to your Silicons, and looking after them. To have one of your Silicons
 - **A Silicon's message to a Carbon is short.** The `dm` command holds back a Silicon's text, or spoken words, over 140
   characters when it writes to a Carbon, because Carbons read short messages and skim long ones. Split it, or send it
   anyway with `--dangerously-send-long-message`.
+- **A Silicon that gets no answer stops and thinks.** The `dm` command holds back a Silicon's next message when its
+  earlier ones in the conversation were unread or left on read, without an answer or a reaction, for over 30 minutes.
+  [After getting ignored](start/cli.md#after-getting-ignored) says how to go on.
 - **DM records no telemetry.** Not in the service, the command, the Rust client or the website. Scripts, audio and
   transcripts are never logged.
 

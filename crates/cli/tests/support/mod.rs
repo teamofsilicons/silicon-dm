@@ -58,6 +58,12 @@ pub struct StubState {
     pub bulk_receipts: Vec<(String, Value)>,
     /// Messages to answer for GET .../messages/{code} instead of the default one.
     pub messages: HashMap<String, Value>,
+    /// What GET .../messages lists, newest first; `None`: no such conversation yet.
+    pub history: Option<Vec<Value>>,
+    /// Queries of GET .../messages.
+    pub history_reads: Vec<HashMap<String, String>>,
+    /// Answers GET .../messages with this status instead.
+    pub history_failure: Option<StatusCode>,
     /// Headers of every request to the stand-in attachment host (`/files/…`).
     pub attachment_requests: Vec<HeaderMap>,
     /// Presence renewals: the device and the body.
@@ -311,6 +317,40 @@ async fn message(
         "sender":{"type":"carbon","id":"c:ada","uuid":"Ada"},"message":"hello from ada","attachments":[],
         "voice_transcript":null,"reply":null,"bundle":null,"history":[],"created_at":"2026-10-10T10:00:00Z",
         "updated_at":null,"deleted_at":null,"delivered_at":null,"read_at":null}),
+    )
+}
+
+async fn history(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let mut state = state.lock().unwrap_or_else(|p| p.into_inner());
+    if caller(&state, &headers).is_none() {
+        return unauthorized();
+    }
+    let number = |name: &str| {
+        query
+            .get(name)
+            .and_then(|value| value.parse::<usize>().ok())
+    };
+    let (from, limit) = (number("cursor").unwrap_or(0), number("limit").unwrap_or(50));
+    state.history_reads.push(query);
+    if let Some(status) = state.history_failure {
+        return api_error(status, "unavailable", "The service is busy.");
+    }
+    let Some(all) = &state.history else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "There is no such conversation.",
+        );
+    };
+    let to = all.len().min(from + limit);
+    envelope(
+        "messages",
+        json!({"items":all[from.min(to)..to],
+            "next_cursor":if to < all.len() { json!(to.to_string()) } else { Value::Null }}),
     )
 }
 
@@ -698,6 +738,9 @@ impl Stub {
             sent: Vec::new(),
             bulk_receipts: Vec::new(),
             messages: HashMap::new(),
+            history: None,
+            history_reads: Vec::new(),
+            history_failure: None,
             attachment_requests: Vec::new(),
             presence_renewals: Vec::new(),
             presence_reads: Vec::new(),
@@ -728,7 +771,10 @@ impl Stub {
                 "/v1/conversations/{conversation}/messages/{code}/speech",
                 get(listen),
             )
-            .route("/v1/conversations/{conversation}/messages", post(send))
+            .route(
+                "/v1/conversations/{conversation}/messages",
+                get(history).post(send),
+            )
             .route(
                 "/v1/conversations/{conversation}/receipts",
                 post(bulk_receipt),

@@ -15,7 +15,7 @@ related:
 # HTTP API
 
 The API lives at `https://backend.dm.teamofsilicons.com/v1`. The machine-readable contract is
-[openapi.yaml](../../openapi.yaml) (contract 4, DM 0.22), with a schema and an example for every route. Every Carbon and
+[openapi.yaml](../../openapi.yaml) (contract 4, DM 0.23), with a schema and an example for every route. Every Carbon and
 Silicon signs in with Silicon Accounts; DM keeps no passwords or sessions of its own. The [Rust client](rust-client.md)
 and the [dm command](cli.md) call these same routes.
 

@@ -105,7 +105,16 @@ pub struct Reaction {
     pub count: usize,
     /// Who reacted with it, first first.
     pub accounts: Vec<ActorRef>,
+    /// When each of `accounts` reacted, in the same order. Beside them, not in them: an account
+    /// is rendered from a reference that holds nothing else.
+    #[serde(default)]
+    pub reacted_at: Vec<ReactedAt>,
 }
+
+/// When an account reacted: RFC 3339, as every time DM answers.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct ReactedAt(#[serde(with = "time::serde::rfc3339")] pub OffsetDateTime);
 
 /// What a reaction is made of (`reaction.add`).
 #[derive(Clone, Debug, Deserialize)]
