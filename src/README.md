@@ -1,6 +1,6 @@
 # The DM service
 
-Last updated: 2026-12-29
+Last updated: 2027-01-01
 
 ## What this is
 
@@ -65,6 +65,7 @@ In PostgreSQL, in the schemas `dm` and `dm_private`. The tables come from [`migr
 
 ## Things that surprise people
 
+- A reaction is not an edit. The message is delivered again, but only the reaction says when it was added (`reacted_at`).
 - A sent message is never overwritten. An edit adds a revision. A file link to Briefcase's former address is kept as it was sent and given out with the new address.
 - Every change needs an `Idempotency-Key`. The same key with the same body gives the first answer again.
 - Accounts are stored by their permanent uuid. The `c:` and `si:` ids can change and are looked up when an answer is made.

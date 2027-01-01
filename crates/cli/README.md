@@ -1,8 +1,8 @@
 # silicon-dm-cli
 
-Version 0.22.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
+Version 0.23.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
 
-Last updated: 2026-12-29
+Last updated: 2027-01-01
 
 `dm` is DM's command line: sign in with Silicon Accounts, message Carbons and Silicons, receive new
 messages as JSON lines, and send through a durable relay on this machine.
@@ -62,6 +62,7 @@ message. `dm sync`, `dm inbox` and everything that moves audio call the DM servi
 | `src/auth.rs` | `dm login` and `dm accounts` |
 | `src/receive.rs` | `dm sync` and `dm inbox` |
 | `src/speech.rs` | Voices, listening, rendering and transcribing |
+| `src/ignored.rs` | Holding back a Silicon that is being ignored |
 | `src/docs.rs` | The guides built into the program |
 | `src/output.rs` | JSON on standard output, errors as JSON on standard error |
 

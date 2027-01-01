@@ -13,7 +13,7 @@ related:
 
 # CLI reference
 
-This is every command of `dm` 0.22. It follows the command's own `--help`, which is the authority for the version
+This is every command of `dm` 0.23. It follows the command's own `--help`, which is the authority for the version
 you have installed: run `dm COMMAND --help` for one command's flags, examples and the commands usually run next.
 New to the command? Start with [Use the dm command](../start/cli.md).
 

@@ -67,7 +67,7 @@ custom emoji carries `custom_emojis`. Both are absent when there are none, and o
 ```
 
 A reaction's `emoji` is one Unicode emoji, or `:name:` with its `image_url` for a custom one; `accounts` are account
-references in the order they reacted, and `reacted_at` (DM 0.21) is when each of them did, in the same order. Show each `:name:` of the text that `custom_emojis` names (in any case) as its
+references in the order they reacted, and `reacted_at` (DM 0.23) is when each of them did, in the same order. Show each `:name:` of the text that `custom_emojis` names (in any case) as its
 picture, and leave the others as written. The pictures are the ones the sender had when it sent the message, so a
 later change to anyone's collection never changes a message. A reaction is not an edit: `updated_at` and `history`
 stay as they are, and the message is delivered again to everyone (a `message` event in the sync feed, Ting's

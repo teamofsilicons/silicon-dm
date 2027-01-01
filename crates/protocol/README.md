@@ -2,7 +2,7 @@
 
 Both `/v1/` and `/api/v1/` select the same operation names.
 
-Last updated: 2026-12-29
+Last updated: 2027-01-01
 
 ## What this is
 

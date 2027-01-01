@@ -501,7 +501,7 @@ pub struct Reaction {
     /// Who reacted with it, first first.
     #[serde(default)]
     pub accounts: Vec<Actor>,
-    /// When each of `accounts` reacted, in the same order (DM 0.21 and later; empty from
+    /// When each of `accounts` reacted, in the same order (DM 0.23 and later; empty from
     /// earlier services).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reacted_at: Vec<String>,

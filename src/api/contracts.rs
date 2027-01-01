@@ -166,7 +166,7 @@ pub(super) async fn describe(State(state): State<AppState>) -> AppResult<Json<se
         "delivery": "a pin change delivers the message again as an edit"
     });
     contracts["features"]["reaction_times"] = json!({
-        "minimum_client": "0.21.0",
+        "minimum_client": "0.23.0",
         "reaction_field": "reacted_at",
         "meaning": "when each of a reaction's accounts reacted, in the same order"
     });

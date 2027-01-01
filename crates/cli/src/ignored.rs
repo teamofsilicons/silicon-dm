@@ -287,7 +287,7 @@ impl Waiting<'_> {
         false
     }
 
-    /// When somebody else last reacted to the message. A service before DM 0.21 does not say:
+    /// When somebody else last reacted to the message. A service before DM 0.23 does not say:
     /// then the reaction settles the group, what was sent within the waiting time after it.
     fn last_reaction(&self, message: &Message) -> Option<OffsetDateTime> {
         message
