@@ -1,6 +1,6 @@
 # The DM service
 
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
 ## What this is
 
@@ -32,7 +32,8 @@ Accounts tells DM about changed names, photos and ended accounts at `POST /webho
 versions and features without recording a request or publishing usage totals.
 
 `api/sync_updates.rs` compares the account's current inbox and open conversation. Migration 0067 wakes
-waiting copies on changes; the notification itself never decides what a caller may see.
+waiting copies on changes; the notification itself never decides what a caller may see. Migration 0068
+wakes the sender when Ting's acceptance makes a message delivered.
 
 Every route, with an example, is in [openapi.yaml](../openapi.yaml). A test fails when a route is missing there.
 
