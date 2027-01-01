@@ -3,6 +3,7 @@ mod auth;
 mod daemon;
 mod docs;
 mod em_dash;
+mod ignored;
 mod message_length;
 mod output;
 mod receive;
@@ -528,6 +529,10 @@ async fn run(cli: Cli) -> Result<Outcome> {
                     .await
                     .map(Outcome::ok)
             }
+            ConfigCommand::IgnoredAfter { minutes } => {
+                ignored::configure(runtime::store::profile(&config, &name)?, minutes)
+                    .map(Outcome::ok)
+            }
         },
         Command::Profiles { command } => match command {
             Profiles::List => local.profiles().map(Outcome::ok),
@@ -698,6 +703,15 @@ async fn run(cli: Cli) -> Result<Outcome> {
         } => speech::transcribe_message(&local, &name, &conversation, &message, language)
             .await
             .map(Outcome::ok),
+        Command::Messages {
+            command: Messages::ResetIgnoreCounter { conversation },
+        } => ignored::reset(
+            &local,
+            runtime::store::profile(&config, &name)?,
+            &conversation,
+        )
+        .await
+        .map(Outcome::ok),
         Command::Sync(args) => receive::sync(&local, &name, args).await.map(Outcome::ok),
         Command::Inbox(args) => {
             receive::inbox(&local, &name, args, cli.json).await?;
@@ -960,6 +974,7 @@ async fn relay_command(
                 sticker,
                 dangerously_send_long_message,
                 dangerously_use_em_dash,
+                dangerously_send_after_getting_ignored,
                 wait,
             } => {
                 queue_only = !wait && wait_seconds.is_none();
@@ -993,6 +1008,11 @@ async fn relay_command(
                         dangerously_send_long_message,
                     )
                     .await?;
+                }
+                if actor.actor_type == ActorType::Silicon && !dangerously_send_after_getting_ignored
+                {
+                    let local = LocalRuntime::from_environment()?;
+                    ignored::check(&local, &profile, &conversation).await?;
                 }
                 Operation::send_message(conversation, message, key)
             }
@@ -1062,8 +1082,12 @@ async fn relay_command(
                 message_id: message,
                 emoji,
             },
-            Messages::Listen { .. } | Messages::Transcribe { .. } => {
-                bail!("dm messages listen and transcribe do not use the relay")
+            Messages::Listen { .. }
+            | Messages::Transcribe { .. }
+            | Messages::ResetIgnoreCounter { .. } => {
+                bail!(
+                    "dm messages listen, transcribe and reset-ignore-counter do not use the relay"
+                )
             }
         },
         Command::Receipts { command } => {

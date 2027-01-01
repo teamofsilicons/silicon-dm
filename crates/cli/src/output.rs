@@ -102,6 +102,10 @@ pub fn error_json(error: &anyhow::Error) -> Value {
     if let Some(reason) = error.downcast_ref::<SessionError>() {
         return json!({"error": {"code": reason.code, "message": reason.message, "hint": reason.hint}});
     }
+    if let Some(ignored) = error.downcast_ref::<crate::ignored::Ignored>() {
+        return json!({"error": {"code": crate::ignored::Ignored::CODE, "message": ignored.message,
+            "hint": ignored.hint, "details": ignored.details}});
+    }
     if let Some(refusal) = error.downcast_ref::<crate::docs::DocsRefusal>() {
         return json!({"error": {"code": refusal.code, "message": refusal.message,
             "hint": refusal.hint, "details": refusal.details}});

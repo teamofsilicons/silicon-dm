@@ -48,6 +48,9 @@ fn documented_forms_parse() -> Result<()> {
         vec!["dm", "inbox", "--watch", "--mark-delivered"],
         vec!["dm", "inbox", "--from", "beginning"],
         vec!["dm", "config", "telemetry", "false"],
+        vec!["dm", "config", "ignored-after"],
+        vec!["dm", "config", "ignored-after", "120"],
+        vec!["dm", "messages", "reset-ignore-counter", "g:design"],
         vec!["dm", "report", "replay failed"],
         vec!["dm", "messages", "react", "c:ada", "00a", "👍🏽"],
         vec![

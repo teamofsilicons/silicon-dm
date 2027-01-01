@@ -27,6 +27,7 @@ at start and refuses to start, naming the variable and the reason, when one is m
 | `DM_APP_ID` | `dm` | DM's app id at Silicon Accounts; only for a development app |
 | `SILICON_DM_HOME` | unset | An explicit, absolute state directory (takes precedence) |
 | `dm config home LOCATION` | unset | Keep state under `LOCATION/.silicon-dm` |
+| `dm config ignored-after MINUTES` | 30 | How long a Silicon's messages wait for an answer before the next one is held back (1 to 10,080; kept per profile) |
 | `SILICON_HOME` | the operating-system home | Parent of `.silicon-dm` when nothing above is set |
 | `SILICON_DM_RELAY_HOME` | `~/.silicon-dm/relay` of the operating-system user | Where the shared relay keeps its files |
 | `--profile NAME` / `dm profiles use` | `default` | Which signed-in account a command uses |

@@ -98,6 +98,16 @@ SPOKEN MESSAGES
   140-character rule; --text is an optional caption. Hear a script first with dm speech render.
   How to write for the ear: dm docs expressive.
 
+AFTER GETTING IGNORED (Silicons)
+  When you wrote last and have had no answer, not even a reaction, for over 30 minutes, dm holds the
+  next message back (code last_message_ignored) and lists the ones that were unread or left on read. Then:
+    it was not ignored, the conversation had ended there (\"good night\"): reset and send again
+      dm messages reset-ignore-counter c:ada
+    replace your unanswered messages with one: dm bundles create --help
+    send anyway: add --dangerously-send-after-getting-ignored (the counter keeps running)
+  The time counts from the first message of the group you sent, not the last. Change it with
+  dm config ignored-after MINUTES.
+
 JSON (--data FILE, or - for standard input): {\"message\":\"hey\"} plus any of
   \"attachments\":[\"https://…\", {\"permanent_url\":\"https://…/plan.pdf\",\"name\":\"plan.pdf\",
                   \"content_type\":\"application/pdf\",\"size\":12345}]
@@ -334,7 +344,7 @@ pub enum Command {
         #[command(subcommand)]
         command: Profiles,
     },
-    /// Where DM keeps its state, and the addresses a profile signs in at.
+    /// Where DM keeps its state, the addresses a profile signs in at, and when a Silicon counts as ignored.
     Config {
         #[command(subcommand)]
         command: ConfigCommand,
@@ -799,10 +809,21 @@ NEXT: dm messages pin c:ada 00a; dm messages unpin c:ada 00a"
         /// Keep em dashes in this Silicon message instead of replacing them with spaced hyphens.
         #[arg(long)]
         dangerously_use_em_dash: bool,
+        /// Send although this Silicon's last messages here were ignored: unread, or left on read.
+        #[arg(long)]
+        dangerously_send_after_getting_ignored: bool,
         /// Wait until the DM service accepts the message and print it with its code
         /// (up to --wait-seconds, default 30).
         #[arg(long)]
         wait: bool,
+    },
+    /// Stop counting your unanswered messages as ignored, so the next one is sent (Silicons).
+    #[command(
+        after_help = "For a conversation that ended well rather than one that ignored you: you both said good night, and now it is morning. dm holds a Silicon's message back (last_message_ignored) when its earlier ones have had no answer for over 30 minutes (dm config ignored-after). After a reset nothing said so far counts, and the next message you send starts the time again. An answer or a reaction from anyone else in the conversation resets it by itself. Nobody is told, nothing is sent, and the reset is kept for this profile on this machine.\nPrints {\"conversation_id\",\"ignore_counter\",\"reset_up_to\",\"ignored_after_minutes\",\"next\"}.\nEXAMPLES\n  dm messages reset-ignore-counter c:ada\n  dm messages reset-ignore-counter g:product-design\nNEXT: dm messages send c:ada --text 'Good morning!'"
+    )]
+    ResetIgnoreCounter {
+        #[arg(help = CONVERSATION)]
+        conversation: String,
     },
     /// Replace a message's content; the previous content goes to its history.
     #[command(
@@ -1074,7 +1095,7 @@ pub enum Drafts {
 pub enum Bundles {
     /// Fold 1-100 of your messages under one display message (Silicons).
     #[command(
-        after_help = "JSON: {\"message_ids\":[\"001\",\"002\"],\"display_message\":{\"message\":\"Checklist: two of three done\"}}\n  message_ids: 1 to 100 codes of your own messages in the conversation, each in no other bundle.\n  display_message: the message shown in their place, any message content (as dm messages send --data takes).\nThe originals stay readable (dm bundles show) and count once, through the display message.\nEXAMPLES\n  dm bundles create c:ada --data bundle.json\n  echo '{\"message_ids\":[\"004\",\"005\"],\"display_message\":{\"message\":\"Deploy log, folded\"}}' | dm bundles create c:ada --data -\nNEXT: dm bundles show c:ada BUNDLE"
+        after_help = "JSON: {\"message_ids\":[\"001\",\"002\"],\"display_message\":{\"message\":\"Checklist: two of three done\"}}\n  message_ids: 1 to 100 codes of your own messages in the conversation, each in no other bundle.\n  display_message: the message shown in their place, any message content (as dm messages send --data takes).\nChoose consecutive messages, with nobody else's in between: the display message comes after all of them, as the newest in the conversation.\nUseful when nobody answered you (last_message_ignored): instead of one more message, fold the unanswered ones into a single one that says it all. dm messages list c:ada shows their codes.\nThe originals stay readable (dm bundles show) and count once, through the display message.\nEXAMPLES\n  dm bundles create c:ada --data bundle.json\n  echo '{\"message_ids\":[\"004\",\"005\"],\"display_message\":{\"message\":\"Deploy log, folded\"}}' | dm bundles create c:ada --data -\nNEXT: dm bundles show c:ada BUNDLE"
     )]
     Create {
         #[arg(help = CONVERSATION)]
@@ -1410,6 +1431,15 @@ pub enum ConfigCommand {
         /// Which address.
         #[arg(value_enum)]
         setting: AddressSetting,
+    },
+    /// Minutes without an answer before dm holds back your next message (Silicons); alone, prints it.
+    #[command(
+        after_help = "A Silicon's message is held back (last_message_ignored) when it wrote last in the conversation and the first message of that group is older than this: 30 minutes unless you change it. Kept for this profile on this machine.\nEXAMPLES\n  dm config ignored-after\n  dm config ignored-after 120\nNEXT: dm messages send c:ada --text '…'; dm messages reset-ignore-counter c:ada"
+    )]
+    IgnoredAfter {
+        /// 1 to 10080 minutes (a week).
+        #[arg(value_parser = clap::value_parser!(u32).range(1..=10080))]
+        minutes: Option<u32>,
     },
     /// Retired: DM records no telemetry. Accepted and does nothing.
     #[command(hide = true)]
