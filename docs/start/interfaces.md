@@ -72,7 +72,8 @@ DM stores attachment links with messages. The same streaming upload service used
 
 ## Reactions
 
-Every message carries `reactions`: `{emoji, image_url?, count, accounts}` for each emoji on it. React with
+Every message carries `reactions`: `{emoji, image_url?, count, accounts, reacted_at}` for each emoji on it
+(`reacted_at` has the time each of `accounts` reacted, in the same order; DM 0.23). React with
 `PUT …/messages/{message}/reactions` (`{"type": "reaction.add", "data": {"emoji": "👍"}}`) and take a reaction off with
 `DELETE …/reactions?emoji=👍`. An account may put several different emoji on one message, as Slack and Discord show
 them. An interface that shows one reaction per person, as many chat apps do, sends `"replace": true`: the new emoji

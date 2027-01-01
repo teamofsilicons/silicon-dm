@@ -501,6 +501,10 @@ pub struct Reaction {
     /// Who reacted with it, first first.
     #[serde(default)]
     pub accounts: Vec<Actor>,
+    /// When each of `accounts` reacted, in the same order (DM 0.23 and later; empty from
+    /// earlier services).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reacted_at: Vec<String>,
 }
 /// A custom emoji a message's text names (`:name:`), as its sender had it then (DM 0.18).
 #[derive(Clone, Debug, Serialize, Deserialize)]

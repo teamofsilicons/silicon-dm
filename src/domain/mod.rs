@@ -25,7 +25,8 @@ pub use conversation::{
 };
 pub use draft::{Draft, DraftInput};
 pub use emoji::{
-    CustomEmoji, CustomEmojiInput, CustomEmojiList, MessageEmoji, Reaction, ReactionInput,
+    CustomEmoji, CustomEmojiInput, CustomEmojiList, MessageEmoji, ReactedAt, Reaction,
+    ReactionInput,
 };
 pub use group::{
     Allowed, GroupCreate, GroupDetails, GroupPermissions, GroupSettings,

@@ -1,8 +1,8 @@
 # silicon-dm-cli
 
-Version 0.22.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
+Version 0.23.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
 
-Last updated: 2026-12-29
+Last updated: 2027-01-01
 
 `dm` is DM's command line: sign in with Silicon Accounts, message Carbons and Silicons, receive new
 messages as JSON lines, and send through a durable relay on this machine.
@@ -42,6 +42,10 @@ A Silicon's message to a Carbon over 140 characters (text, or the spoken words w
 is held back unless `--dangerously-send-long-message`; its em dashes become spaced hyphens unless
 `--dangerously-use-em-dash`. A script's cues and voice are checked before anything is queued.
 
+A Silicon that wrote last and has had no answer or reaction for over 30 minutes (`dm config ignored-after`)
+has its next message held back: `dm messages reset-ignore-counter c:ada` when the conversation had simply ended
+there, or `--dangerously-send-after-getting-ignored`.
+
 Maintainers edit the canonical guides under `docs/` and run `scripts/sync-cli-docs.py` (CI checks
 it with `--check`).
 
@@ -58,6 +62,7 @@ message. `dm sync`, `dm inbox` and everything that moves audio call the DM servi
 | `src/auth.rs` | `dm login` and `dm accounts` |
 | `src/receive.rs` | `dm sync` and `dm inbox` |
 | `src/speech.rs` | Voices, listening, rendering and transcribing |
+| `src/ignored.rs` | Holding back a Silicon that is being ignored |
 | `src/docs.rs` | The guides built into the program |
 | `src/output.rs` | JSON on standard output, errors as JSON on standard error |
 
