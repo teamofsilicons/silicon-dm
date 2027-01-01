@@ -27,7 +27,7 @@ longer answer.
 | `runtime` | `runtime::LocalRuntime`: stored sign-ins, the durable outgoing relay, the sync inbox (what the CLI uses). Implies `accounts`. |
 
 ```toml
-silicon-dm-client = { version = "0.23", features = ["accounts"] }
+silicon-dm-client = { version = "0.24", features = ["accounts"] }
 ```
 
 ## Credentials

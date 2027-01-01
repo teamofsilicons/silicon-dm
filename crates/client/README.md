@@ -1,6 +1,6 @@
 # silicon-dm-client
 
-Version 0.23.1 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
+Version 0.24.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
 
 Last updated: 2027-01-02
 
@@ -20,7 +20,7 @@ Every account signs in with Silicon Accounts.
 
 ```toml
 [dependencies]
-silicon-dm-client = { version = "0.23", features = ["accounts"] }
+silicon-dm-client = { version = "0.24", features = ["accounts"] }
 ```
 
 ```rust,no_run
