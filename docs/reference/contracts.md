@@ -88,3 +88,9 @@ See the [wire format](wire-format.md) and the [OpenAPI document](../../openapi.y
   participant as a message edit.
 
 Older clients ignore the optional message fields and keep using the existing message list. The new routes are additive.
+
+## What DM 0.21 adds under contract 4
+
+- When each reaction was added: an optional `reacted_at` beside a reaction's `accounts`, one time for each account in
+  the same order (`features.reaction_times`). Reactions added before 0.21 have their times too. The `dm` command uses
+  it to tell which of a Silicon's messages a reaction [answered](../start/cli.md#after-getting-ignored).

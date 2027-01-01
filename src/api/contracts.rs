@@ -165,6 +165,11 @@ pub(super) async fn describe(State(state): State<AppState>) -> AppResult<Json<se
         "idempotency": "pin and unpin require Idempotency-Key",
         "delivery": "a pin change delivers the message again as an edit"
     });
+    contracts["features"]["reaction_times"] = json!({
+        "minimum_client": "0.21.0",
+        "reaction_field": "reacted_at",
+        "meaning": "when each of a reaction's accounts reacted, in the same order"
+    });
     contracts["features"]["message_search"] = json!({
         "minimum_client": "0.19.0",
         "path": "/api/v1/search",

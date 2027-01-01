@@ -14,6 +14,7 @@ use support::{
     accounts::TestAccount,
     app::{TestApp, expect_status},
 };
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 const CONVERSATION: &str = "c:ada::c:bob";
 
@@ -84,6 +85,21 @@ fn reactions(message: &Value) -> Vec<(String, u64, Vec<String>)> {
                     .map(|account| account["id"].as_str().unwrap_or_default().to_owned())
                     .collect(),
             )
+        })
+        .collect()
+}
+
+/// When each account reacted, in the order of the reaction's accounts.
+fn times(reaction: &Value) -> Result<Vec<OffsetDateTime>, BoxError> {
+    reaction["reacted_at"]
+        .as_array()
+        .ok_or("no reacted_at")?
+        .iter()
+        .map(|at| {
+            Ok(OffsetDateTime::parse(
+                at.as_str().unwrap_or_default(),
+                &Rfc3339,
+            )?)
         })
         .collect()
 }
@@ -221,6 +237,51 @@ async fn reactions_reach_everyone_and_count_each_account_once() -> Result<(), Bo
     assert!(deleted.1.get("reactions").is_none(), "{}", deleted.1);
     let (status, refused) = react(&app, &bob, &message, json!({"emoji": "🎉"})).await?;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn every_reaction_says_when_it_was_added() -> Result<(), BoxError> {
+    let People { app, ada, bob, .. } = people().await?;
+    let sent = send(&app, &ada, "when?").await?;
+    let message = code(&sent);
+    let sent_at = OffsetDateTime::parse(sent["created_at"].as_str().unwrap_or_default(), &Rfc3339)?;
+    let first = react(&app, &bob, &message, json!({"emoji": "👍"})).await?;
+    let bobs = times(&first.1["reactions"][0])?;
+    assert_eq!(bobs.len(), 1, "{}", first.1);
+    assert!(bobs[0] >= sent_at, "{}", first.1);
+
+    // One time for each account, in the same order; adding the same one again moves nothing.
+    react(&app, &ada, &message, json!({"emoji": "👍"})).await?;
+    let again = react(&app, &bob, &message, json!({"emoji": "👍"})).await?;
+    let both = times(&again.1["reactions"][0])?;
+    assert_eq!(reactions(&again.1)[0].2, ["c:bob", "c:ada"]);
+    assert_eq!(both.len(), 2, "{}", again.1);
+    assert_eq!(both[0], bobs[0]);
+    assert!(both[1] > both[0], "{}", again.1);
+
+    let contracts = app.get("/api/v1/contracts", &ada).await?;
+    assert_eq!(
+        contracts.1["features"]["reaction_times"]["reaction_field"],
+        "reacted_at"
+    );
+
+    // Every way to read the message says the same.
+    let list = app
+        .get(
+            &format!("/api/v1/conversations/{CONVERSATION}/messages?limit=1"),
+            &ada,
+        )
+        .await?;
+    assert_eq!(list.1["items"][0]["reactions"], again.1["reactions"]);
+
+    // Taken off and added again, it is a new reaction.
+    unreact(&app, &bob, &message, "👍").await?;
+    let back = react(&app, &bob, &message, json!({"emoji": "👍"})).await?;
+    let back_at = times(&back.1["reactions"][0])?;
+    assert_eq!(reactions(&back.1)[0].2, ["c:ada", "c:bob"]);
+    assert_eq!(back_at[0], both[1]);
+    assert!(back_at[1] > both[1], "{}", back.1);
     Ok(())
 }
 

@@ -4006,6 +4006,7 @@ components:
         image_url: {type: string, format: uri, description: A custom emoji's picture; absent for a Unicode emoji.}
         count: {type: integer, minimum: 1}
         accounts: {type: array, items: {$ref: '#/components/schemas/AccountRef'}, description: 'Who reacted with it, earliest first.'}
+        reacted_at: {type: array, items: {type: string, format: date-time}, description: 'DM 0.21: when each of `accounts` reacted, in the same order; absent from earlier services.'}
     ReactionInput:
       type: object
       additionalProperties: false
