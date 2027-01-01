@@ -1,6 +1,7 @@
 //! Named groups: co-equal owners, accepted members and pending invitations.
 use super::{ActorId, ActorRef};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 
 /// Who may make one kind of change to a group.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -131,6 +132,37 @@ pub struct GroupCreate {
     #[serde(default)]
     pub member_ids: Vec<ActorId>,
 }
+/// A member of a group, and since when.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct GroupMember {
+    /// The account.
+    #[serde(flatten)]
+    pub account: ActorRef,
+    /// When it joined (again, for one that had left).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "time::serde::rfc3339::option"
+    )]
+    pub joined_at: Option<OffsetDateTime>,
+}
+/// An account invited to a group that has not answered, and who invited it when.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct GroupInvitee {
+    /// The account.
+    #[serde(flatten)]
+    pub account: ActorRef,
+    /// When it was invited.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "time::serde::rfc3339::option"
+    )]
+    pub invited_at: Option<OffsetDateTime>,
+    /// Who invited it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited_by: Option<ActorRef>,
+}
 /// Group metadata included on group conversations.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct GroupDetails {
@@ -139,12 +171,12 @@ pub struct GroupDetails {
     pub settings: GroupSettings,
     /// Optimistic concurrency version for settings changes.
     pub version: i64,
-    /// Co-equal owners; at least one.
+    /// Co-equal owners; at least one while anyone is in the group.
     pub owners: Vec<ActorRef>,
     /// Accepted members, owners included.
-    pub members: Vec<ActorRef>,
+    pub members: Vec<GroupMember>,
     /// Invitations not yet accepted. Only owners (and the custodians acting for them) see
     /// these; other members get an empty list.
     #[serde(default)]
-    pub pending_invitations: Vec<ActorRef>,
+    pub pending_invitations: Vec<GroupInvitee>,
 }

@@ -94,3 +94,14 @@ Older clients ignore the optional message fields and keep using the existing mes
 - When each reaction was added: an optional `reacted_at` beside a reaction's `accounts`, one time for each account in
   the same order (`features.reaction_times`). Reactions added before 0.23 have their times too. The `dm` command uses
   it to tell which of a Silicon's messages a reaction [answered](../start/cli.md#after-getting-ignored).
+
+## What DM 0.24 adds under contract 4
+
+- **Another app may ask which conversations an account is in:** `POST /memberships/check`, for an app the operator
+  allows (`features.memberships`, `identity.app_proof_scopes`). What an app shares with a conversation can then open for
+  members who join later ([memberships](memberships.md)).
+- **Everyone's presence in one read:** `GET /conversations/{conversation}/presence` (`features.conversation_presence`).
+- **Since when, and by whom:** optional `joined_at` on a group's members, `invited_at` and `invited_by` on its pending
+  invitations (`features.groups.membership_times`).
+- **The only member left may leave a group** (`features.groups.last_member_may_leave`). With others in it, the last
+  owner still gets 409 `last_owner`.

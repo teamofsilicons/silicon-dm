@@ -1,6 +1,6 @@
 //! Silicon Accounts through the official `silicon-accounts-client`: local verification of
 //! access tokens against the cached JWKS, introspection on sensitive routes, inbound
-//! User verification proofs, account lookups (rate limited), proofs DM issues for Ting,
+//! proofs (User and App verification), account lookups (rate limited), proofs DM issues for Ting,
 //! and webhook verification.
 
 use std::{
@@ -14,7 +14,7 @@ use secrecy::{ExposeSecret as _, SecretString};
 use silicon_accounts_client::{
     AccountKind, AccountSummary, AccountsClient, IssueAppVerification, IssueUserVerification, Jwks,
     ProofKind, ProofRef, ProofVerification, SIGNATURE_HEADER, TIMESTAMP_HEADER, TokenChecker,
-    TokenError, VerifyOptions, WebhookError, WebhookPayload, verify_access_token,
+    TokenError, ValidProof, VerifyOptions, WebhookError, WebhookPayload, verify_access_token,
     verify_and_parse_webhook,
 };
 use time::OffsetDateTime;
@@ -25,7 +25,7 @@ use crate::{
     application::{
         auth::{AuthContext, Credential},
         ports::{
-            AccountEvent, AccountLookup, AuthRequirement, IdentityProvider, IssuedProof,
+            AccountEvent, AccountLookup, AppCaller, AuthRequirement, IdentityProvider, IssuedProof,
             MemberProfile, PresentedCredential, VerifiedEvent,
         },
     },
@@ -53,6 +53,15 @@ const MAX_CREDENTIAL_BYTES: usize = 8192;
 enum LiveVerdict {
     Inactive,
     Proof(Box<ProofGrant>),
+    App(Box<AppGrant>),
+}
+
+/// An App verification proof Silicon Accounts vouched for.
+#[derive(Clone)]
+struct AppGrant {
+    issuing_app: String,
+    scopes: BTreeSet<String>,
+    expires_at: OffsetDateTime,
 }
 
 #[derive(Clone)]
@@ -353,24 +362,7 @@ impl AccountsAdapter {
             Some(LiveVerdict::Inactive) => return Err(invalid_proof()),
             _ => self.verify_proof_live(raw, key).await?,
         };
-        if !grant.scopes.contains(scope) {
-            return Err(AppError::forbidden(
-                "proof_scope_missing",
-                format!(
-                    "The proof from {} does not carry the scope {scope} this route needs.",
-                    grant.issuing_app
-                ),
-            ));
-        }
-        if !self.inner.proof_issuers.allows(scope, &grant.issuing_app) {
-            return Err(AppError::forbidden(
-                "proof_issuer_not_allowed",
-                format!(
-                    "DM does not accept {scope} proofs from {}; its operator lists the apps it accepts in DM_PROOF_ISSUERS.",
-                    grant.issuing_app
-                ),
-            ));
-        }
+        self.allowed_scope(scope, &grant.issuing_app, &grant.scopes)?;
         Ok(AuthContext {
             actor: grant.actor.clone(),
             public_id: grant.public_id.clone(),
@@ -386,10 +378,35 @@ impl AccountsAdapter {
         })
     }
 
-    /// Asks Silicon Accounts about a proof (`POST /v1/proofs/verify` with DM's credentials)
-    /// and remembers the answer under `key`: a User verification proof made for DM, for an
-    /// account with a valid uuid, becomes a grant; anything else is refused.
-    async fn verify_proof_live(&self, raw: &str, key: [u8; 32]) -> AppResult<Box<ProofGrant>> {
+    /// Refuses a proof without the scope a route needs, or from an app not allowed for it.
+    fn allowed_scope(
+        &self,
+        scope: &str,
+        issuing_app: &str,
+        scopes: &BTreeSet<String>,
+    ) -> AppResult<()> {
+        if !scopes.contains(scope) {
+            return Err(AppError::forbidden(
+                "proof_scope_missing",
+                format!(
+                    "The proof from {issuing_app} does not carry the scope {scope} this route needs."
+                ),
+            ));
+        }
+        if !self.inner.proof_issuers.allows(scope, issuing_app) {
+            return Err(AppError::forbidden(
+                "proof_issuer_not_allowed",
+                format!(
+                    "DM does not accept {scope} proofs from {issuing_app}; its operator lists the apps it accepts in DM_PROOF_ISSUERS."
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Asks Silicon Accounts about a proof (`POST /v1/proofs/verify` with DM's credentials).
+    /// One it does not vouch for is remembered under `key` and refused.
+    async fn ask_about_proof(&self, raw: &str, key: [u8; 32]) -> AppResult<Box<ValidProof>> {
         let app = self
             .inner
             .client
@@ -409,6 +426,14 @@ impl AccountsAdapter {
             self.tell_ended(&key).await;
             return Err(invalid_proof());
         };
+        Ok(valid)
+    }
+
+    /// Asks Silicon Accounts about a proof and remembers the answer under `key`: a User
+    /// verification proof made for DM, for an account with a valid uuid, becomes a grant;
+    /// anything else is refused.
+    async fn verify_proof_live(&self, raw: &str, key: [u8; 32]) -> AppResult<Box<ProofGrant>> {
+        let valid = self.ask_about_proof(raw, key).await?;
         let (ProofKind::UserVerification, Some(user)) = (&valid.kind, &valid.user) else {
             return Err(AppError::forbidden(
                 "proof_not_accepted",
@@ -438,6 +463,40 @@ impl AccountsAdapter {
             expires_at: valid.expires_at,
         });
         self.remember_live(key, LiveVerdict::Proof(grant.clone()))
+            .await;
+        Ok(grant)
+    }
+
+    /// The app behind an App verification proof made for DM. Silicon Accounts is asked once per
+    /// proof and its answer reused for a moment, as for a read with a User verification proof.
+    async fn verify_app_proof(&self, raw: &str) -> AppResult<Box<AppGrant>> {
+        let key = *blake3::hash(format!("proof:{raw}").as_bytes()).as_bytes();
+        match self.cached_live(&key).await {
+            Some(LiveVerdict::App(grant))
+                if grant.expires_at > OffsetDateTime::now_utc()
+                    && !self.ended_elsewhere(&key).await =>
+            {
+                return Ok(grant);
+            }
+            Some(LiveVerdict::Inactive) => return Err(invalid_proof()),
+            _ => {}
+        }
+        let valid = self.ask_about_proof(raw, key).await?;
+        if valid.kind != ProofKind::AppVerification {
+            return Err(AppError::forbidden(
+                "app_proof_required",
+                "This route answers another app that asks for itself, with an App verification proof. This is a User verification proof (an app acting for one account).",
+            ));
+        }
+        if valid.receiving_app.app_id != self.inner.app_id {
+            return Err(invalid_proof());
+        }
+        let grant = Box::new(AppGrant {
+            issuing_app: valid.issuing_app.app_id.clone(),
+            scopes: valid.scopes.iter().cloned().collect(),
+            expires_at: valid.expires_at,
+        });
+        self.remember_live(key, LiveVerdict::App(grant.clone()))
             .await;
         Ok(grant)
     }
@@ -647,6 +706,26 @@ impl IdentityProvider for AccountsAdapter {
             }
             PresentedCredential::Proof(proof) => self.authenticate_proof(proof, requirement).await,
         }
+    }
+
+    async fn authenticate_app(
+        &self,
+        proof: &SecretString,
+        scope: &'static str,
+    ) -> AppResult<AppCaller> {
+        let raw = proof.expose_secret();
+        if raw.len() > MAX_CREDENTIAL_BYTES {
+            return Err(AppError::unauthenticated(
+                "invalid_token",
+                "The credential is longer than 8192 bytes.",
+            ));
+        }
+        let grant = self.verify_app_proof(raw).await?;
+        self.allowed_scope(scope, &grant.issuing_app, &grant.scopes)?;
+        Ok(AppCaller {
+            app_id: grant.issuing_app,
+            scopes: grant.scopes,
+        })
     }
 
     async fn issuer(&self) -> AppResult<String> {

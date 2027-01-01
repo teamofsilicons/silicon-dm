@@ -90,7 +90,8 @@ waiting the few seconds of `Retry-After` is all it takes (the website retries by
 | A group's name, description | 1 to 120 characters; at most 4,000 | 422 `validation_error` |
 | A new group's name | at least one letter or digit from a to z or 0 to 9 (its id is made from them); a rename may use any name | 422 `validation_error` (`details.rule` `needs_letter_or_digit`) |
 | Accounts named in one group request | 1 to 100 | 422 `validation_error` |
-| Owners | at least one, always | 409 `last_owner` |
+| Owners | at least one while anyone is in the group | 409 `last_owner` |
+| Conversations in one membership check | 1 to 100 | 422 `validation_error` (`details.limit`) |
 | Bug reports an account files | 10 an hour (`DM_REPORTS_PER_HOUR`) | 429 `rate_limited`, with `Retry-After` until the oldest of them is an hour old |
 
 ## Receipts, sync and presence

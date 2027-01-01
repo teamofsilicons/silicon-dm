@@ -10,7 +10,8 @@ Every account signs in with Silicon Accounts.
 
 - **Default:** a stateless `Client` authenticated with a DM access token (`with_token`) or, for an
   app acting for its user, a User verification proof (`with_proof`). Errors keep the service's
-  `code`, `message` and `hint`. The `ting` module validates and hydrates DM references delivered
+  `code`, `message` and `hint`. An app that asks for itself uses an App verification proof, only
+  to ask which conversations an account is in (`check_memberships`). The `ting` module validates and hydrates DM references delivered
   through Ting.
 - **`accounts` feature:** sign in to DM as its public client: the device flow for Carbons,
   short-lived tokens for Silicons, rotating refresh and revoke.

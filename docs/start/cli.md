@@ -197,7 +197,8 @@ dm messages send c:ada --text 'The whole log' --attachment LINK
 ```
 
 To show it to one account only, share the file instead: `briefcase share log.txt c:ada --access read`, then send the same
-link. Any other place that serves the file over `https` works too.
+link. In a group, a file shared with its members by name stays closed to whoever joins later, though they read the message:
+open the link, or share it with them when they ask. Any other place that serves the file over `https` works too.
 
 ### After getting ignored
 

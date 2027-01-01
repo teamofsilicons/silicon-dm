@@ -357,11 +357,11 @@ pub struct AccountsSettings {
     pub webhook_secret: SecretString,
     /// Deadline of one call to Silicon Accounts.
     pub request_timeout: Duration,
-    /// Apps whose User verification proofs DM accepts, per scope (`DM_PROOF_ISSUERS`).
+    /// Apps whose proofs DM accepts, per scope (`DM_PROOF_ISSUERS`).
     pub proof_issuers: ProofIssuers,
 }
 
-/// The proof scopes DM honours on its routes (see the API reference).
+/// The scopes of User verification proofs DM honours on its routes (see the API reference).
 pub const PROOF_SCOPES: [&str; 5] = [
     "dm.conversations.read",
     "dm.messages.read",
@@ -370,7 +370,14 @@ pub const PROOF_SCOPES: [&str; 5] = [
     "dm.drafts.write",
 ];
 
-/// Per-scope allow-list of issuing apps for inbound User verification proofs.
+/// The scope of an App verification proof that lets an app ask whether an account is in a
+/// conversation (`POST /memberships/check`).
+pub const MEMBERSHIPS_CHECK: &str = "dm.memberships.check";
+
+/// The scopes of App verification proofs DM honours: an app asking for itself, for no account.
+pub const APP_PROOF_SCOPES: [&str; 1] = [MEMBERSHIPS_CHECK];
+
+/// Per-scope allow-list of issuing apps for inbound proofs.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ProofIssuers(std::collections::BTreeMap<String, std::collections::BTreeSet<String>>);
 
@@ -393,10 +400,11 @@ impl ProofIssuers {
                 ));
             };
             let (scope, app) = (scope.trim(), app.trim());
-            if !PROOF_SCOPES.contains(&scope) {
+            if !PROOF_SCOPES.contains(&scope) && !APP_PROOF_SCOPES.contains(&scope) {
                 return Err(format!(
-                    "scope `{scope}` is not one DM honours; use one of {}",
-                    PROOF_SCOPES.join(", ")
+                    "scope `{scope}` is not one DM honours; use one of {}, {}",
+                    PROOF_SCOPES.join(", "),
+                    APP_PROOF_SCOPES.join(", ")
                 ));
             }
             if !valid_app_id(app) {
@@ -1447,6 +1455,9 @@ mod tests {
     fn proof_issuers_are_per_scope_and_deny_by_default() {
         let empty = ProofIssuers::parse("").unwrap_or_default();
         assert!(!empty.allows("dm.messages.read", "interface"));
+        let app = ProofIssuers::parse("dm.memberships.check=briefcase").unwrap_or_default();
+        assert!(app.allows("dm.memberships.check", "briefcase"));
+        assert!(!app.allows("dm.memberships.check", "interface"));
         let parsed = ProofIssuers::parse("dm.messages.read=interface,dm.messages.read=other")
             .unwrap_or_default();
         assert!(parsed.allows("dm.messages.read", "interface"));

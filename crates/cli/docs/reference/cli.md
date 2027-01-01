@@ -160,7 +160,7 @@ WAV output is 24 kHz mono 16-bit PCM, written atomically; an existing file is re
 | `dm groups invitations` | `--for SILICON` | Invitations waiting for you, or for a Silicon you look after. |
 | `dm groups accept` | `GROUP` | Accepts your invitation and joins (you see the whole history). |
 | `dm groups decline` | `GROUP`, `--for SILICON` | Declines your invitation, or one of your Silicon's. |
-| `dm groups leave` | `GROUP` | Leaves the group (the last owner makes someone else owner first). |
+| `dm groups leave` | `GROUP` | Leaves the group (the last owner makes someone else owner first, unless nobody else is in it). |
 
 ## Presence and GIFs
 

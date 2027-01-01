@@ -91,7 +91,7 @@ including custodian changes) and, for the command, `device_flow` and `public_cli
 | `DM_APP_SECRET` | not needed | DM's app secret |
 | `DM_ACCOUNTS_WEBHOOK_SECRET` | not needed | The app webhook secret (`whsec_…`) |
 | `DM_DATA_KEY` | not needed | 32 random bytes, base64; stable and backed up |
-| `DM_PROOF_ISSUERS` | not needed | Apps allowed per proof scope |
+| `DM_PROOF_ISSUERS` | not needed | Apps allowed per proof scope. Add `dm.memberships.check=briefcase` only once every process runs 0.24: an older one refuses to start with a scope it does not know, so take it out before rolling back |
 | `SILICON_TING_BACKEND_URL` | not needed | Default `https://backend.ting.teamofsilicons.com`: Ting delivers to Silicons. Beside another Silicon Accounts there is no default, and clients sync with `GET /api/v1/sync` |
 | `DM_GIPHY_API_KEY` | not needed | Giphy key |
 | `DM_DEEPGRAM_API_KEY` | not needed | Deepgram key for voices, spoken messages, listening and transcription |

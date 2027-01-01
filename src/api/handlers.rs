@@ -650,6 +650,25 @@ pub(super) async fn get_presence(
     state.store.get_presence(&target, view).await.map(Json)
 }
 
+/// `GET /api/v1/conversations/{conversation}/presence`: who in the conversation is there now,
+/// all of them in one read. Activity is about this conversation only, and none is shown to a
+/// custodian who reads it without being in it.
+pub(super) async fn get_conversation_presence(
+    State(state): State<AppState>,
+    Authenticated(_context): Authenticated,
+    access: ConversationAccess,
+    ApiPath(path): ApiPath<ConversationPath>,
+) -> AppResult<Json<serde_json::Value>> {
+    let items = state
+        .store
+        .conversation_presence(
+            path.conversation_id,
+            access == ConversationAccess::Participant,
+        )
+        .await?;
+    Ok(Json(serde_json::json!({ "items": items })))
+}
+
 /// The conversation `?conversation=` names, when the viewer is in it; `None` when the viewer
 /// may read it but is not in it (a custodian's view without `for`, an invitation): no activity
 /// is shown then. One the caller cannot see at all is refused, as everywhere.

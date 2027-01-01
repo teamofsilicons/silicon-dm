@@ -71,6 +71,8 @@ Every request carries a DM access token from Silicon Accounts (audience `dm`):
   reach the browser).
 - **Another app acting for an account:** a User verification proof issued by Silicon Accounts for receiving app `dm`,
   sent with `Client::with_proof`, on the routes its scopes cover.
+- **Another app that shares something with a conversation:** an App verification proof and
+  [`POST /memberships/check`](../reference/memberships.md), so members who join later can open it.
 
 Refresh tokens rotate: refresh one at a time and store the new pair before using it, because presenting a used refresh
 token ends the whole sign-in. Never collect passwords or codes. [Sign in](sign-in.md) ·

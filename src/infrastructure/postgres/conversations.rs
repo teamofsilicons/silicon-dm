@@ -14,8 +14,8 @@ use crate::{
     application::commands::CreateConversationCommand,
     domain::{
         ActorId, ActorRef, ActorType, Conversation, ConversationAccess, ConversationChange,
-        ConversationPage, Cursor, IdempotencyKey, MAX_CONVERSATION_PARTICIPANTS, Message,
-        OrganizationId, PageRequest,
+        ConversationPage, Cursor, IdempotencyKey, MAX_CONVERSATION_PARTICIPANTS, Membership,
+        Message, OrganizationId, PageRequest,
     },
 };
 
@@ -232,6 +232,36 @@ impl PostgresStore {
             Some((false, false, true)) => Some(ConversationAccess::Invitee),
             _ => None,
         })
+    }
+
+    /// Which of `conversations` the account is in now: a participant of a direct
+    /// conversation, an accepted member of a group. Never one it is only invited to, one it
+    /// left or was taken out of, or one it reads as a Silicon's custodian. A deleted account
+    /// is in none.
+    ///
+    /// # Errors
+    /// Database failures.
+    pub async fn memberships(
+        &self,
+        account_uuid: &str,
+        conversations: &[Uuid],
+    ) -> AppResult<HashMap<Uuid, Membership>> {
+        let rows: Vec<(Uuid, bool, Option<String>)> = sqlx::query_as(
+            "SELECT c.id, c.is_group, g.name
+             FROM conversations c
+             LEFT JOIN groups g ON g.conversation_id = c.id
+             WHERE c.id = ANY($2) AND EXISTS (
+                 SELECT 1 FROM effective_conversation_participants p
+                 WHERE p.conversation_id = c.id AND p.actor_id = $1)",
+        )
+        .bind(account_uuid)
+        .bind(conversations)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, is_group, name)| (id, Membership { is_group, name }))
+            .collect())
     }
 
     /// Requires `viewer` to be able to read the conversation: a participant, or the

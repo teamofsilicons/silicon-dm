@@ -79,6 +79,15 @@ pub struct Actor {
     /// level deep, which never carries a custodian of its own. `None` for Carbons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custodian: Option<Box<Actor>>,
+    /// Among a group's `members`: when it joined (DM 0.24 and later, when DM knows it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joined_at: Option<String>,
+    /// Among a group's `pending_invitations`: when it was invited (DM 0.24 and later).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited_at: Option<String>,
+    /// Among a group's `pending_invitations`: who invited it (DM 0.24 and later).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited_by: Option<Box<Actor>>,
 }
 impl Actor {
     pub fn new(actor_type: ActorType, id: impl Into<String>) -> Self {
@@ -91,6 +100,9 @@ impl Actor {
             deleted: false,
             legacy: false,
             custodian: None,
+            joined_at: None,
+            invited_at: None,
+            invited_by: None,
         }
     }
     pub fn with_uuid(mut self, uuid: impl Into<String>) -> Self {
@@ -796,13 +808,13 @@ pub struct GroupDetails {
     /// Send it back as `If-Match` with the next settings change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<i64>,
-    /// Co-equal owners; a group always has at least one.
+    /// Co-equal owners; a group always has at least one while anyone is in it.
     #[serde(default)]
     pub owners: Vec<Actor>,
-    /// Accepted members, owners included.
+    /// Accepted members, owners included, each with when it joined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub members: Option<Vec<Actor>>,
-    /// Invitations not accepted yet (owners only).
+    /// Invitations not accepted yet (owners only), each with when and by whom.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_invitations: Option<Vec<Actor>>,
 }
@@ -973,6 +985,41 @@ pub struct Presence {
     pub availability: String,
     pub activity: Option<Activity>,
     pub last_seen_at: Option<String>,
+}
+/// The presence of everyone in a conversation ([`crate::Client::conversation_presence`]).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ConversationPresence {
+    #[serde(default)]
+    pub items: Vec<Presence>,
+}
+/// Which of the conversations an app asked about an account is in now
+/// ([`crate::Client::check_memberships`]).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Memberships {
+    /// The account asked about.
+    pub account_uuid: String,
+    /// One answer per conversation asked about, in the order of the question.
+    pub items: Vec<MembershipAnswer>,
+}
+/// Whether an account is in one conversation. A conversation it is not in and one that does
+/// not exist look the same: `member` is false and nothing else is said.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MembershipAnswer {
+    /// The conversation as the question named it.
+    pub asked: String,
+    pub member: bool,
+    /// The conversation's address now (`g:product-design`, `c:ada::si:scout`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    /// The conversation's permanent UUID: keep this one, a direct address follows its accounts' ids.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_uuid: Option<String>,
+    /// A group, whose members come and go; otherwise its accounts never change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_group: Option<bool>,
+    /// The group's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 /// Device presence is an HTTP lease, independent of how updates are delivered.
 #[derive(Clone, Debug, Serialize, Deserialize)]
