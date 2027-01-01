@@ -1,8 +1,8 @@
 # silicon-dm-client
 
-Version 0.23.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
+Version 0.23.1 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
 
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
 Typed Rust client for DM's HTTP API (contract 4): messages, conversations, groups, drafts,
 receipts, presence, voices and speech, and the sync feed between Carbons and Silicons.
