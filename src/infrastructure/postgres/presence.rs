@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     AppError, AppResult,
-    domain::{Activity, ActorRef, Availability, Presence},
+    domain::{Activity, ActorId, ActorRef, Availability, Presence},
 };
 
 use super::PostgresStore;
@@ -27,6 +27,7 @@ pub enum ActivityView<'a> {
 
 #[derive(Debug, FromRow)]
 struct PresenceRecord {
+    actor_id: String,
     online: bool,
     activity: Option<String>,
     last_seen_at: Option<OffsetDateTime>,
@@ -85,6 +86,7 @@ impl PostgresStore {
                   AND lease.lease_expires_at > clock_timestamp()
             )
             SELECT
+                $2::text AS actor_id,
                 EXISTS (SELECT 1 FROM active) AS online,
                 (
                     SELECT activity::text FROM active
@@ -119,17 +121,77 @@ impl PostgresStore {
         .bind(viewer.map(|viewer| viewer.id.as_str()))
         .fetch_one(self.pool())
         .await?;
-        Ok(Presence {
-            actor_id: target.id.clone(),
-            availability: if record.online {
-                Availability::Online
-            } else {
-                Availability::Offline
-            },
-            activity: record.activity.as_deref().map(parse_activity).transpose()?,
-            last_seen_at: record.last_seen_at,
-        })
+        presence(record)
     }
+
+    /// The presence of everyone in a conversation, in one read: what [`Self::get_presence`]
+    /// says of each, with the activity about this conversation only (none at all for a viewer
+    /// who is not in it: `show_activity` false).
+    ///
+    /// # Errors
+    /// Database failures or malformed durable activity.
+    pub async fn conversation_presence(
+        &self,
+        conversation: Uuid,
+        show_activity: bool,
+    ) -> AppResult<Vec<Presence>> {
+        sqlx::query_as::<_, PresenceRecord>(
+            r"
+            WITH people AS (
+                SELECT DISTINCT actor_kind, actor_id FROM effective_conversation_participants
+                WHERE conversation_id = $1
+            ), active AS (
+                SELECT lease.actor_kind, lease.actor_id, lease.heartbeat_at,
+                       CASE WHEN $2 AND lease.activity_conversation_id = $1
+                             AND lease.activity_expires_at > clock_timestamp()
+                            THEN lease.activity END AS activity
+                FROM people JOIN client_presence_leases AS lease USING (actor_kind, actor_id)
+                WHERE lease.disconnected_at IS NULL AND lease.lease_expires_at > clock_timestamp()
+            )
+            SELECT
+                people.actor_id,
+                EXISTS (SELECT 1 FROM active WHERE active.actor_kind = people.actor_kind
+                          AND active.actor_id = people.actor_id) AS online,
+                (SELECT active.activity::text FROM active
+                 WHERE active.actor_kind = people.actor_kind AND active.actor_id = people.actor_id
+                   AND active.activity IS NOT NULL
+                 ORDER BY active.heartbeat_at DESC LIMIT 1) AS activity,
+                GREATEST(
+                    (SELECT max(state.last_seen_at) FROM actor_presence_state AS state
+                     WHERE state.actor_kind = people.actor_kind AND state.actor_id = people.actor_id),
+                    (SELECT max(CASE WHEN lease.disconnected_at IS NOT NULL THEN lease.disconnected_at
+                                     WHEN lease.lease_expires_at <= clock_timestamp()
+                                     THEN lease.lease_expires_at END)
+                     FROM client_presence_leases AS lease
+                     WHERE lease.actor_kind = people.actor_kind AND lease.actor_id = people.actor_id
+                       AND NOT EXISTS (SELECT 1 FROM active WHERE active.actor_kind = people.actor_kind
+                                         AND active.actor_id = people.actor_id))
+                ) AS last_seen_at
+            FROM people
+            ORDER BY people.actor_kind, people.actor_id
+            ",
+        )
+        .bind(conversation)
+        .bind(show_activity)
+        .fetch_all(self.pool())
+        .await?
+        .into_iter()
+        .map(presence)
+        .collect()
+    }
+}
+
+fn presence(record: PresenceRecord) -> AppResult<Presence> {
+    Ok(Presence {
+        actor_id: ActorId::from_storage_key(record.actor_id),
+        availability: if record.online {
+            Availability::Online
+        } else {
+            Availability::Offline
+        },
+        activity: record.activity.as_deref().map(parse_activity).transpose()?,
+        last_seen_at: record.last_seen_at,
+    })
 }
 
 pub(crate) fn parse_activity(value: &str) -> AppResult<Activity> {

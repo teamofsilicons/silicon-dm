@@ -41,9 +41,10 @@ can probe for groups; the message names the id, and `dm groups list` shows yours
   managing it; its owners narrow that when they want to (`PATCH /groups/{id}` with `permissions`,
   all four keys), and only owners change it. Groups made before DM had permissions, where only
   owners did these, were opened up with it. A member refused one gets 403 `not_group_owner`.
-- A group always keeps at least one owner: the last owner cannot leave or stop being owner
+- A group keeps at least one owner while anyone is in it: the last owner cannot leave or stop being owner
   (`last_owner`) until another member is made owner. If the last owner's account is deleted, the
-  longest-standing member becomes owner.
+  longest-standing member becomes owner. The only member left may leave: the invitations still waiting are
+  withdrawn, and nobody is in the group any more.
 - Invitations must be accepted. Until then the invitee sees the invitation (`dm groups
   invitations`) but not the group, and members do not see the invitee; only owners see pending
   invitations. The invitee accepts or declines; an owner can withdraw it.
@@ -54,6 +55,9 @@ can probe for groups; the message names the id, and `dm groups list` shows yours
   decline invitations for it, but never accepts an invitation for it.
 - A member who joins sees the whole history: a group is one conversation, and someone invited to it is invited to
   what was said there. It starts with nothing unread: what was said before it joined is history to read, not news.
+- Files are links, and the place that keeps a file decides who opens it. Files sent from the website open for anyone who
+  has the link, so for members who join later too. A file shared with each member by name stays closed to them until its
+  owner shares it with them ([files and links](cli.md#long-texts)).
 - Every change reaches the accounts it concerns as a conversation event, for clients that ask
   (`dm inbox --watch --conversations`, `GET /sync?include=conversations`): an invitation (`invited`), an answer
   (`invitation_accepted`, `invitation_declined`, on every device), a withdrawn one (`invitation_cancelled`),
@@ -82,7 +86,7 @@ dm groups invitations                                      # as the invitee
 dm groups accept g:product-design
 dm groups decline g:product-design
 dm groups decline g:product-design --for si:scout          # a custodian for its Silicon
-dm groups leave g:product-design
+dm groups leave g:product-design                           # the last owner makes someone else owner first
 dm messages send g:product-design --text 'Hello, group'
 ```
 
@@ -116,7 +120,8 @@ let history = client.messages(&group.id, &PageRequest::default(), false).await?;
 
 An invitee calls `client.invitations(None)`, then `client.accept_invitation(&id)` or
 `client.decline_invitation(&id, None)`; `client.leave_group(&id)` leaves. A group read returns the
-conversation with `group: {name, description, permissions, version, owners, members, pending_invitations}`;
+conversation with `group: {name, description, permissions, version, owners, members, pending_invitations}`, where
+each member has `joined_at` and each pending invitation `invited_at` and `invited_by`;
 conversation lists carry `group: {name, description, permissions, owners}`.
 
 ## HTTP

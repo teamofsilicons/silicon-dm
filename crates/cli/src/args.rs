@@ -653,7 +653,7 @@ pub enum Groups {
         #[arg(long = "for", value_name = "SILICON")]
         for_account: Option<String>,
     },
-    /// Leave a group (the last owner makes someone else owner first).
+    /// Leave a group (the last owner makes someone else owner first, unless nobody else is in it).
     #[command(
         after_help = "EXAMPLES\n  dm groups leave g:product-design\nNEXT: dm groups owners add g:product-design --member c:ada (when you are the last owner)"
     )]

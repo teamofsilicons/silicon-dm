@@ -205,7 +205,9 @@ impl Client {
     /// Acts for one of your app's users with a User verification proof (`sap_…`) issued by
     /// Silicon Accounts for receiving app `dm`. DM accepts it on the routes its scopes cover
     /// (`dm.conversations.read`, `dm.messages.read`, `dm.messages.write`,
-    /// `dm.receipts.write`, `dm.drafts.write`) from the apps it allows for each scope.
+    /// `dm.receipts.write`, `dm.drafts.write`) from the apps it allows for each scope. An App
+    /// verification proof, for an app that asks for itself, is for
+    /// [`Client::check_memberships`] only.
     pub fn with_proof(mut self, proof_token: impl Into<String>) -> Self {
         self.credential = Some(Credential::Proof(proof_token.into()));
         self
@@ -965,7 +967,9 @@ impl Client {
         )
         .await
     }
-    /// Leaves a group; the last owner must hand ownership on first (409 `last_owner`).
+    /// Leaves a group. The last owner must hand ownership on first (409 `last_owner`), unless
+    /// it is the only member left: then it may leave, and the invitations still waiting are
+    /// withdrawn (DM 0.24, `features.groups.last_member_may_leave` in the contracts).
     pub async fn leave_group(&self, id: impl std::fmt::Display) -> Result<()> {
         let id = id.to_string();
         validate_conversation_id(&id)?;
@@ -1558,6 +1562,38 @@ impl Client {
         } else {
             request.query(&query)
         })
+        .await
+    }
+    /// The presence of everyone in a conversation (an address or UUID) in one read, yourself
+    /// included, with activity about this conversation only (DM 0.24,
+    /// `features.conversation_presence` in the contracts).
+    pub async fn conversation_presence(
+        &self,
+        conversation: impl std::fmt::Display,
+    ) -> Result<ConversationPresence> {
+        let id = conversation.to_string();
+        validate_conversation_id(&id)?;
+        self.json(self.request(Method::GET, &format!("conversations/{id}/presence"))?)
+            .await
+    }
+    /// For another app, asking for itself: which of up to 100 conversations (UUIDs, group ids
+    /// or direct addresses) the account with this permanent uuid is in now. An app that shares
+    /// something with a conversation asks each time it opens it, so what it shared opens for
+    /// whoever joined later and no longer for whoever left.
+    ///
+    /// Sign the client in with [`Client::with_proof`] and an **App verification** proof for
+    /// receiving app `dm` with the scopes `dm.memberships.check` and `account:` followed by
+    /// that uuid; DM's operator allows the app in `DM_PROOF_ISSUERS` (DM 0.24,
+    /// `features.memberships` in the contracts).
+    pub async fn check_memberships(
+        &self,
+        account_uuid: &str,
+        conversations: &[&str],
+    ) -> Result<Memberships> {
+        self.json(
+            self.request(Method::POST, "memberships/check")?
+                .json(&json!({"account_uuid": account_uuid, "conversations": conversations})),
+        )
         .await
     }
     pub async fn renew_presence(

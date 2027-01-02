@@ -21,7 +21,7 @@ pub use actor::{
 };
 pub use bundle::{Bundle, BundleCreate, BundleDetail, BundleRef, BundleRole};
 pub use conversation::{
-    Conversation, ConversationAccess, ConversationChange, ConversationPage, UnreadTotal,
+    Conversation, ConversationAccess, ConversationChange, ConversationPage, Membership, UnreadTotal,
 };
 pub use draft::{Draft, DraftInput};
 pub use emoji::{
@@ -29,7 +29,7 @@ pub use emoji::{
     ReactionInput,
 };
 pub use group::{
-    Allowed, GroupCreate, GroupDetails, GroupPermissions, GroupSettings,
+    Allowed, GroupCreate, GroupDetails, GroupInvitee, GroupMember, GroupPermissions, GroupSettings,
     MAX_GROUP_DESCRIPTION_CHARACTERS, MAX_GROUP_NAME_CHARACTERS, unaddressable_name,
 };
 pub use idempotency::{IdempotencyKey, IdempotencyKeyError};

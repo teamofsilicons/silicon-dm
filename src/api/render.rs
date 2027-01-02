@@ -281,8 +281,13 @@ impl Slot<'_> {
     }
 }
 
+/// What a group says of a member or an invitee beside who it is.
+const MEMBERSHIP_FIELDS: [&str; 3] = ["joined_at", "invited_at", "invited_by"];
+
 fn is_reference(object: &Map<String, Value>) -> bool {
-    object.len() == 2
+    object
+        .keys()
+        .all(|key| matches!(key.as_str(), "type" | "id") || MEMBERSHIP_FIELDS.contains(&&**key))
         && object.get("id").is_some_and(Value::is_string)
         && matches!(
             object.get("type").and_then(Value::as_str),
@@ -300,6 +305,9 @@ fn visit(value: &mut Value, visitor: &mut impl FnMut(&mut Slot<'_>)) {
         }
         Value::Object(object) => {
             if is_reference(object) {
+                if let Some(inviter) = object.get_mut("invited_by") {
+                    visit(inviter, visitor);
+                }
                 visitor(&mut Slot::Reference(object));
                 return;
             }

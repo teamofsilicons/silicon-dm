@@ -21,7 +21,7 @@ env:
   SILICON_CONTACTS_BACKEND_URL: Where Contacts answers
   SILICON_TING_BACKEND_URL: Where Ting answers; without it nothing is handed to Ting beside an Accounts of your own
   DM_RUNTIME_DATABASE_ROLE: The database user whose rights `migrate` sets; the image says dm_accounts_runtime
-  DM_PROOF_ISSUERS: Which apps may act for an account, by scope, such as dm.messages.read=interface
+  DM_PROOF_ISSUERS: Which apps may act for an account or ask who is in a conversation, by scope, such as dm.messages.read=interface
   DM_LOG_FILTER: How much is logged, such as info
 secrets:
   - DM_DATABASE_URL                           # signs in as dm_accounts_runtime, with sslmode=verify-full

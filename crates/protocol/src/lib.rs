@@ -52,6 +52,7 @@ pub fn http_type(method: &str, path: &str) -> &'static str {
         ("DELETE", ["presence", "devices", _]) => "close_presence",
         (_, ["reports"]) => "report",
         (_, ["invitations"]) => "invitations",
+        (_, ["memberships", "check"]) => "memberships.check",
         ("POST", ["chat-invitations"]) => "chat_invitation.create",
         (_, ["chat-invitations"]) => "chat_invitations",
         (_, ["chat-invitations", _]) => "chat_invitation",
@@ -79,6 +80,7 @@ pub fn http_type(method: &str, path: &str) -> &'static str {
         ("POST", ["conversations", _, "messages"]) => "message.create",
         (_, ["conversations", _, "messages"]) => "messages",
         (_, ["conversations", _, "media"]) => "media",
+        (_, ["conversations", _, "presence"]) => "conversation_presence",
         (_, ["conversations", _, "pinned-messages"]) => "pinned_messages",
         ("PUT", ["conversations", _, "pin"]) => "conversation.pin",
         ("DELETE", ["conversations", _, "pin"]) => "conversation.unpin",
@@ -134,6 +136,7 @@ pub fn http_response_type(method: &str, path: &str) -> &'static str {
         "reaction.add" | "reaction.remove" => "message",
         "conversation.pin" | "conversation.unpin" => "conversation",
         "message.pin" | "message.unpin" => "message",
+        "memberships.check" => "memberships",
         "emoji.add" => "emoji",
         "sticker_pack.install"
         | "sticker_pack.create"
@@ -417,6 +420,18 @@ mod creation_tests {
                 "/api/v1/conversations/c:a::si:b/pinned-messages",
                 "pinned_messages",
                 "pinned_messages",
+            ),
+            (
+                "GET",
+                "/api/v1/conversations/c:a::si:b/presence",
+                "conversation_presence",
+                "conversation_presence",
+            ),
+            (
+                "POST",
+                "/v1/memberships/check",
+                "memberships.check",
+                "memberships",
             ),
             (
                 "PUT",

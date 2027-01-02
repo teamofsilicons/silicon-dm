@@ -17,7 +17,7 @@ The Rust service behind Silicon DM. The website, the `dm` command, the Rust clie
 A request passes these places:
 
 1. `api/router.rs` lists every route. It also adds request ids, timeouts, size limits and the `{type, data}` envelope.
-2. `api/extract.rs` finds out who is calling. `TokenChecker` remembers verified sign-ins and follows Accounts' sign-out feed. Sensitive routes always ask live. Another app that acts for an account sends a proof instead.
+2. `api/extract.rs` finds out who is calling. `TokenChecker` remembers verified sign-ins and follows Accounts' sign-out feed. Sensitive routes always ask live. Another app that acts for an account sends a proof instead. One that asks for itself (`api/memberships.rs`) sends an App verification proof.
 3. A handler in `api/` reads the request, and `api/access.rs` turns an address such as `c:ada` or a group id into a conversation the caller may see.
 4. `application/` holds the use cases and `domain/` the rules that need no database.
 5. `infrastructure/postgres/` reads and writes. `api/render.rs` gives the answer its public shape, with names and ids as they are now.
@@ -27,6 +27,9 @@ How a new message reaches others: the same transaction that saves it writes a ro
 A spoken message is saved first and rendered afterwards by `worker/speech.rs` through Deepgram, with retries.
 
 Accounts tells DM about changed names, photos and ended accounts at `POST /webhook/` (`api/webhook.rs`).
+
+Silicon Briefcase keeps the files that messages link to. `api/memberships.rs` tells it who is in a conversation now, so
+a file shared with a conversation can open for members who join later. DM never opens a file itself.
 
 `/health` and `/healthz` answer `ok` without consulting the database. Contract discovery lists
 versions and features without recording a request or publishing usage totals.

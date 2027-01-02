@@ -18,6 +18,7 @@ mod emoji;
 mod groups;
 mod health;
 mod me;
+mod memberships;
 mod receipts;
 mod render;
 mod speech;

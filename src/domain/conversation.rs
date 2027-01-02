@@ -87,6 +87,15 @@ pub enum ConversationAccess {
     Invitee,
 }
 
+/// A conversation an account is in, as an app that asked about it hears of it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Membership {
+    /// A group, whose members come and go; otherwise its accounts never change.
+    pub is_group: bool,
+    /// The group's name.
+    pub name: Option<String>,
+}
+
 /// What happened to a conversation for one account: a conversation event in that account's
 /// sync feed (`GET /api/v1/sync?include=conversations`). Events name the conversation and the
 /// change only (a `read` event adds the account's unread facts); clients read the

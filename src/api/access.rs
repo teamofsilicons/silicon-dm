@@ -152,7 +152,7 @@ fn not_a_group_id(value: &str) -> AppError {
 }
 
 /// A UUID, a group id or a direct address.
-async fn resolve_address(state: &AppState, value: &str) -> AppResult<Uuid> {
+pub(super) async fn resolve_address(state: &AppState, value: &str) -> AppResult<Uuid> {
     if let Ok(id) = Uuid::parse_str(value) {
         return Ok(id);
     }

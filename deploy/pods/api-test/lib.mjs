@@ -143,6 +143,9 @@ export async function fresh(name, { kind = 'carbon', custodian, ...more } = {}) 
 }
 export const tokenFor = async (id, more = {}) => (await control('POST', 'token', { id, ...more })).token;
 export const proofFor = async (id, scopes, more = {}) => (await control('POST', 'proof', { for: id, issuing_app: 'interface', scopes, ...more })).proof_token;
+/** The proof with which the app `briefcase` asks DM whether this account is in a conversation. */
+export const askingAbout = async (uuid, { scopes = ['dm.memberships.check', `account:${uuid}`], ...more } = {}) =>
+  (await control('POST', 'proof', { issuing_app: 'briefcase', scopes, ...more })).proof_token;
 export const SCOPES = ['dm.conversations.read', 'dm.messages.read', 'dm.messages.write', 'dm.receipts.write', 'dm.drafts.write'];
 
 export const at = (conversation, rest = '') => `/conversations/${enc(conversation)}${rest}`;
