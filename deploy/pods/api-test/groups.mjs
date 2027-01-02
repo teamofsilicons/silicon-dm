@@ -1,6 +1,6 @@
 // Groups with their invitations, custom emoji and sticker packs.
 import { randomUUID } from 'node:crypto';
-import { PRIVATE, allowed, at, begin, call, check, enc, fresh, get, good, idOf, refused, send, short, words } from './lib.mjs';
+import { PRIVATE, SCOPES, allowed, askingAbout, at, begin, call, check, control, enc, fresh, get, good, idOf, proofFor, refused, send, short, words } from './lib.mjs';
 
 export async function groups(s) {
   const { cyd } = s;
@@ -27,6 +27,7 @@ export async function groups(s) {
   const act = (method, as, rest, type, member_ids, more = {}) => call(method, path(rest), { as, ...(type && { type, data: { member_ids } }), ...more });
   const accept = (as, more) => act('POST', as, '/accept', undefined, undefined, more);
   good('its owner reads it', await get(path(), pam), 200, (data) => data.id === id && data.group.name === label);
+  good('with since when, and who invited whom', await get(path(), pam), 200, (data) => data.group.members.every((one) => Date.parse(one.joined_at) > 0) && data.group.pending_invitations.every((one) => Date.parse(one.invited_at) > 0 && one.invited_by.id === pam.id));
   refused('others', 'who is only invited does not', await get(path(), quin), 403, 'invitation_pending');
   refused('others', 'nor its messages', await get(at(id, '/messages'), quin), 403, 'invitation_pending');
   refused('others', 'nor may write', await send(quin, id, words('Too early')), 403, 'invitation_pending');
@@ -88,6 +89,10 @@ export async function groups(s) {
   good('a member leaves', await act('POST', quin, '/leave'), 204);
   refused('others', 'and sees it no more either', await get(path(), quin), 404, 'not_found');
   refused('others', 'who is in nothing leaves nothing', await act('POST', cyd, '/leave'), 404, 'not_found');
+  const alone = (await make(pam, { name: `Alone ${short()}`, member_ids: [ron.id] })).data.id;
+  good('the only one in a group may leave it, its last owner too', await call('POST', `/groups/${enc(alone)}/leave`, { as: pam }), 204);
+  refused('others', 'and who was invited cannot join a group of nobody', await call('POST', `/groups/${enc(alone)}/accept`, { as: ron }), 404, ['invitation_not_found', 'not_found']);
+  good('nor sees the invitation any more', await get('/invitations', ron), 200, (data) => data.items.every((one) => one.conversation_id !== alone));
 
   // A Silicon invited by somebody else: its custodian may decline for it and take it out, never accept.
   const invited = await make(quin, { name: `Theirs ${short()}`, member_ids: [bot.id] });
@@ -109,6 +114,63 @@ export async function groups(s) {
   refused('others', 'and does not rename it', await call('PATCH', other(''), { as: pam, type: 'update_group', data: { name: 'Mine' }, headers: { 'if-match': '1' } }), 403, 'not_group_owner');
   allowed('but takes its Silicon out', await call('DELETE', other('/members'), { as: pam, type: 'remove_group_members', data: { member_ids: [bot.id] } }), 200);
   refused('others', 'and then reads nothing more', await get(at(theirs, '/messages'), pam), 404, 'not_found');
+}
+
+/** Another app asks who is in a conversation: it speaks for itself, so nothing of the table in matrix.mjs fits. */
+export async function memberships(s) {
+  const { ada, ben, cyd, dia, lab } = s;
+  begin('who is in a conversation');
+  const path = '/memberships/check';
+  const question = (who, conversations) => ({ type: 'memberships.check', data: { account_uuid: who.uuid, conversations } });
+  // A question changes nothing, so it needs no Idempotency-Key.
+  const ask = (as, who, conversations, more = {}) => call('POST', path, { as, key: null, ...question(who, conversations), ...more });
+  const about = async (who, conversations) => ask(await askingAbout(who.uuid), who, conversations);
+  const inside = (data) => data.items.map((one) => one.member).join();
+
+  const first = await about(ben, [s.group, 'g:there-is-none', s.talk, s.labTalk]);
+  good('says it for each, in the order asked', first, 200, (data) => data.account_uuid === ben.uuid && inside(data) === 'true,false,true,false' && data.items[0].conversation_id === s.group && data.items[0].is_group && !data.items[2].is_group);
+  const uuid = first.data?.items[0].conversation_uuid;
+  good('by the UUID too', await about(ben, [uuid]), 200, (data) => inside(data) === 'true' && data.items[0].conversation_id === s.group);
+  good('a Silicon is in its own', await about(lab, [s.labTalk]), 200, (data) => inside(data) === 'true');
+  const nothing = (data) => data.items.length > 0 && data.items.every((one) => Object.keys(one).sort().join() === 'asked,member' && one.member === false);
+  allowed('who is only invited is not in it', await about(dia, [s.group]), 200, nothing);
+  allowed('nor a stranger, and what is there looks like what is not', await about(cyd, [s.group, uuid, s.talk, 'g:there-is-none', randomUUID()]), 200, nothing);
+  const bens = (await send(lab, ben.id, words('Hello'))).data.conversation_id;
+  allowed('nor a custodian who reads along', await about(ada, [bens]), 200, nothing);
+
+  const late = await fresh('late');
+  await get('/me', late);
+  const group = (await call('POST', '/groups', { as: ada, type: 'create_group', data: { name: `Late ${short()}`, member_ids: [late.id] } })).data.id;
+  await call('POST', `/groups/${enc(group)}/accept`, { as: late });
+  const proof = await askingAbout(late.uuid);
+  good('who joined late is in it', await ask(proof, late, [group]), 200, (data) => inside(data) === 'true');
+  await call('POST', `/groups/${enc(group)}/leave`, { as: late });
+  for (const on of [0, 1]) allowed(`and who left is not, at once, at copy ${on + 1}`, await ask(proof, late, [group], { on }), 200, nothing);
+
+  const own = await askingAbout(ben.uuid);
+  const gone = await askingAbout(ben.uuid);
+  await control('POST', 'end-proof', { proof: gone });
+  refused('sign-in', 'with no sign-in', await ask(undefined, ben, [s.group]), 401, 'unauthorized');
+  refused('sign-in', 'with a proof that has ended', await ask(gone, ben, [s.group]), 401, 'invalid_proof');
+  refused('sign-in', 'with a proof that is none', await ask('sap_none', ben, [s.group]), 401, 'invalid_proof');
+  refused('sign-in', 'with the sign-in of the account itself', await ask(ben.token, ben, [s.group]), 403, 'app_proof_required');
+  refused('app', 'an app that acts for the account', await ask(await proofFor(ben.id, [...SCOPES, 'dm.memberships.check', `account:${ben.uuid}`], { issuing_app: 'briefcase' }), ben, [s.group]), 403, 'app_proof_required');
+  refused('app', 'an app DM does not let ask', await ask(await askingAbout(ben.uuid, { issuing_app: 'interface' }), ben, [s.group]), 403, 'proof_issuer_not_allowed');
+  refused('app', 'a proof without the scope', await ask(await askingAbout(ben.uuid, { scopes: [`account:${ben.uuid}`] }), ben, [s.group]), 403, 'proof_scope_missing');
+  refused('app', 'a proof that names nobody', await ask(await askingAbout(ben.uuid, { scopes: ['dm.memberships.check'] }), ben, [s.group]), 403, 'proof_scope_missing');
+  refused('app', 'a proof about somebody else', await ask(own, ada, [s.group]), 403, 'proof_scope_missing');
+  refused('app', 'the same proof at another route', await get('/conversations', own), 403, 'proof_not_accepted');
+
+  const { type, data } = question(ben, [s.group]);
+  const wrong = async (name, body, status, code, kind = 'application/json') => refused('input', name, await call('POST', path, { as: own, key: null, body, headers: { 'content-type': kind } }), status, code);
+  await wrong('a body that is not JSON', '{"type": ', 400, 'invalid_json');
+  await wrong('no content type', JSON.stringify({ type, data }), 415, 'unsupported_media_type', 'text/plain');
+  await wrong('no envelope', JSON.stringify(data), 422, 'validation_error');
+  await wrong('another type', JSON.stringify({ type: 'something.else', data }), 422, 'validation_error');
+  await wrong('data that is a list', JSON.stringify({ type, data: ['x', 'y'] }), 422, 'validation_error');
+  for (const [name, change] of [['an unknown field', { surprise: true }], ['no conversation', { conversations: [] }], ['more than 100', { conversations: Array(101).fill(s.group) }], ['one that is not in a list', { conversations: s.group }], ['a name that is no address', { conversations: ['nowhere'] }], ['an id in place of the uuid', { account_uuid: ben.id }]]) {
+    await wrong(name, JSON.stringify({ type, data: { ...data, ...change } }), 422, 'validation_error');
+  }
 }
 
 export async function pictures(s) {

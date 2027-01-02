@@ -1,7 +1,7 @@
 // Calls every route of DM; run by ../api-test.sh inside its Docker network. Sets a scene, walks through the areas, and
 // ends with the list of what was covered (lib.mjs), which must have every route.
 import { at, call, check, begin, control, everybody, finish, fresh, get, idOf, send, short, words } from './lib.mjs';
-import { groups, pictures } from './groups.mjs';
+import { groups, memberships, pictures } from './groups.mjs';
 import { limits } from './limits.mjs';
 import { neighbours, presence, speech, sync } from './live.mjs';
 import { everyRoute } from './matrix.mjs';
@@ -52,7 +52,7 @@ const parts = {
       check(`${path} is as it was`, before[path] === after[path], `was …${before[path].slice(Math.max(0, first - 150), first + 150)}\n       is  …${after[path].slice(Math.max(0, first - 150), first + 150)}`);
     }
   },
-  conversations, messages, silicons, groups, pictures, sync, presence, speech, neighbours, limits,
+  conversations, messages, silicons, groups, memberships, pictures, sync, presence, speech, neighbours, limits,
 };
 
 const only = (process.env.ONLY ?? '').split(',').filter(Boolean);

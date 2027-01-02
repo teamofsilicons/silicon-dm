@@ -17,7 +17,8 @@
 //   POST /control/token      {id, claims?, key?}               an access token; `claims` replaces claims (exp, aud, iss,
 //                                                             fid: null removes one), key "other" signs with a foreign key
 //   POST /control/sign-out   {token}                           this sign-in has ended (introspection says so)
-//   POST /control/proof      {for, issuing_app, scopes, seconds?}   a User verification proof for DM
+//   POST /control/proof      {for, issuing_app, scopes, seconds?}   a User verification proof for DM; without `for`,
+//                            an App verification proof: the app speaks for itself
 //   POST /control/end-proof  {proof}                           this proof has ended
 //   POST /control/webhook    {type, data, occurred_at?, event_id?, age_seconds?}   {headers, body}, signed for DM
 //   POST /control/refuse     {service: "accounts"|"ting"|"contacts"|"postmark", path?, status?, code?, count?, delay_ms?}
@@ -191,6 +192,7 @@ function control(request, path, body) {
       ended.add(body.token);
       return { ended: true };
     case 'POST proof':
+      if (!body.for) return issueProof({ kind: 'app_verification', issuing_app: body.issuing_app, receiving_app: APP.id, scopes: body.scopes, lasts: body.seconds });
       return issueProof({ kind: 'user_verification', issuing_app: body.issuing_app, receiving_app: APP.id, scopes: body.scopes, user: lookup(find(body.for)), lasts: body.seconds });
     case 'POST end-proof':
       lookup(proofs.get(body.proof)).ended = true;

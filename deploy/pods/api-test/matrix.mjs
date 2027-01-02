@@ -121,6 +121,7 @@ export function table(s) {
     'PUT /presence/devices/{}': { path: '/presence/devices/laptop', type: 'renew_presence', data: {}, strict: true, bad: [{ activity: 'sleeping' }, { conversation_id: 7 }, { conversation_id: '' }] },
     'DELETE /presence/devices/{}': { path: '/presence/devices/laptop' },
     'GET /presence/{}': { path: '/presence/c:ben' },
+    'GET /conversations/{}/presence': { path: talk('/presence'), hidden: true },
     'GET /gifs/trending': { path: '/gifs/trending' },
     'GET /gifs/search': { path: '/gifs/search?q=hello' },
     'GET /gifs/recent': { path: '/gifs/recent' },
@@ -131,6 +132,8 @@ export function table(s) {
 }
 
 const PUBLIC = ['/accounts', '/contracts', '/voices', '/interface-guide', '/openapi.yaml'].map((path) => `GET ${path}`);
+// No account calls these: another app asks for itself. groups.mjs has all their cases.
+const FOR_APPS = ['POST /api/v1/memberships/check'];
 const PROBES = ['/live', '/ready', '/health', '/healthz', '/readyz'].map((path) => `GET ${path}`);
 
 /** The request of one line of the table, with changes. */
@@ -143,7 +146,7 @@ export async function everyRoute(s) {
   const routes = table(s);
   begin('the table');
   const named = Object.keys(routes).map((route) => route.replace(' ', ' /api/v1'));
-  const rest = routerRoutes().filter((route) => !named.includes(route) && ![...PUBLIC].map((one) => one.replace(' ', ' /api/v1')).includes(route) && !PROBES.includes(route) && route !== 'POST /webhook/');
+  const rest = routerRoutes().filter((route) => !named.includes(route) && ![...PUBLIC].map((one) => one.replace(' ', ' /api/v1')).includes(route) && !PROBES.includes(route) && !FOR_APPS.includes(route) && route !== 'POST /webhook/');
   check('names every route that needs a sign-in', rest.length === 0, rest.join(', '));
   excuse(['sign-in', 'app'], 'needs no sign-in', ...PUBLIC, ...PROBES);
   excuse(['others'], 'the same for everybody', ...PUBLIC, ...PROBES);
@@ -211,7 +214,7 @@ export async function everyRoute(s) {
     // Somebody invited who has not answered sees the invitation, not the group.
     if (isGroup && route === 'GET /groups/{}') refused('others', `${route} by an invited account`, await ask(route, line, { as: s.dia }), 403, 'invitation_pending');
   }
-  for (const rest of ['', '/messages', '/media', '/pinned-messages', '/draft', `/messages/${s.groupMessage}`, `/messages/${s.groupMessage}/speech`]) {
+  for (const rest of ['', '/messages', '/media', '/pinned-messages', '/presence', '/draft', `/messages/${s.groupMessage}`, `/messages/${s.groupMessage}/speech`]) {
     refused('others', `GET a group's conversation${rest.replace(s.groupMessage, '{}')} by an invited account`, await get(at(s.group, rest), s.dia), 403, 'invitation_pending');
   }
   refused('others', "a message into a group by an invited account", await call('POST', at(s.group, '/messages'), { as: s.dia, type: 'message.create', data: { message: words('Not yet in') } }), 403, 'invitation_pending');
