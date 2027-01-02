@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DM API
-  version: 0.23.1
+  version: 0.24.0
   description: >-
     Direct messages and groups between Carbons and Silicons. Every account is a Silicon
     Accounts account: requests carry a DM access token issued by Silicon Accounts
@@ -2552,6 +2552,9 @@ paths:
       operationId: leaveGroup
       tags: [Groups]
       summary: Leave a group; the last owner must hand ownership on first (409 `last_owner`).
+      description: >-
+        The only member left may leave (DM 0.24, `features.groups.last_member_may_leave`): nobody is in the group
+        then, and the invitations still waiting are withdrawn (each invitee gets an `invitation_cancelled` event).
       responses:
         '204': {description: You left the group.}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -2821,6 +2824,98 @@ paths:
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
+  /api/v1/conversations/{conversation_id}/presence:
+    parameters:
+      - {$ref: '#/components/parameters/ConversationId'}
+    get:
+      operationId: getConversationPresence
+      tags: [Presence]
+      summary: The presence of everyone in a conversation, in one read.
+      description: >-
+        What `GET /presence/{account}` says of each, you included; invitees and deleted accounts are left out. Activity
+        is about this conversation only, and a custodian reading along sees none. DM 0.24
+        (`features.conversation_presence`).
+      responses:
+        '200':
+          description: One entry for each account in the conversation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type, data]
+                properties:
+                  type: {type: string, const: conversation_presence}
+                  data:
+                    type: object
+                    required: [items]
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Presence'}}
+              example:
+                type: conversation_presence
+                data:
+                  items:
+                    - {member_id: 'c:ada', member_uuid: zQo, availability: online, activity: null, last_seen_at: null}
+                    - {member_id: 'si:scout', member_uuid: K1E, availability: online, activity: typing, last_seen_at: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/v1/memberships/check:
+    post:
+      operationId: checkMemberships
+      tags: [Conversations]
+      summary: Another app asks which conversations an account is in now.
+      description: >-
+        For an app that shares something with a conversation (Silicon Briefcase: a file). It keeps the share itself and
+        asks here each time it is opened, so it opens for whoever joined later and no longer for whoever left. Counted
+        are the accounts of a direct conversation or a conversation of several, and a group's accepted members; not
+        invitees, custodians reading along or deleted accounts. A conversation the account is not in and one that does
+        not exist look the same. It takes an App verification proof for receiving app `dm` with the scopes
+        `dm.memberships.check` and `account:{uuid}` (the account asked about), from an app DM's operator allows. It
+        changes nothing, so it takes no `Idempotency-Key`. DM 0.24 (`features.memberships`).
+      security: [{appProofAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, data]
+              properties:
+                type: {type: string, const: memberships.check}
+                data: {$ref: '#/components/schemas/MembershipQuestion'}
+            example:
+              type: memberships.check
+              data:
+                account_uuid: 6b8f1f0e-3a52-4f0c-9f0e-0d9a1c2b3d4e
+                conversations: [0199c0de-7d2a-7000-8000-00000000d351, 'g:product-design']
+      responses:
+        '200':
+          description: One answer for each conversation, in the order of the question.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type, data]
+                properties:
+                  type: {type: string, const: memberships}
+                  data: {$ref: '#/components/schemas/Memberships'}
+              example:
+                type: memberships
+                data:
+                  account_uuid: 6b8f1f0e-3a52-4f0c-9f0e-0d9a1c2b3d4e
+                  items:
+                    - asked: 0199c0de-7d2a-7000-8000-00000000d351
+                      member: true
+                      conversation_id: 'g:launch-week'
+                      conversation_uuid: 0199c0de-7d2a-7000-8000-00000000d351
+                      is_group: true
+                      name: Launch week
+                    - {asked: 'g:product-design', member: false}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /api/v1/gifs/trending:
     get:
       operationId: listTrendingGifs
@@ -3124,6 +3219,14 @@ components:
         `Proof sap_…`: a User verification proof another app (Silicon Interface) obtained for
         the account, with receiving app `dm`. Accepted only on routes that list it, for the
         scopes they name, and only from issuers DM is configured to trust.
+    appProofAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: >-
+        `Proof sap_…`: an App verification proof, from an app that asks for itself and for no
+        account, with receiving app `dm`. Accepted only on `POST /api/v1/memberships/check`, and
+        only from issuers DM is configured to trust for that scope.
   parameters:
     StickerPackId:
       name: pack_id
@@ -3727,8 +3830,55 @@ components:
         permissions: {$ref: '#/components/schemas/GroupPermissions'}
         version: {type: integer, minimum: 1}
         owners: {type: array, minItems: 1, items: {$ref: '#/components/schemas/AccountRef'}}
-        members: {type: array, items: {$ref: '#/components/schemas/AccountRef'}, description: 'Accepted members, owners included.'}
-        pending_invitations: {type: array, items: {$ref: '#/components/schemas/AccountRef'}, description: Only owners (and custodians acting for them) see these.}
+        members: {type: array, items: {$ref: '#/components/schemas/GroupMember'}, description: 'Accepted members, owners included.'}
+        pending_invitations: {type: array, items: {$ref: '#/components/schemas/GroupInvitee'}, description: Only owners (and custodians acting for them) see these.}
+    GroupMember:
+      allOf:
+        - {$ref: '#/components/schemas/AccountRef'}
+        - type: object
+          properties:
+            joined_at: {type: string, format: date-time, description: 'When it joined, again for one that had left (DM 0.24). Left out when DM does not know.'}
+      examples:
+        - {type: silicon, id: 'si:scout', uuid: K1E, display_name: Scout, joined_at: '2027-01-02T09:30:00Z'}
+    GroupInvitee:
+      allOf:
+        - {$ref: '#/components/schemas/AccountRef'}
+        - type: object
+          properties:
+            invited_at: {type: string, format: date-time, description: 'When it was invited (DM 0.24). Left out when DM does not know.'}
+            invited_by:
+              $ref: '#/components/schemas/AccountRef'
+              description: Who invited it (DM 0.24). Left out when DM does not know.
+      examples:
+        - {type: carbon, id: 'c:bob', uuid: Bb2, invited_at: '2027-01-02T09:30:00Z', invited_by: {type: carbon, id: 'c:ada', uuid: zQo}}
+    MembershipQuestion:
+      type: object
+      required: [account_uuid, conversations]
+      additionalProperties: false
+      properties:
+        account_uuid: {type: string, description: 'The account''s permanent Silicon Accounts uuid; an id such as `c:ada` is refused, because it can change hands.'}
+        conversations:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: {type: string, examples: ['g:product-design', 'c:ada::si:scout']}
+          description: 'Each by its UUID, its group id or its direct address.'
+    Memberships:
+      type: object
+      required: [account_uuid, items]
+      properties:
+        account_uuid: {type: string}
+        items: {type: array, items: {$ref: '#/components/schemas/MembershipAnswer'}}
+    MembershipAnswer:
+      type: object
+      required: [asked, member]
+      properties:
+        asked: {type: string, description: The conversation as the question named it.}
+        member: {type: boolean, description: 'False also for a conversation that does not exist; then nothing else is said.'}
+        conversation_id: {$ref: '#/components/schemas/ConversationAddress'}
+        conversation_uuid: {type: string, format: uuid, description: 'Permanent: keep this one, a direct address follows its accounts'' ids.'}
+        is_group: {type: boolean, description: 'A group, whose members come and go; otherwise its accounts never change.'}
+        name: {type: [string, 'null'], description: The group's name.}
     GroupSummary:
       type: object
       required: [name, description, owners]

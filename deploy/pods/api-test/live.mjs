@@ -144,6 +144,13 @@ export async function presence(s) {
   good('and is seen at the other copy', await see(yan, zoe), 200, (data) => data.availability === 'online');
   good('starts typing', await here(yan, { activity: 'typing', conversation_id: talk }), 200, (data) => data.conversation_id === talk && data.presence.activity === 'typing' && Boolean(data.activity_expires_at));
   good('which is seen in that conversation', await see(zoe, yan, `?conversation=${enc(talk)}`), 200, (data) => data.activity === 'typing');
+  const all = (as, conversation) => get(at(conversation, '/presence'), as);
+  const typing = (data) => data.items.filter((one) => one.activity === 'typing').map((one) => one.member_id).join();
+  good('everybody in it at once', await all(zoe, talk), 200, (data) => data.items.map((one) => one.member_id).sort().join() === [yan.id, zoe.id].sort().join() && data.items.every((one) => one.availability === 'online' && Boolean(one.member_uuid)) && typing(data) === yan.id);
+  allowed('but not what is typed elsewhere', await all(abe, other), 200, (data) => data.items.length === 2 && typing(data) === '');
+  refused('others', 'nor who is in a conversation of others', await all(abe, talk), 404, 'not_found');
+  refused('input', 'who is in an address of three', await all(yan, `${yan.id}::${zoe.id}::${abe.id}`), 422, 'validation_error');
+  refused('input', 'who is in a conversation that is not there', await all(yan, 'g:there-is-none'), 404, 'not_found');
   allowed('and not by whom it is not for', await see(abe, yan), 200, (data) => data.availability === 'online' && data.activity === null);
   allowed('nor in another conversation', await see(abe, yan, `?conversation=${enc(other)}`), 200, (data) => data.activity === null);
   refused('others', 'nor by asking for that conversation', await see(abe, yan, `?conversation=${enc(talk)}`), 404, 'not_found', (error) => error.details.field === 'conversation');

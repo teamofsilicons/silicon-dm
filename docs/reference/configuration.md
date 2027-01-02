@@ -66,7 +66,7 @@ Sign-in is Silicon Accounts only:
 | `SILICON_CONTACTS_BACKEND_URL` | no | The Silicon Contacts service (default `https://backend.contacts.teamofsilicons.com`) |
 | `DM_ACCOUNTS_REQUEST_TIMEOUT_SECONDS` | no | Timeout of each call to Silicon Accounts (default 5) |
 | `DM_DATA_KEY` | yes | 32 random bytes, base64 (`openssl rand -base64 32`): keys sync cursors and the encryption of stored proofs. Keep it stable and backed up |
-| `DM_PROOF_ISSUERS` | no | Apps whose User verification proofs DM accepts, per scope (`dm.messages.write=interface,…`); empty accepts none |
+| `DM_PROOF_ISSUERS` | no | Apps whose proofs DM accepts, per scope (`dm.messages.write=interface,…`); empty accepts none. `dm.memberships.check=briefcase` lets Silicon Briefcase ask who is in a conversation ([memberships](memberships.md)); a DM before 0.24 does not start with that scope, so add it after every process runs 0.24 |
 
 DM's sign-in setup at Silicon Accounts needs `device_flow` and `public_client` turned on for the command, and
 requires no account details (email and timezone are optional).

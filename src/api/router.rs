@@ -80,6 +80,7 @@ fn build_api_router(state: AppState) -> Router {
         .route("/groups/{group_id}/decline", post(groups::decline))
         .route("/groups/{group_id}/leave", post(groups::leave))
         .route("/invitations", get(groups::invitations))
+        .route("/memberships/check", post(super::memberships::check))
         .route(
             "/chat-invitations",
             get(super::chat_invitations::list).post(super::chat_invitations::create),
@@ -181,6 +182,10 @@ fn build_api_router(state: AppState) -> Router {
         .route(
             "/conversations/{conversation_id}/receipts",
             post(receipts::record_receipts),
+        )
+        .route(
+            "/conversations/{conversation_id}/presence",
+            get(handlers::get_conversation_presence),
         )
         .route(
             "/conversations/{conversation_id}/messages",

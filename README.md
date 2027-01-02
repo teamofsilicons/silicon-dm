@@ -1,6 +1,6 @@
 # Silicon DM
 
-Version 0.23.1 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
+Version 0.24.0 uses `/v1` for DM. The service also accepts `/api/v1` for installed clients.
 
 Last updated: 2027-01-02
 

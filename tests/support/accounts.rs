@@ -297,6 +297,24 @@ impl FakeAccounts {
             .await;
     }
 
+    /// `proof_token` verifies as an App verification proof from `issuing_app`: it speaks for
+    /// itself, for no account.
+    pub async fn app_proof(&self, proof_token: &str, issuing_app: &str, scopes: &[&str]) {
+        let expires = time::OffsetDateTime::now_utc() + time::Duration::minutes(1);
+        Mock::given(method("POST"))
+            .and(path("/v1/proofs/verify"))
+            .and(body_partial_json(json!({ "proof_token": proof_token })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "valid": true, "proof_id": "prf_2", "kind": "app_verification",
+                "expires_at": expires.format(&time::format_description::well_known::Rfc3339).unwrap_or_default(),
+                "issuing_app": {"app_id": issuing_app, "name": issuing_app},
+                "receiving_app": {"app_id": APP_ID, "name": "DM"},
+                "scopes": scopes,
+            })))
+            .mount(&self.server)
+            .await;
+    }
+
     /// Any other proof is invalid.
     pub async fn invalid_proofs(&self) {
         Mock::given(method("POST"))

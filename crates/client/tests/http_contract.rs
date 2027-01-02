@@ -155,6 +155,19 @@ async fn handler(State(requests): State<Requests>, request: Request) -> Response
         "/v1/presence/c%3Aada" => {
             json!({"member_id":"c:ada","member_uuid":"a8K","availability":"online","activity":"typing","last_seen_at":null})
         }
+        "/v1/conversations/g:design/presence" => json!({"items":[
+            {"member_id":"c:ada","member_uuid":"a8K","availability":"online","activity":null,"last_seen_at":null},
+            {"member_id":"si:cos","member_uuid":"K1E","availability":"online","activity":"typing","last_seen_at":null}]}),
+        "/v1/memberships/check" => json!({"account_uuid":"a8K","items":[
+            {"asked":"g:design","member":true,"conversation_id":"g:design",
+                "conversation_uuid":"0199c0de-7d2a-7000-8000-00000000d351","is_group":true,"name":"Design"},
+            {"asked":"g:other","member":false}]}),
+        "/v1/groups/g:design" => json!({"id":"g:design","participants":[],"last_message":null,
+            "group":{"name":"Design","description":"","version":3,"owners":[account("carbon","c:ada","Ada")],
+                "members":[{"type":"carbon","id":"c:ada","uuid":"a8K","joined_at":"2026-10-10T10:00:00Z"}],
+                "pending_invitations":[{"type":"carbon","id":"c:bob","invited_at":"2026-10-11T10:00:00Z",
+                    "invited_by":{"type":"carbon","id":"c:ada","uuid":"a8K"}}]},
+            "created_at":"2026-10-10T10:00:00Z","updated_at":"2026-10-10T10:00:00Z"}),
         "/v1/messages" => {
             return failure(
                 StatusCode::FORBIDDEN,
@@ -217,6 +230,50 @@ async fn requests_carry_the_bearer_or_proof_and_contract_4_and_discovery_carries
         assert_eq!(request.headers["x-dm-telemetry"], "off");
         assert!(request.headers.get("x-dm-source").is_none());
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn who_is_in_a_conversation_since_when_and_there_now() -> Result {
+    let fixture = Fixture::new().await?;
+    // Another app asks for itself, with its App verification proof.
+    let answer = Client::new(&fixture.base)?
+        .with_proof("sap_app-proof")
+        .check_memberships("a8K", &["g:design", "g:other"])
+        .await?;
+    assert_eq!(answer.account_uuid, "a8K");
+    assert!(answer.items[0].member);
+    assert_eq!(answer.items[0].name.as_deref(), Some("Design"));
+    assert!(answer.items[0].conversation_uuid.is_some());
+    assert!(!answer.items[1].member);
+    assert_eq!(answer.items[1].conversation_uuid, None);
+    let asked = &fixture.seen()[0];
+    assert_eq!(asked.method, "POST");
+    assert_eq!(asked.headers["authorization"], "Proof sap_app-proof");
+    assert!(asked.headers.get("idempotency-key").is_none());
+    assert_eq!(asked.body["type"], "memberships.check");
+    assert_eq!(
+        asked.body["data"],
+        json!({"account_uuid":"a8K","conversations":["g:design","g:other"]})
+    );
+
+    let client = fixture.client()?;
+    let there = client.conversation_presence("g:design").await?;
+    assert_eq!(there.items.len(), 2);
+    assert!(matches!(there.items[1].activity, Some(Activity::Typing)));
+    let group = client.group("g:design").await?.group.ok_or("no group")?;
+    let members = group.members.ok_or("no members")?;
+    assert_eq!(
+        members[0].joined_at.as_deref(),
+        Some("2026-10-10T10:00:00Z")
+    );
+    assert!(members[0].invited_by.is_none());
+    let invitees = group.pending_invitations.ok_or("no invitations")?;
+    assert_eq!(
+        invitees[0].invited_by.as_ref().map(|by| by.id.as_str()),
+        Some("c:ada")
+    );
+    assert!(invitees[0].invited_at.is_some());
     Ok(())
 }
 

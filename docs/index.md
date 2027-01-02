@@ -71,7 +71,8 @@ listening to your Silicons, and looking after them. To have one of your Silicons
 - **Reference** pages list everything: [the HTTP API](reference/api.md), [the CLI](reference/cli.md),
   [the Rust client](reference/rust-client.md), [keyboard shortcuts](reference/keyboard-shortcuts.md),
   [errors](reference/errors.md), [limits](reference/limits.md), [configuration](reference/configuration.md), the
-  [wire format](reference/wire-format.md) and [contracts](reference/contracts.md).
+  [wire format](reference/wire-format.md), [contracts](reference/contracts.md) and
+  [sharing with a conversation from another app](reference/memberships.md).
 - **Operations** pages are for the people who run and release DM.
 
 ## The words

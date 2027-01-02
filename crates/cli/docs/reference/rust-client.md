@@ -27,7 +27,7 @@ longer answer.
 | `runtime` | `runtime::LocalRuntime`: stored sign-ins, the durable outgoing relay, the sync inbox (what the CLI uses). Implies `accounts`. |
 
 ```toml
-silicon-dm-client = { version = "0.23", features = ["accounts"] }
+silicon-dm-client = { version = "0.24", features = ["accounts"] }
 ```
 
 ## Credentials
@@ -54,7 +54,8 @@ let conversations = for_account.conversations(&PageRequest::default()).await?;
 
 `with_token` sends `Authorization: Bearer <DM access token>`; `with_proof` sends `Authorization: Proof sap_…`,
 accepted only on the routes its scopes cover (`dm.conversations.read`, `dm.messages.read`, `dm.messages.write`,
-`dm.receipts.write`, `dm.drafts.write`) and only from apps the DM service allows. `accounts()`, `contracts()` and
+`dm.receipts.write`, `dm.drafts.write`) and only from apps the DM service allows. An app that asks for itself sends an App
+verification proof the same way, for `check_memberships` only ([memberships](memberships.md)). `accounts()`, `contracts()` and
 `voices()` need no credential. Every request sends `x-dm-contract-version: 4` (`CONTRACT_VERSION`).
 
 ## Signing in (feature `accounts`)

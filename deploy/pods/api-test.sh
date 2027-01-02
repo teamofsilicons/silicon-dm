@@ -69,8 +69,9 @@ docker run -d --name "$N-neighbours" --network "$N" --network-alias neighbours -
   "$NODE" node /repo/deploy/pods/neighbours.mjs >/dev/null
 neighbours="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$N-neighbours")"
 
-# As in two-copies.sh, with two differences: the app `interface` may do everything an app may, and an account may have
-# 6,000 characters rendered a day, so that this limit is reached with two scripts.
+# As in two-copies.sh, with three differences: the app `interface` may do everything an app may for an account, the app
+# `briefcase` may ask who is in a conversation, and an account may have 6,000 characters rendered a day, so that this
+# limit is reached with two scripts.
 pod=(--network "$N" --add-host "neighbours.localhost:$neighbours" --read-only --cap-drop ALL
   --security-opt no-new-privileges --memory "${MEMORY:-256m}" --cpus "${CPUS:-1}"
   -e DM_ENVIRONMENT=test -e DM_LOG_FILTER="${DM_LOG_FILTER:-info}")
@@ -84,7 +85,7 @@ server=("${pod[@]}"
   -e DM_APP_SECRET=test-app-secret -e DM_ACCOUNTS_WEBHOOK_SECRET=whsec_test-webhook-secret
   -e DM_DATA_KEY=dGVzdC1vbmx5LWRhdGEta2V5LXRoaXJ0eS10d28tYnk= -e DM_GIPHY_API_KEY=test -e DM_DEEPGRAM_API_KEY=test
   -e DM_POSTMARK_SERVER_TOKEN=test -e DM_SPEECH_DAILY_CHARACTERS=6000
-  -e DM_PROOF_ISSUERS=dm.conversations.read=interface,dm.messages.read=interface,dm.messages.write=interface,dm.receipts.write=interface,dm.drafts.write=interface)
+  -e DM_PROOF_ISSUERS=dm.conversations.read=interface,dm.messages.read=interface,dm.messages.write=interface,dm.receipts.write=interface,dm.drafts.write=interface,dm.memberships.check=briefcase)
 
 docker run --rm --name "$N-migrate" "${pod[@]}" -e DM_MIGRATOR_DATABASE_URL="postgres://$OWNER:owner-test@postgres:5432/dm" "$image" migrate >/dev/null
 start() { docker run -d --name "$N-$1" --network-alias "$1" "${server[@]}" "$image" "${@:2}" >/dev/null; }

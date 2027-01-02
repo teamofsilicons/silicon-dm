@@ -1,5 +1,7 @@
 //! External service interfaces used by application workflows. No SDK type crosses them.
 
+use std::collections::BTreeSet;
+
 use async_trait::async_trait;
 use secrecy::SecretString;
 use time::OffsetDateTime;
@@ -26,6 +28,15 @@ pub struct AuthRequirement {
     pub proof_scope: Option<&'static str>,
     /// Ask Silicon Accounts again even when the sign-out feed is up to date.
     pub live: bool,
+}
+
+/// Another app asking DM something for itself, for no account (an App verification proof).
+#[derive(Clone, Debug)]
+pub struct AppCaller {
+    /// The app that issued the proof (`briefcase`).
+    pub app_id: String,
+    /// Everything the proof says, the scope of the route included.
+    pub scopes: BTreeSet<String>,
 }
 
 /// What an account shares with DM by signing in to it (DM's user base). Lookups never
@@ -145,6 +156,19 @@ pub trait IdentityProvider: Send + Sync {
         credential: PresentedCredential<'_>,
         requirement: AuthRequirement,
     ) -> AppResult<AuthContext>;
+
+    /// Verifies an App verification proof: another app that speaks for itself, not for an
+    /// account. Accepted only with `scope`, and only from an app allowed for it.
+    ///
+    /// # Errors
+    /// 401 for a proof Silicon Accounts does not vouch for, 403 for a proof of the other kind,
+    /// without the scope or from an app not allowed; `dependency_unavailable` when Silicon
+    /// Accounts cannot be asked.
+    async fn authenticate_app(
+        &self,
+        proof: &SecretString,
+        scope: &'static str,
+    ) -> AppResult<AppCaller>;
 
     /// The Silicon Accounts whose tokens DM accepts: exactly their `iss`.
     ///

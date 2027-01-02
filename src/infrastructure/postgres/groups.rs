@@ -20,7 +20,7 @@ use crate::{
     config::endpoints::current_link,
     domain::{
         ActorId, ActorRef, ActorType, Allowed, Conversation, ConversationChange, GroupDetails,
-        GroupPermissions, GroupSettings, IdempotencyKey, OrganizationId,
+        GroupInvitee, GroupMember, GroupPermissions, GroupSettings, IdempotencyKey, OrganizationId,
     },
 };
 
@@ -102,6 +102,29 @@ struct GroupMemberRow {
     conversation_id: Uuid,
     actor_kind: String,
     actor_id: String,
+    /// When a member joined, or an invitee was invited (not read for owners).
+    #[sqlx(default)]
+    since: Option<OffsetDateTime>,
+    /// Who invited an invitee.
+    #[sqlx(default)]
+    invited_by_kind: Option<String>,
+    #[sqlx(default)]
+    invited_by_id: Option<String>,
+}
+
+/// A page's rows by group, each made into what the group's details say of it.
+fn group_by<T>(
+    rows: Vec<GroupMemberRow>,
+    entry: impl Fn(GroupMemberRow) -> T,
+) -> HashMap<Uuid, Vec<T>> {
+    let mut grouped: HashMap<Uuid, Vec<T>> = HashMap::new();
+    for row in rows {
+        grouped
+            .entry(row.conversation_id)
+            .or_default()
+            .push(entry(row));
+    }
+    grouped
 }
 
 fn reference(kind: &str, id: &str) -> ActorRef {
@@ -201,8 +224,9 @@ impl PostgresStore {
         )
         .await?;
         let members = rows(
-            "SELECT DISTINCT e.conversation_id, e.actor_kind::text AS actor_kind, e.actor_id
+            "SELECT e.conversation_id, e.actor_kind::text AS actor_kind, e.actor_id, i.accepted_at AS since
              FROM eligible_group_members e
+             JOIN group_invitations i USING (conversation_id, actor_kind, actor_id)
              WHERE e.conversation_id = ANY($1) ORDER BY 1, 2, 3",
         )
         .await?;
@@ -223,7 +247,8 @@ impl PostgresStore {
             Vec::new()
         } else {
             sqlx::query_as::<_, GroupMemberRow>(
-                "SELECT i.conversation_id, i.actor_kind::text AS actor_kind, i.actor_id
+                "SELECT i.conversation_id, i.actor_kind::text AS actor_kind, i.actor_id,
+                        i.invited_at AS since, i.invited_by_kind::text AS invited_by_kind, i.invited_by_id
                  FROM group_invitations i
                  WHERE i.conversation_id = ANY($1) AND i.status = 'pending'
                  ORDER BY i.conversation_id, i.invited_at, i.actor_id",
@@ -232,19 +257,19 @@ impl PostgresStore {
             .fetch_all(self.pool())
             .await?
         };
-        let group_by = |rows: Vec<GroupMemberRow>| {
-            let mut grouped: HashMap<Uuid, Vec<ActorRef>> = HashMap::new();
-            for row in rows {
-                grouped
-                    .entry(row.conversation_id)
-                    .or_default()
-                    .push(reference(&row.actor_kind, &row.actor_id));
-            }
-            grouped
-        };
-        let mut owners = group_by(owners);
-        let mut members = group_by(members);
-        let mut pending = group_by(pending);
+        let mut owners = group_by(owners, |row| reference(&row.actor_kind, &row.actor_id));
+        let mut members = group_by(members, |row| GroupMember {
+            account: reference(&row.actor_kind, &row.actor_id),
+            joined_at: row.since,
+        });
+        let mut pending = group_by(pending, |row| GroupInvitee {
+            account: reference(&row.actor_kind, &row.actor_id),
+            invited_at: row.since,
+            invited_by: row
+                .invited_by_kind
+                .zip(row.invited_by_id)
+                .map(|(kind, id)| reference(&kind, &id)),
+        });
         for (id, name, description, version, picture_url, Json(permissions)) in groups {
             details.insert(
                 id,
@@ -594,7 +619,9 @@ impl PostgresStore {
         Ok(())
     }
 
-    /// A member leaves. The last owner cannot leave (make someone else an owner first).
+    /// A member leaves. The last owner cannot leave others behind (make someone else an
+    /// owner first). The only member left may: nobody is in the group then, and the
+    /// invitations still waiting are withdrawn, so nobody can join a group without an owner.
     ///
     /// # Errors
     /// `last_owner` (409), not a member (404).
@@ -610,11 +637,26 @@ impl PostgresStore {
         let was_owner = sqlx::query("DELETE FROM group_owners WHERE conversation_id=$1 AND actor_kind=$2::text::actor_kind AND actor_id=$3")
             .bind(id).bind(member.actor_type.as_str()).bind(member.id.as_str())
             .execute(&mut *tx).await?.rows_affected() > 0;
-        require_an_owner(&mut tx, id).await?;
+        let mut events = vec![(member.clone(), ConversationChange::Left)];
+        if group_members_in(&mut tx, id).await?.is_empty() {
+            let invitees = group_invitees_in(&mut tx, id).await?;
+            sqlx::query(
+                "DELETE FROM group_invitations WHERE conversation_id=$1 AND status='pending'",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            events.extend(each(
+                &invitees,
+                ConversationChange::InvitationCancelled,
+                &[],
+            ));
+        } else {
+            require_an_owner(&mut tx, id).await?;
+            events.extend(changed_for_the_rest(&mut tx, id, true, was_owner).await?);
+        }
         bump(&mut tx, id).await?;
         finish_group(&mut tx, id).await?;
-        let mut events = vec![(member.clone(), ConversationChange::Left)];
-        events.extend(changed_for_the_rest(&mut tx, id, true, was_owner).await?);
         conversation_events::record_in(&mut tx, id, &events).await?;
         tx.commit().await.map_err(map_constraint_error)?;
         Ok(())
